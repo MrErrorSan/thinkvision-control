@@ -36,11 +36,11 @@ todos:
     wave: 4
   - id: w5-linux
     content: Linux setup pass. privileged.rs (one pkexec prompt) + Fix buttons, cards for NVIDIA/ddcci/backlight/tray host/other DDC tools, zbus, arboard, app id, Wayland activation, OSD focus (LNX-01..13).
-    status: in_progress
+    status: completed
     wave: 5
   - id: w6-i18n
     content: Localisation. tvc_core::i18n, Language setting, bundled Slint translations, wrap every string, extraction scripts, es/zh_CN/fr/de catalogs merged from 0.1.0.
-    status: pending
+    status: in_progress
     wave: 6
   - id: w7-release
     content: Version 0.1.0, release notes, README, screenshots, KISS review, final review, live test on the P32p-20 (and the Dell if reachable).
@@ -242,20 +242,37 @@ Saad approved the plan and went AFK. Calls made on their behalf, highest review 
    a note, and Day/Night often runs with the window closed. _Confidence: medium._
 14. **Known small gap:** if the Monitor tab's button has keyboard focus when that tab disappears, Ctrl+1/2/3 need a click
    first. Left as is; it needs a display to vanish while its tab button is focused. _Confidence: high._
-15. **`libudev-dev` dropped from CI, the release build and the README.** `cargo tree -i udev` shows nothing builds it on
+15. **Linux app code was compile-checked by CI only.** This PC can't build the app for Linux (fontconfig needs a
+   C toolchain). The new Linux files were type-checked in a scratch crate against the locked zbus, arboard and winit;
+   the Linux lines inside `controller.rs`, `main.rs` and `osd.rs` only by Linux CI and two reviews. Nothing Linux-side
+   has run on real hardware. _Confidence: medium._
+16. **The OSD's window hook now really applies** (no focus, no taskbar button). It matched on the window title, which
+   Slint sets only after the hook runs, so it never fired on any system; it now uses 0.1.0's "creating the OSD" flag.
+   On Windows the OSD showed without taking focus in a live run. _Confidence: high._ macOS gets `with_active(false)`
+   too, untested.
+17. **The Linux built-in screen probes write access**, and writes its own brightness back through logind once to see
+   whether that path works, so the backlight card can say it's blocked (0.1.0's behaviour). The screen then says
+   "Brightness changes are blocked. See Settings → System setup". _Confidence: medium._
+18. **The NVIDIA card needs no DRM connectors, or a connected external display without its own I²C bus**, plus the
+   driver loaded. "NVIDIA loaded and a monitor not found" alone would have fired on hybrid laptops. _Confidence: medium._
+19. **The udev rule gains 0.1.0's two backlight lines (video group)**; the backlight Fix adds the user to `video`. A
+   tarball install applies them from the next boot. _Confidence: high._
+20. **A Wayland activation token is passed only by a plain open**, in a file next to the lock (0.1.0's way), so the
+   request line keeps the wave 3 format. _Confidence: high._
+21. **`libudev-dev` dropped from CI, the release build and the README.** `cargo tree -i udev` shows nothing builds it on
    Linux; 0.1.0 dropped it too. _Confidence: high._ A Linux build failure asking for libudev would mean it's back.
-16. **"0.0.8 settings" means a `settings.json` without a `Displays` key**, and it's copied once to
+22. **"0.0.8 settings" means a `settings.json` without a `Displays` key**, and it's copied once to
    `settings-0.0.8.json` before the first rewrite. On Home-PC that also catches 0.1.0's own file, which is harmless.
    _Confidence: high._
-17. **Older saved shortcuts stay on Linux.** The new Linux defaults (CLI-01) apply only to fresh settings; saved
+23. **Older saved shortcuts stay on Linux.** The new Linux defaults (CLI-01) apply only to fresh settings; saved
    Ctrl+Alt+F1–F3 shortcuts aren't rewritten. _Confidence: medium._ Migrating them could clobber a user's own choice.
-18. **Linux setup cards can appear one refresh late** (setup facts now come from a background thread, APP-12). 0.1.0
+24. **Linux setup cards can appear one refresh late** (setup facts now come from a background thread, APP-12). 0.1.0
    re-refreshed after 1.5 s; that is controller work, moved to w5-linux. _Confidence: high._
-19. **APP-25 (Linux clippy) moved from wave 0 into w1-platform.** CI found it in `monitor_events.rs` and `url_scheme.rs`,
+25. **APP-25 (Linux clippy) moved from wave 0 into w1-platform.** CI found it in `monitor_events.rs` and `url_scheme.rs`,
    which w1-platform owns. _Confidence: high._ Only the order changes.
-20. **macOS CI has never run.** On waves 0, 1 and 2 GitHub never assigned a macOS arm64 runner ("capacity
+26. **macOS CI has never run.** On waves 0, 1 and 2 GitHub never assigned a macOS arm64 runner ("capacity
    constraints"); Windows and Linux passed every time. Kept `macos-latest` rather than switching to another runner
    label; the macOS job is re-run at the end. _Confidence: medium._ macOS-only compile or clippy errors are possible
    until it runs. The wave 2 Release dry run (cargo-about, Inno Setup, tvc.exe, Linux tarball) passed.
-21. **Local checks use a per-agent mirror (`CHECK_NAME`)** so parallel agents don't overwrite each other's builds. Costs
+27. **Local checks use a per-agent mirror (`CHECK_NAME`)** so parallel agents don't overwrite each other's builds. Costs
    about 11 GB of disk per agent under `target/lld-*` (68 GB free). _Confidence: high._ Delete `target/lld-*` to reclaim.

@@ -414,6 +414,20 @@ pub(crate) fn find() -> Result<Vec<Found>, String> {
         .collect())
 }
 
+/// For the NVIDIA setup card: a connected external display whose connector has no I²C bus of its own. On a hybrid
+/// laptop the other GPU's connectors have theirs, so a monitor there doesn't count.
+pub(crate) fn external_without_bus() -> bool {
+    let Ok(entries) = fs::read_dir("/sys/class/drm") else { return false };
+    entries.flatten().any(|entry| {
+        let Some((_, built_in)) = entry.file_name().to_str().and_then(connector) else { return false };
+        let path = entry.path();
+        !built_in
+            && fs::read_to_string(path.join("status")).is_ok_and(|s| s.trim() == "connected")
+            && connector_edid(&path).is_some()
+            && connector_bus(&path).is_none()
+    })
+}
+
 /// The EDID the kernel read from a connector; None when it has none.
 fn connector_edid(connector: &Path) -> Option<Vec<u8>> {
     fs::read(connector.join("edid")).ok().filter(|data| data.len() >= EDID_LEN)

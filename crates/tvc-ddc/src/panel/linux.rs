@@ -1,12 +1,22 @@
-//! Linux: `/sys/class/backlight`, set through logind so no special rights are needed.
+//! Linux: `/sys/class/backlight`. A write goes to the file when the user may write it, else through logind's
+//! `Session.SetBrightness` (systemd 243+), which any user may call for their own session.
 
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+
+use zbus::blocking::Connection;
+
+/// `open`'s error when neither the file nor logind takes a write: the system blocks it.
+pub(super) const DENIED: &str = "brightness writes are blocked (no write access, and logind refused)";
+/// The caller's own session, or the user's graphical one when the caller has none (an autostart under systemd).
+const LOGIND_SESSION: &str = "/org/freedesktop/login1/session/auto";
 
 pub(super) struct Panel {
     dir: PathBuf,
     max: u32,
+    /// The system bus when writes go through logind.
+    logind: Option<Connection>,
     /// The percentages the backlight can show. Never 0: that turns some backlights off, and then nobody can see the
     /// slider to turn it back up.
     pub(super) steps: Vec<u16>,
@@ -31,7 +41,18 @@ impl Panel {
         }
         let mut steps: Vec<u16> = (1..=100).map(|p| percent(raw(p, max), max)).collect();
         steps.dedup();
-        Ok(Self { dir, max, steps })
+        let logind = match fs::OpenOptions::new().write(true).open(dir.join("brightness")) {
+            Ok(_) => None,
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+                // Checked by writing the current value back, which changes nothing on screen.
+                let current = number(&dir, "brightness")?;
+                let bus = Connection::system().map_err(|_| DENIED)?;
+                logind_set(&bus, &dir, current).map_err(|_| DENIED)?;
+                Some(bus)
+            }
+            Err(e) => return Err(format!("brightness: {e}")),
+        };
+        Ok(Self { dir, max, logind, steps })
     }
 
     pub(super) fn read(&self) -> Result<u16, String> {
@@ -39,20 +60,25 @@ impl Panel {
     }
 
     pub(super) fn write(&self, percent: u16) -> Result<(), String> {
-        let raw = raw(percent, self.max).to_string();
-        if fs::write(self.dir.join("brightness"), &raw).is_ok() {
-            return Ok(());
+        let raw = raw(percent, self.max);
+        match &self.logind {
+            Some(bus) => logind_set(bus, &self.dir, raw).map_err(|e| format!("logind: {e}")),
+            None => fs::write(self.dir.join("brightness"), raw.to_string()).map_err(|e| format!("brightness: {e}")),
         }
-        let name = self.dir.file_name().unwrap_or_default();
-        let done = Command::new("busctl")
-            .args(["call", "org.freedesktop.login1", "/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session"])
-            .args(["SetBrightness", "ssu", "backlight"])
-            .arg(name)
-            .arg(&raw)
-            .output()
-            .map_err(|e| format!("busctl: {e}"))?;
-        if done.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&done.stderr).trim().to_string()) }
     }
+}
+
+/// logind's `SetBrightness("backlight", name, raw)` on the user's session.
+fn logind_set(bus: &Connection, dir: &Path, raw: u32) -> zbus::Result<()> {
+    let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    bus.call_method(
+        Some("org.freedesktop.login1"),
+        LOGIND_SESSION,
+        Some("org.freedesktop.login1.Session"),
+        "SetBrightness",
+        &("backlight", name, raw),
+    )
+    .map(drop)
 }
 
 fn raw(percent: u16, max: u32) -> u32 {

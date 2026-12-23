@@ -160,6 +160,8 @@ pub fn input_label(d: &Display, code: u16) -> String {
 pub fn no_panel_text(d: &Display) -> String {
     if d.failure == Some(LinkFailure::UnsupportedPort) {
         "This laptop doesn't let apps change its brightness".into()
+    } else if d.failure == Some(LinkFailure::PermissionDenied) {
+        "Brightness changes are blocked. See Settings → System setup".into()
     } else {
         format!("{} isn't answering", d.info.name)
     }
@@ -965,7 +967,18 @@ pub fn render(app: &App, st: &State) {
         app.get_setup_hints(),
         st.setup_hints
             .iter()
-            .map(|h| SetupHint { title: s(&h.title), message: s(&h.message), command: s(&h.command) })
+            .map(|h| {
+                let run = st.setup_runs.get(h.id);
+                SetupHint {
+                    id: s(h.id),
+                    title: s(&h.title),
+                    message: s(&h.message),
+                    command: s(&h.command),
+                    action: s(h.fix.as_ref().map_or("", |f| f.label.as_str())),
+                    busy: run.is_some_and(|r| r.running || r.checking),
+                    result: s(run.map_or("", |r| r.result.as_str())),
+                }
+            })
             .collect(),
         |m| app.set_setup_hints(m),
     );

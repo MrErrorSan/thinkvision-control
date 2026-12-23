@@ -532,7 +532,13 @@ export component SettingsPage inherits VerticalLayout {
         for h in App.setup-hints: Card {
             glyph: Glyphs.setup;
             title: h.title;
-            description: h.command != "" ? h.message + "\n" + h.command : h.message;
+            description: (h.command != "" ? h.message + "\n" + h.command : h.message) + (h.result != "" ? "\n" + h.result : "");
+            if h.action != "": Button {
+                text: h.action;
+                enabled: !h.busy;
+                accessible-label: h.action + ": " + h.title;
+                clicked => { App.run-setup-fix(h.id); }
+            }
             if h.command != "": Button {
                 text: "Copy";
                 accessible-label: "Copy the command for: " + h.title;

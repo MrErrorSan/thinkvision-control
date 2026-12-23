@@ -56,6 +56,10 @@ impl MonitorLink for PanelLink {
             }
             Err(e) => {
                 tvc_core::log::write(&format!("Built-in screen: {e}"));
+                #[cfg(target_os = "linux")]
+                if e == os::DENIED {
+                    return Err(LinkFailure::PermissionDenied);
+                }
                 Err(LinkFailure::UnsupportedPort) // attached, but the system offers no brightness for it
             }
         }

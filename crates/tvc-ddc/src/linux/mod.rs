@@ -3,7 +3,7 @@
 #[cfg(target_os = "linux")]
 mod i2c;
 #[cfg(target_os = "linux")]
-pub(crate) use i2c::{find, I2cLink};
+pub(crate) use i2c::{external_without_bus, find, I2cLink};
 
 use tvc_core::display::Connection;
 

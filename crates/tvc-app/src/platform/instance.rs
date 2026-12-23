@@ -5,7 +5,8 @@
 //! the pipe's server runs as the same user. Linux: `flock` on `$XDG_RUNTIME_DIR/thinkvision-control.lock` with the
 //! socket `$XDG_RUNTIME_DIR/tvc-cmd`. macOS: `$TMPDIR/thinkvision-control.lock` and `$TMPDIR/CoreFxPipe_tvc-cmd`.
 //! Without either variable both live in `/tmp/tvc-<uid>/` (mode 0700). A launch sends one line,
-//! `wire::encode_request`, within 2 s and gets one line back, `wire::encode_reply`; each is under 64 KiB.
+//! `wire::encode_request`, within 2 s and gets one line back, `wire::encode_reply`; each is under 64 KiB. On Linux a
+//! launch's `XDG_ACTIVATION_TOKEN` goes beside it, in `thinkvision-control.activation` next to the lock file.
 
 use std::time::{Duration, Instant};
 
@@ -72,9 +73,10 @@ impl Listener {
 /// up to 30 s.
 pub fn start(args: &[String]) -> Start {
     let request = wire::encode_request(args);
+    let open = tvc_core::cli::parse(args).is_ok_and(|p| p.command == tvc_core::cli::CliCommand::Show);
     let deadline = Instant::now() + BUSY_WAIT;
     loop {
-        match attempt(&request) {
+        match attempt(&request, open) {
             Start::Forwarded(Some(reply)) if reply.is_busy() => {
                 if Instant::now() >= deadline {
                     return Start::Busy;
@@ -89,11 +91,18 @@ pub fn start(args: &[String]) -> Start {
 /// When another copy holds the lock, this alternates a send (250 ms) with waiting for the lock (250 ms) for up to
 /// 5 s: a copy that is still starting its listener gets the arguments, and one that is shutting down is taken over
 /// instead of this launch quitting silently.
-fn attempt(request: &str) -> Start {
+fn attempt(request: &str, open: bool) -> Start {
     let lock = match imp::acquire() {
         imp::Acquire::Owned(listener) => return Start::Primary(Listener { imp: listener }),
         imp::Acquire::Busy(lock) => lock,
     };
+    // Only a plain open raises a window; a verb's token would sit unused for the next one.
+    #[cfg(target_os = "linux")]
+    if open {
+        imp::pass_activation_token();
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = open;
     let slice = Duration::from_millis(250);
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
@@ -105,6 +114,17 @@ fn attempt(request: &str) -> Start {
         }
     }
     Start::Forwarded(None)
+}
+
+/// The XDG activation token for the next window this process opens, so a Wayland compositor lets it take focus:
+/// the one this process was started with, else one a later launch left for it. Each token is handed out once.
+#[cfg(target_os = "linux")]
+pub fn take_activation_token() -> Option<String> {
+    use std::sync::Mutex;
+    static OWN: Mutex<Option<Option<String>>> = Mutex::new(None);
+    let mut own = OWN.lock().unwrap_or_else(|e| e.into_inner());
+    let from_env = || std::env::var("XDG_ACTIVATION_TOKEN").ok().filter(|t| !t.is_empty());
+    own.get_or_insert_with(from_env).take().or_else(imp::take_passed_token)
 }
 
 /// Reads up to the first `\n` within `timeout`; None past 64 KiB. `read` fills the buffer within the time left and
@@ -541,6 +561,34 @@ mod imp {
             stream.set_read_timeout(Some(left)).ok()?;
             stream.read(buf).ok()
         })
+    }
+
+    /// The file a later launch leaves its activation token in for the running copy. The request line carries only
+    /// the arguments, so the token travels beside it.
+    #[cfg(target_os = "linux")]
+    fn token_path() -> Option<PathBuf> {
+        Some(paths()?.0.with_file_name("thinkvision-control.activation"))
+    }
+
+    /// Leaves this launch's `XDG_ACTIVATION_TOKEN` (set by the desktop for an app started from a launcher) for the
+    /// running copy, which opens or raises its window with it.
+    #[cfg(target_os = "linux")]
+    pub fn pass_activation_token() {
+        let Some(token) = std::env::var("XDG_ACTIVATION_TOKEN").ok().filter(|t| !t.is_empty()) else { return };
+        let Some(path) = token_path() else { return };
+        let file = OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path);
+        if let Ok(mut file) = file {
+            let _ = file.write_all(token.as_bytes());
+        }
+    }
+
+    /// The token a later launch left, removed as it is read.
+    #[cfg(target_os = "linux")]
+    pub fn take_passed_token() -> Option<String> {
+        let path = token_path()?;
+        let token = std::fs::read_to_string(&path).ok()?;
+        let _ = std::fs::remove_file(&path);
+        Some(token.trim().to_owned()).filter(|t| !t.is_empty())
     }
 
     /// None when the request couldn't be handed over; Some(None) when no answer came in time.

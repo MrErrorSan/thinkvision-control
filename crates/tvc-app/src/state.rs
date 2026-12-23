@@ -19,6 +19,14 @@ use crate::platform;
 use crate::view::{self, BRIGHTNESS, DISPLAY_CODES, INPUT};
 use crate::Severity;
 
+/// A setup card's fix: running, checking again after it ran, or its result line.
+#[derive(Clone, Default)]
+pub struct SetupRun {
+    pub running: bool,
+    pub checking: bool,
+    pub result: String,
+}
+
 #[derive(Default)]
 pub struct FinderState {
     pub busy: bool,
@@ -244,6 +252,8 @@ pub struct State {
     /// Each monitor's difference from the laptop screen, by id, while its brightness keys move both.
     laptop_offsets: HashMap<String, i32>,
     pub setup_hints: Vec<platform::setup::Hint>,
+    /// By card id, kept while its card shows (or its fix runs), so it survives refreshes.
+    pub setup_runs: HashMap<&'static str, SetupRun>,
     pub hotkeys_available: bool,
     pub failed_hotkeys: Vec<Action>,
     pub finder: FinderState,
@@ -264,6 +274,7 @@ impl State {
             groups: HashMap::new(),
             laptop_offsets: HashMap::new(),
             setup_hints: vec![],
+            setup_runs: HashMap::new(),
             hotkeys_available: true,
             failed_hotkeys: vec![],
             finder: FinderState::default(),

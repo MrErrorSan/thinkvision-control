@@ -1,14 +1,17 @@
 //! OS integration: data folder, single instance, autostart, system events (display, lock, power), efficiency mode,
-//! taskbar theme, setup hints, global hotkeys, brightness keys, monitor wake, console attach and the `thinkvision://`
-//! scheme. One module per concern, `#[cfg(target_os)]` inside each.
+//! taskbar theme, setup hints and their fixes, global hotkeys, brightness keys, monitor wake, console attach, the
+//! `thinkvision://` scheme and (Linux) D-Bus. One module per concern, `#[cfg(target_os)]` inside each.
 
 pub mod autostart;
 pub mod brightness_keys;
 pub mod console;
+#[cfg(target_os = "linux")]
+pub mod dbus;
 pub mod efficiency;
 pub mod hotkeys;
 pub mod instance;
 pub mod monitor_events;
+pub mod privileged;
 pub mod setup;
 pub mod taskbar;
 pub mod url_scheme;

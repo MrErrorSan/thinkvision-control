@@ -34,7 +34,7 @@ use crate::osd::{Content, OsdHost, Rect};
 use crate::platform;
 use crate::platform::instance::{Reply, Responder};
 use crate::platform::monitor_events::SystemEvent;
-use crate::state::{Display, FinderState, Shown, State};
+use crate::state::{Display, FinderState, SetupRun, Shown, State};
 use crate::view::{self, glyph, BRIGHTNESS, COLOUR_MODE, CONTRAST, INPUT};
 use crate::{App, Dialog, MainWindow, Severity, ShortcutEditor, Tray};
 
@@ -57,6 +57,8 @@ const OWN_CHANGE: Duration = Duration::from_secs(1);
 const CLI_LIMIT: Duration = Duration::from_secs(10);
 /// ...or this long when a display it is for has no cached capabilities: the connect reads them from the monitor.
 const CLI_LIMIT_COLD: Duration = Duration::from_secs(20);
+/// After a setup fix ran: long enough for the facts lookup and a reconnect.
+const SETUP_CHECK_AFTER: Duration = Duration::from_secs(4);
 
 thread_local! {
     static APP: RefCell<Option<Rc<Controller>>> = const { RefCell::new(None) };
@@ -1427,7 +1429,83 @@ impl Controller {
     fn refresh_setup_hints(&self) {
         let mut st = self.st.borrow_mut();
         let failure = st.present().into_iter().map(|i| &st.displays[i]).filter(|d| !d.ready() && !d.info.built_in).find_map(|d| d.failure);
-        st.setup_hints = platform::setup::hints(failure, st.hotkeys_available);
+        let backlight_denied = st
+            .present()
+            .into_iter()
+            .map(|i| &st.displays[i])
+            .any(|d| !d.ready() && d.info.built_in && d.failure == Some(LinkFailure::PermissionDenied));
+        let hints = platform::setup::hints(failure, backlight_denied, st.hotkeys_available);
+        st.setup_runs.retain(|id, run| run.running || run.checking || hints.iter().any(|h| h.id == *id));
+        st.setup_hints = hints;
+    }
+
+    /// A setup card's button: runs its fix on a worker thread (Linux asks for the password through polkit).
+    fn run_setup_fix(self: &Rc<Self>, id: &str) {
+        let (id, fix) = {
+            let mut st = self.st.borrow_mut();
+            let Some((id, fix)) = st.setup_hints.iter().find(|h| h.id == id).and_then(|h| Some((h.id, h.fix.clone()?)))
+            else {
+                return;
+            };
+            let run = st.setup_runs.entry(id).or_default();
+            if run.running || run.checking {
+                return;
+            }
+            *run = SetupRun { running: true, result: "Working…".into(), ..SetupRun::default() };
+            (id, fix)
+        };
+        self.render();
+        let still = fix.still.clone();
+        let spawned = std::thread::Builder::new().name("tvc-setup-fix".into()).spawn(move || {
+            let outcome = platform::privileged::run(&fix);
+            let _ = slint::invoke_from_event_loop(move || with(|c| c.setup_fix_done(id, &fix.still, &outcome)));
+        });
+        if let Err(e) = spawned {
+            self.setup_fix_done(id, &still, &platform::privileged::Outcome::Failed(e.to_string()));
+        }
+    }
+
+    /// A fix ended. After a successful one: look again (facts, displays, the links) and say what's left.
+    fn setup_fix_done(self: &Rc<Self>, id: &'static str, still: &str, outcome: &platform::privileged::Outcome) {
+        use platform::privileged::Outcome;
+        log::write(&format!("Setup fix {id}: {outcome:?}"));
+        let run = match outcome.text(still) {
+            Some(result) => SetupRun { result, ..SetupRun::default() },
+            None => SetupRun { checking: true, result: "Checking…".into(), ..SetupRun::default() },
+        };
+        self.st.borrow_mut().setup_runs.insert(id, run);
+        if matches!(outcome, Outcome::Done | Outcome::AfterLogin) {
+            platform::setup::recheck();
+            self.scan_unless_asleep();
+            self.send_all(Command::RequestReconnect);
+            slint::Timer::single_shot(SETUP_CHECK_AFTER, move || with(|c| c.setup_check_done(id)));
+        }
+        self.render();
+    }
+
+    /// The check after a fix: its card gone means fixed; still there, it says what's left to do.
+    fn setup_check_done(&self, id: &'static str) {
+        self.refresh_setup_hints();
+        let fixed = {
+            let mut st = self.st.borrow_mut();
+            let st = &mut *st;
+            let still = st.setup_hints.iter().find(|h| h.id == id).map(|h| h.fix.as_ref().map_or(String::new(), |f| f.still.clone()));
+            match (still, st.setup_runs.get_mut(id)) {
+                (Some(still), Some(run)) if run.checking => {
+                    *run = SetupRun { result: still, ..SetupRun::default() };
+                    false
+                }
+                (None, Some(run)) if run.checking => {
+                    st.setup_runs.remove(id);
+                    true
+                }
+                _ => false,
+            }
+        };
+        if fixed {
+            self.show_toast("Setup done");
+        }
+        self.render();
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -1437,6 +1515,8 @@ impl Controller {
         if self.headless.get() {
             self.start_resident(false);
         }
+        #[cfg(target_os = "linux")]
+        let created = self.window.borrow().is_none();
         if self.window.borrow().is_none() {
             let Ok(ui) = MainWindow::new() else {
                 log::write("Could not create the main window");
@@ -1452,10 +1532,24 @@ impl Controller {
         }
         self.refresh_setup_hints();
         self.render();
+        // The Linux facts behind the cards are looked up on a worker thread: show them once they're in.
+        #[cfg(target_os = "linux")]
+        slint::Timer::single_shot(Duration::from_millis(1500), || {
+            with(|c| {
+                if c.window.borrow().is_some() {
+                    c.refresh_setup_hints();
+                    c.render();
+                }
+            })
+        });
         if let Some(ui) = self.window.borrow().as_ref() {
             let _ = ui.show();
             ui.window().set_minimized(false);
             ui.window().with_winit_window(|w| w.focus_window());
+            #[cfg(target_os = "linux")]
+            if !created {
+                raise_on_wayland(ui);
+            }
         }
         platform::efficiency::set_window_visible(true);
         self.send_all(Command::KeepTrying(true));
@@ -2244,6 +2338,21 @@ impl Controller {
     }
 }
 
+/// Wayland ignores `focus_window`, and a window only takes focus with the launcher's activation token when it is
+/// created: for one that is already open, drop the token and ask for attention instead (GNOME shows "is ready",
+/// KDE highlights its taskbar entry).
+#[cfg(target_os = "linux")]
+fn raise_on_wayland(ui: &MainWindow) {
+    use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use slint::winit_030::winit::window::UserAttentionType;
+    let _ = platform::instance::take_activation_token();
+    ui.window().with_winit_window(|w| {
+        if matches!(w.window_handle().map(|h| h.as_raw()), Ok(RawWindowHandle::Wayland(_))) {
+            w.request_user_attention(Some(UserAttentionType::Informational));
+        }
+    });
+}
+
 /// A command-line error's output: `text` on stderr, or `{"error":…}` on stdout with `--json`.
 pub fn failure(text: &str, exit: i32, json: bool) -> Reply {
     if json {
@@ -2493,6 +2602,7 @@ fn wire(ui: &MainWindow) {
             c.render();
         })
     });
+    app.on_run_setup_fix(|id| with(|c| c.run_setup_fix(&id)));
     app.on_copy_text(|text| {
         with(|c| {
             let ok = crate::clipboard::set(&text);

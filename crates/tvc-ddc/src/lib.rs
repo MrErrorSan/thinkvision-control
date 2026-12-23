@@ -22,6 +22,12 @@ pub fn displays() -> Vec<DisplayInfo> {
     try_displays().unwrap_or_default()
 }
 
+/// For the NVIDIA setup card: a connected external display has no I²C bus of its own.
+#[cfg(target_os = "linux")]
+pub fn external_without_bus() -> bool {
+    linux::external_without_bus()
+}
+
 /// [`displays`], or why the OS couldn't list them at all (which isn't "none attached").
 pub fn try_displays() -> Result<Vec<DisplayInfo>, String> {
     #[cfg(windows)]
