@@ -9,6 +9,7 @@ use crate::fake::{E243_CAPABILITIES, P32P20_CAPABILITIES};
 use crate::group::Group;
 use crate::mccs;
 use crate::profile::{ControlDefinition, ControlKind, SafetyClass, Section, P32P20};
+use crate::schedule::Phase;
 use crate::store::{display_dir, DisplaySettings, Preset, Settings, SettingsStore, Target};
 
 fn found(edid_id: &str, serial: Option<&str>, name: &str, path: &str, built_in: bool) -> Found {
@@ -313,6 +314,23 @@ fn display_settings_round_trip_and_start_from_the_old_ones() {
     store.save(&s).unwrap();
     assert_eq!(store.load(), s);
     assert_eq!(store.load().display("HPN3469", "HPN3469").night, night);
+}
+
+/// Automatic Day/Night must not re-apply a preset on every start and undo a change made by hand since.
+#[test]
+fn the_last_applied_phase_is_saved_per_display() {
+    let dir = TempDir::new();
+    let store = SettingsStore::new(dir.path());
+    let mut s = Settings::default();
+    s.displays.insert("HPN3469".into(), DisplaySettings { last_phase: Some(Phase::Night), ..s.display("HPN3469", "HPN3469") });
+    s.displays.insert("DELA03D".into(), s.display("DELA03D", "DELA03D"));
+    store.save(&s).unwrap();
+    let loaded = store.load();
+    assert_eq!(loaded.display("HPN3469", "HPN3469").last_phase, Some(Phase::Night));
+    assert_eq!(loaded.display("DELA03D", "DELA03D").last_phase, None);
+    std::fs::write(dir.path().join("settings.json"), r#"{ "Displays": { "X": { "Day": { "Name": "Day" }, "Night": { "Name": "Night" },
+        "LastAppliedPhase": "dawn" } } }"#).unwrap();
+    assert_eq!(store.load().display("X", "X").last_phase, None);
 }
 
 #[test]

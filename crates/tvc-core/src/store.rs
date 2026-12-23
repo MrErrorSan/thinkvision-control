@@ -14,7 +14,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::hotkey::Action;
 use crate::link::VcpReading;
 use crate::profile::P32P20;
-use crate::schedule::AutoMode;
+use crate::schedule::{AutoMode, Phase};
 use crate::{hex, parse_hex};
 
 /// A Day/Night preset. Applied colour mode first, then brightness, then contrast.
@@ -33,6 +33,8 @@ pub struct DisplaySettings {
     pub night: Preset,
     /// The input this PC is on; None = work it out from the connection.
     pub this_pc_input: Option<u8>,
+    /// The phase Automatic Day/Night last applied, so a start in the same phase doesn't apply it again.
+    pub last_phase: Option<Phase>,
 }
 
 /// Which displays a shortcut or the schedule acts on.
@@ -138,9 +140,9 @@ impl Settings {
         let first = Settings::default();
         if edid_id.eq_ignore_ascii_case(P32P20) {
             let input = (self.this_machine_input != first.this_machine_input).then_some(self.this_machine_input);
-            DisplaySettings { day: self.day.clone(), night: self.night.clone(), this_pc_input: input }
+            DisplaySettings { day: self.day.clone(), night: self.night.clone(), this_pc_input: input, last_phase: None }
         } else {
-            DisplaySettings { day: first.day, night: first.night, this_pc_input: None }
+            DisplaySettings { day: first.day, night: first.night, this_pc_input: None, last_phase: None }
         }
     }
 }
@@ -284,6 +286,7 @@ impl SettingsStore {
                 day: PresetFile::from(&d.day),
                 night: PresetFile::from(&d.night),
                 this_pc_input: d.this_pc_input.map(HexByte),
+                last_applied_phase: d.last_phase,
             })).collect(),
             selected_display: &settings.selected,
             shortcut_target: target_name(settings.shortcut_target),
@@ -341,14 +344,30 @@ struct DisplayFile {
     night: PresetFile,
     #[serde(default)]
     this_pc_input: Option<HexByte>,
+    #[serde(default, deserialize_with = "phase_lenient", serialize_with = "phase_name", skip_serializing_if = "Option::is_none")]
+    last_applied_phase: Option<Phase>,
 }
 
 fn displays_lenient<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<String, DisplaySettings>, D::Error> {
     let serde_json::Value::Object(map) = serde_json::Value::deserialize(d)? else { return Ok(BTreeMap::new()) };
     Ok(map.into_iter().filter_map(|(id, value)| {
         let f: DisplayFile = serde_json::from_value(value).ok()?;
-        Some((id, DisplaySettings { day: f.day.into(), night: f.night.into(), this_pc_input: f.this_pc_input.map(|b| b.0) }))
+        let (day, night, this_pc_input, last_phase) = (f.day.into(), f.night.into(), f.this_pc_input.map(|b| b.0), f.last_applied_phase);
+        Some((id, DisplaySettings { day, night, this_pc_input, last_phase }))
     }).collect())
+}
+
+/// `"Day"` or `"Night"` (any case); anything else is None.
+fn phase_lenient<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Phase>, D::Error> {
+    Ok(match serde_json::Value::deserialize(d)?.as_str().map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        Some("day") => Some(Phase::Day),
+        Some("night") => Some(Phase::Night),
+        _ => None,
+    })
+}
+
+fn phase_name<S: Serializer>(phase: &Option<Phase>, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_str(if *phase == Some(Phase::Night) { "Night" } else { "Day" })
 }
 
 fn text_lenient<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {

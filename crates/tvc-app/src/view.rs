@@ -323,8 +323,37 @@ pub fn banner(st: &State) -> Banner {
     Banner { visible: true, severity: Severity::Warning, title: s(title), message: s(message), action: s(action), busy: d.retrying }
 }
 
+/// A line with a progress bar while a display shown connects for longer than a moment or reads its capabilities.
+fn progress(st: &State) -> String {
+    let connecting = |d: &Display| d.status == MonitorStatus::Connecting && d.shown_status.is_some_and(|(s, _)| s == d.status);
+    let shown = st.shown_displays().into_iter().map(|i| &st.displays[i]);
+    let reading: Vec<&Display> = shown.filter(|d| !d.asleep && (d.reading_caps || connecting(d))).collect();
+    match reading[..] {
+        [] => String::new(),
+        [d] => format!("Reading the settings of {}…", d.info.name),
+        _ => "Reading the displays' settings…".into(),
+    }
+}
+
 // -------------------------------------------------------------------------------------------------------------
 // Rows
+
+/// Why a display's controls are off while it is plugged in but can't take changes.
+fn unready(st: &State, d: &Display) -> Option<(SharedString, bool)> {
+    (d.present && !d.ready()).then(|| {
+        let (kind, text) = condition(st, d);
+        (s(text), kind == 1)
+    })
+}
+
+/// One display's own row; disabled, it says why.
+fn own_row(st: &State, d: &Display, display: i32, def: &ControlDefinition) -> ControlRow {
+    let row = control_row(d, display, def);
+    match unready(st, d) {
+        Some((sub, warn)) => ControlRow { sub, warn, ..row },
+        None => row,
+    }
+}
 
 /// The second line of one display's row: what went wrong with the last change, else how it is connected.
 fn kid_sub(st: &State, d: &Display, code: u8) -> (SharedString, bool) {
@@ -561,7 +590,11 @@ fn control_rows(st: &State, key: &str, having: &[(usize, &ControlDefinition)]) -
 fn colour_rows(st: &State) -> Vec<ControlRow> {
     if st.shown() != Shown::All {
         let (d, i) = one(st);
-        let row = |def| ControlRow { key: s(COLOUR), label: s(COLOUR), sub: s(""), ..control_row(d, i, def) };
+        let row = |def| {
+            let row = own_row(st, d, i, def);
+            let sub = if d.ready() && !row.warn { s("") } else { row.sub.clone() };
+            ControlRow { key: s(COLOUR), label: s(COLOUR), sub, ..row }
+        };
         return d.def(COLOUR_MODE).filter(|d| d.is_visible()).map(row).into_iter().collect();
     }
     let having: Vec<_> = st.shown_displays().into_iter().filter_map(|i| Some((i, st.displays[i].def(COLOUR_MODE)?))).collect();
@@ -678,7 +711,7 @@ fn monitor_groups(st: &State) -> Vec<(&'static str, Vec<ControlRow>)> {
             return vec![];
         }
         for def in settings(d) {
-            groups[slot(def)].1.push(control_row(d, i, def));
+            groups[slot(def)].1.push(own_row(st, d, i, def));
         }
         groups[4].1.push(tool_row(d, i, RESTORE));
         groups[5].1.extend(suggested_rows(d, i, false));
@@ -698,9 +731,9 @@ fn monitor_groups(st: &State) -> Vec<(&'static str, Vec<ControlRow>)> {
             let rows = &mut groups[slot(having[0].1)].1;
             if let [(i, def)] = having[..] {
                 let d = &st.displays[i];
-                let row = control_row(d, i as i32, def);
+                let row = own_row(st, d, i as i32, def);
                 let only = format!("Only on {}", d.info.name);
-                rows.push(if row.warn { row } else { ControlRow { sub: s(only), ..row } });
+                rows.push(if row.warn || !d.ready() { row } else { ControlRow { sub: s(only), ..row } });
             } else {
                 rows.extend(control_rows(st, name, &having));
             }
@@ -877,13 +910,17 @@ pub fn render(app: &App, st: &State) {
     sync(app.get_displays(), picker, |m| app.set_displays(m));
     app.set_connected(ready);
     app.set_banner(banner(st));
+    app.set_progress(s(progress(st)));
 
     // Display tab
     sync(app.get_main_ranges(), range_rows(st), |m| app.set_main_ranges(m));
-    let mut notes: Vec<&str> = [BRIGHTNESS, CONTRAST].iter().filter(|_| !all).filter_map(|c| d.notes.get(c)).map(String::as_str).collect();
+    let mut notes: Vec<String> = [BRIGHTNESS, CONTRAST].iter().filter(|_| !all).filter_map(|c| d.notes.get(c).cloned()).collect();
     let laptop = !all && d.info.built_in;
     if laptop && d.ready() {
-        notes.push("Laptop screens only offer brightness.");
+        notes.push("Laptop screens only offer brightness.".into());
+    }
+    if !all {
+        notes.extend(unready(st, d).map(|(why, _)| why.to_string()));
     }
     app.set_range_note(s(notes.join("\n")));
     render_presets(app, st);
@@ -1153,6 +1190,25 @@ mod tests {
         hp.backup = Some("2026-12-23 14:05".into());
         let row = tool_row(&hp, 0, RESTORE);
         assert!(row.enabled && row.sub.contains("2026-12-23 14:05"));
+    }
+
+    /// A card that can't be used says why, and a capability read shows progress instead of nothing.
+    #[test]
+    fn a_disabled_card_says_why_and_a_read_shows_progress() {
+        let mut st = state(vec![lenovo()]);
+        assert_eq!(progress(&st), "");
+        st.displays[0].reading_caps = true;
+        assert_eq!(progress(&st), "Reading the settings of P32p-20…");
+        st.displays[0].reading_caps = false;
+        st.displays[0].status = MonitorStatus::NotResponding;
+        let groups = monitor_groups(&st).into_iter().filter(|(title, _)| *title != "Suggested settings");
+        let rows: Vec<ControlRow> = groups.flat_map(|(_, rows)| rows).filter(|r| r.code > 0).collect();
+        assert!(!rows.is_empty() && rows.iter().all(|r| !r.enabled && r.warn && r.sub.ends_with("DDC/CI looks off")));
+        assert!(colour_rows(&st)[0].sub.ends_with("DDC/CI looks off"));
+        st.displays[0].status = MonitorStatus::Connecting;
+        st.displays[0].shown_status = Some((MonitorStatus::Connecting, None));
+        assert_eq!(colour_rows(&st)[0].sub, "USB-C · Looking for its controls…");
+        assert_eq!(progress(&st), "Reading the settings of P32p-20…");
     }
 
     /// One list for several displays must send each its own code for the same name.

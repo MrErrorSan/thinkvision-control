@@ -13,7 +13,7 @@ use tvc_core::hotkey::Action;
 use tvc_core::link::{LinkFailure, VcpReading};
 use tvc_core::profile::{brand, ControlDefinition, Profile, ProfileStore};
 use tvc_core::schedule::Phase;
-use tvc_core::store::{display_dir, BackupStore, DisplaySettings, Settings, Target, ALL_DISPLAYS};
+use tvc_core::store::{display_dir, BackupStore, DisplaySettings, Preset, Settings, Target, ALL_DISPLAYS};
 
 use crate::platform;
 use crate::view::{self, BRIGHTNESS, DISPLAY_CODES, INPUT};
@@ -61,6 +61,8 @@ pub struct Display {
     pub retried: bool,
     /// The one live capability read per run has been asked for.
     pub caps_requested: bool,
+    /// That read is running: the window shows progress.
+    pub reading_caps: bool,
     /// The Day/Night phase last applied by the schedule; a preset is applied only when it changes.
     pub auto_phase: Option<Phase>,
     /// This PC's input as worked out when the display first answered; fixed until it is plugged in again, so
@@ -114,6 +116,7 @@ impl Display {
             retrying: false,
             retried: false,
             caps_requested: false,
+            reading_caps: false,
             auto_phase: None,
             guessed_input: None,
         }
@@ -267,6 +270,40 @@ impl State {
             finder_display: None,
             auto_note: String::new(),
         }
+    }
+
+    /// A display seen for the first time. Automatic Day/Night knows the phase it last applied to it, also in an earlier
+    /// run. Returns its index.
+    pub fn add(&mut self, mut display: Display) -> usize {
+        display.auto_phase = self.display_settings(&display).last_phase;
+        self.displays.push(display);
+        self.displays.len() - 1
+    }
+
+    /// The displays Automatic Day/Night applies `phase` to now, with their preset for it: those it last applied
+    /// another phase to. They count as having it from here on.
+    pub fn auto_due(&mut self, phase: Phase) -> Vec<(usize, Preset)> {
+        let mut due = vec![];
+        for i in self.targets(self.settings.auto_target, None) {
+            let d = &self.displays[i];
+            if !d.ready() || d.asleep || d.safe_mode || d.auto_phase == Some(phase) {
+                continue;
+            }
+            let saved = self.display_settings(d);
+            due.push((i, if phase == Phase::Night { saved.night } else { saved.day }));
+            self.displays[i].auto_phase = Some(phase);
+        }
+        due
+    }
+
+    /// Keeps the phase just applied to display `i` in its settings; true when the file needs saving.
+    pub fn remember_phase(&mut self, i: usize) -> bool {
+        let phase = self.displays[i].auto_phase;
+        if phase.is_none() || self.display_settings(&self.displays[i]).last_phase == phase {
+            return false;
+        }
+        self.edit_display_settings(i, |s| s.last_phase = phase);
+        true
     }
 
     /// The attached displays, external ones first.
@@ -497,6 +534,23 @@ pub(crate) mod tests {
         st.displays[1].present = true;
         st.displays.push(lenovo());
         assert_eq!(st.shown(), Shown::All);
+    }
+
+    /// A start in the phase already applied must not apply the preset again and undo a change made by hand since.
+    #[test]
+    fn a_start_in_the_same_phase_applies_nothing() {
+        let mut st = state(vec![]);
+        st.add(hp());
+        assert_eq!(st.auto_due(Phase::Night), [(0, st.display_settings(&st.displays[0]).night)]);
+        assert!(st.auto_due(Phase::Night).is_empty());
+        assert!(st.remember_phase(0));
+        assert!(!st.remember_phase(0));
+        // The next start, on the settings saved then; a display seen for the first time still gets it.
+        let mut next = State { scanned: true, ..State::new(st.settings.clone()) };
+        next.add(hp());
+        next.add(lenovo());
+        assert_eq!(next.auto_due(Phase::Night).into_iter().map(|(i, _)| i).collect::<Vec<_>>(), [1]);
+        assert_eq!(next.auto_due(Phase::Day).len(), 2);
     }
 
     /// Brightness keys up and down again must leave every monitor where it was, even one that hit 100 on the way.

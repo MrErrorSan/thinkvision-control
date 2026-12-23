@@ -16,6 +16,9 @@ const WIDTH: f32 = 320.0;
 const HEIGHT: f32 = 64.0;
 const ABOVE_WORK_AREA: f32 = 96.0;
 
+/// A work area: x, y, width, height in physical pixels.
+pub type Rect = (i32, i32, i32, i32);
+
 /// Window attributes for the OSD: never activated on show, no taskbar button. Called from the winit hook.
 pub fn attributes(attrs: WindowAttributes) -> WindowAttributes {
     #[cfg(windows)]
@@ -36,6 +39,8 @@ pub enum Content<'a> {
 pub struct OsdHost {
     window: Option<Osd>,
     shown: bool,
+    /// The work area it was last placed on; None = the primary screen.
+    screen: Option<Rect>,
     timer: slint::Timer,
 }
 
@@ -44,8 +49,9 @@ impl OsdHost {
         self.shown
     }
 
-    /// Shows or updates the OSD; it hides 1.2 s after the last call.
-    pub fn show(this: &std::rc::Rc<std::cell::RefCell<Self>>, content: Content) {
+    /// Shows or updates the OSD on the screen with this work area (None = the primary screen); it hides 1.2 s after
+    /// the last call.
+    pub fn show(this: &std::rc::Rc<std::cell::RefCell<Self>>, content: Content, screen: Option<Rect>) {
         let mut host = this.borrow_mut();
         let created = host.window.is_none();
         if created {
@@ -71,16 +77,19 @@ impl OsdHost {
             Content::Message(text) => osd.set_message(text.into()),
         }
         if created {
-            place(osd);
+            place(osd, screen, true);
             let _ = osd.show(); // first show of a with_active(false) window = no activation
             // Not called directly: `host` is still borrowed here.
             let weak = std::rc::Rc::downgrade(this);
             slint::Timer::single_shot(Duration::ZERO, move || style_when_ready(weak, 0));
-        } else if !host.shown {
-            place(osd); // the work area may have changed since the last show
-            native_show(osd, true);
+        } else if !host.shown || host.screen != screen {
+            place(osd, screen, true); // the work area may have changed since the last show
+            if !host.shown {
+                native_show(osd, true);
+            }
         }
         host.shown = true;
+        host.screen = screen;
         let weak = std::rc::Rc::downgrade(this);
         host.timer.start(slint::TimerMode::SingleShot, VISIBLE_FOR, move || {
             if let Some(this) = weak.upgrade() {
@@ -133,29 +142,63 @@ fn hwnd(osd: &Osd) -> Option<isize> {
         .flatten()
 }
 
-/// Bottom centre of the primary work area, the card's bottom edge 96 px above it.
+/// Where the card's top-left corner goes: centred on the work area, its bottom edge 96 px above the area's bottom.
+fn bottom_centre((x, y, width, height): Rect, scale: f32) -> (i32, i32) {
+    let (w, h, gap) = ((WIDTH * scale) as i32, (HEIGHT * scale) as i32, (ABOVE_WORK_AREA * scale) as i32);
+    (x + width / 2 - w / 2, y + height - h - gap)
+}
+
+/// Bottom centre of `screen`, else of the primary work area, sized for that screen's DPI. When the move changes the
+/// window's DPI, winit resizes and shifts it, so it is placed once more after that (`again`).
 #[cfg(windows)]
-fn place(osd: &Osd) {
-    let mut r = [0i32; 4]; // left, top, right, bottom (physical px)
-    // SAFETY: SPI_GETWORKAREA writes one RECT into `r`.
-    if unsafe { win::SystemParametersInfoW(0x0030, 0, r.as_mut_ptr().cast(), 0) } != 0 {
-        let scale = osd.window().scale_factor();
-        let (w, h, gap) = ((WIDTH * scale) as i32, (HEIGHT * scale) as i32, (ABOVE_WORK_AREA * scale) as i32);
-        osd.window().set_position(slint::PhysicalPosition::new((r[0] + r[2]) / 2 - w / 2, r[3] - h - gap));
+fn place(osd: &Osd, screen: Option<Rect>, again: bool) {
+    let Some(work) = screen.or_else(primary_work_area) else { return };
+    let current = osd.window().scale_factor();
+    let scale = monitor_scale(osd, work).unwrap_or(current);
+    let (x, y) = bottom_centre(work, scale);
+    osd.window().set_position(slint::PhysicalPosition::new(x, y));
+    if again && (scale - current).abs() > 0.01 {
+        let weak = osd.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(50), move || {
+            if let Some(osd) = weak.upgrade() {
+                place(&osd, screen, false);
+            }
+        });
     }
 }
 
+#[cfg(windows)]
+fn primary_work_area() -> Option<Rect> {
+    let mut r = [0i32; 4]; // left, top, right, bottom (physical px)
+    // SAFETY: SPI_GETWORKAREA writes one RECT into `r`.
+    (unsafe { win::SystemParametersInfoW(0x0030, 0, r.as_mut_ptr().cast(), 0) } != 0)
+        .then(|| (r[0], r[1], r[2] - r[0], r[3] - r[1]))
+}
+
+/// The scale factor of the monitor that holds the work area's centre.
+fn monitor_scale(osd: &Osd, (x, y, width, height): Rect) -> Option<f32> {
+    let (cx, cy) = (x + width / 2, y + height / 2);
+    let holds = |p: slint::winit_030::winit::dpi::PhysicalPosition<i32>, s: slint::winit_030::winit::dpi::PhysicalSize<u32>| {
+        (p.x..p.x + s.width as i32).contains(&cx) && (p.y..p.y + s.height as i32).contains(&cy)
+    };
+    osd.window()
+        .with_winit_window(|w| w.available_monitors().find(|m| holds(m.position(), m.size())).map(|m| m.scale_factor() as f32))
+        .flatten()
+}
+
 #[cfg(not(windows))]
-fn place(osd: &Osd) {
-    // winit offers no work area; centre near the bottom of the primary monitor when known.
+fn place(osd: &Osd, screen: Option<Rect>, _again: bool) {
+    // winit offers no work area; without a screen, centre near the bottom of the primary monitor when known.
+    let scale = screen.and_then(|r| monitor_scale(osd, r));
     osd.window().with_winit_window(|w| {
-        if let Some(m) = w.primary_monitor().or_else(|| w.current_monitor()) {
-            let (s, p, scale) = (m.size(), m.position(), m.scale_factor() as f32);
-            let (w_px, h_px, gap) = ((WIDTH * scale) as i32, (HEIGHT * scale) as i32, (ABOVE_WORK_AREA * scale) as i32);
-            w.set_outer_position(slint::winit_030::winit::dpi::PhysicalPosition::new(
-                p.x + s.width as i32 / 2 - w_px / 2,
-                p.y + s.height as i32 - h_px - gap,
-            ));
+        let target = screen.map(|r| (r, scale.unwrap_or(w.scale_factor() as f32))).or_else(|| {
+            let m = w.primary_monitor().or_else(|| w.current_monitor())?;
+            let (s, p) = (m.size(), m.position());
+            Some(((p.x, p.y, s.width as i32, s.height as i32), m.scale_factor() as f32))
+        });
+        if let Some((work, scale)) = target {
+            let (x, y) = bottom_centre(work, scale);
+            w.set_outer_position(slint::winit_030::winit::dpi::PhysicalPosition::new(x, y));
         }
     });
 }

@@ -207,12 +207,30 @@ export component ShortcutDialog inherits Rectangle {
     property <bool> blocked: App.dialog.visible;
     changed blocked => { if !root.blocked { capture.focus(); } }
 
+    // Tab and Shift+Tab cycle through the capture area and the enabled buttons, never the page behind.
+    function focus-next() {
+        if capture.has-focus { reset-button.focus(); }
+        else if reset-button.has-focus && App.editor.can-clear { clear-button.focus(); }
+        else if (reset-button.has-focus || clear-button.has-focus) && App.editor.can-save { save-button.focus(); }
+        else if reset-button.has-focus || clear-button.has-focus || save-button.has-focus { cancel-button.focus(); }
+        else { capture.focus(); }
+    }
+    function focus-previous() {
+        if capture.has-focus { cancel-button.focus(); }
+        else if cancel-button.has-focus && App.editor.can-save { save-button.focus(); }
+        else if (cancel-button.has-focus || save-button.has-focus) && App.editor.can-clear { clear-button.focus(); }
+        else if cancel-button.has-focus || save-button.has-focus || clear-button.has-focus { reset-button.focus(); }
+        else { capture.focus(); }
+    }
+
     // Esc cancels from anywhere in the dialog, buttons included.
     FocusScope {
         focus-on-click: false;
         focus-on-tab-navigation: false;
         key-pressed(e) => {
             if e.text == Key.Escape { App.editor-cancel(); return accept; }
+            if e.text == Key.Backtab || (e.text == Key.Tab && e.modifiers.shift) { root.focus-previous(); return accept; }
+            if e.text == Key.Tab { root.focus-next(); return accept; }
             reject
         }
 
@@ -312,11 +330,11 @@ export component ShortcutDialog inherits Rectangle {
                     HorizontalLayout {
                         padding: 24px;
                         spacing: 8px;
-                        Button { text: "Reset to default"; clicked => { App.editor-reset(); } }
-                        Button { text: "Clear"; enabled: App.editor.can-clear; clicked => { App.editor-clear(); } }
+                        reset-button := Button { text: "Reset to default"; clicked => { App.editor-reset(); } }
+                        clear-button := Button { text: "Clear"; enabled: App.editor.can-clear; clicked => { App.editor-clear(); } }
                         Rectangle { horizontal-stretch: 1; }
-                        Button { text: "Save"; primary: true; enabled: App.editor.can-save; clicked => { App.editor-save(); } }
-                        Button { text: "Cancel"; clicked => { App.editor-cancel(); } }
+                        save-button := Button { text: "Save"; primary: true; enabled: App.editor.can-save; clicked => { App.editor-save(); } }
+                        cancel-button := Button { text: "Cancel"; clicked => { App.editor-cancel(); } }
                     }
                 }
             }
@@ -376,7 +394,7 @@ export component FinderPage inherits VerticalLayout {
         }
         Card {
             title: "2. Change one setting with the monitor's buttons";
-            description: "For example Over Drive. Change only one, then compare.";
+            description: "Pick any one in the monitor's own menu. Change only one, then compare.";
         }
         Card {
             title: "3. Compare";

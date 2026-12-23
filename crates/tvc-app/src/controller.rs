@@ -6,7 +6,7 @@
 //! close and rebuilt on open; values are pushed into it only while it is shown; the OSD window is kept.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
@@ -26,11 +26,11 @@ use tvc_core::link::{LinkFailure, MonitorLink};
 use tvc_core::log;
 use tvc_core::profile::{ControlDefinition, ControlKind, ProfileStore, SafetyClass, Section};
 use tvc_core::result::ResultKind;
-use tvc_core::schedule::{self, AutoMode, Phase};
+use tvc_core::schedule::{self, AutoMode};
 use tvc_core::store::{display_dir, BackupStore, CapabilitiesCache, Preset, SettingsStore, Target, ALL_DISPLAYS};
 
 use crate::localtime;
-use crate::osd::{Content, OsdHost};
+use crate::osd::{Content, OsdHost, Rect};
 use crate::platform;
 use crate::platform::instance::{Reply, Responder};
 use crate::platform::monitor_events::SystemEvent;
@@ -147,6 +147,8 @@ struct Job {
     seq: u64,
     /// The launch waiting for the result; None: this process prints it.
     reply: Option<Responder>,
+    /// The command line as typed, for the log.
+    args: String,
 }
 
 /// One display's part of a command-line result.
@@ -171,6 +173,8 @@ pub struct Controller {
     tray: RefCell<Option<Tray>>,
     hotkeys: RefCell<Option<platform::hotkeys::Hotkeys>>,
     confirm: RefCell<Option<Pending>>,
+    /// Confirms asked while another was open, shown in turn once it is answered.
+    dialogs: RefCell<VecDeque<(Dialog, Pending)>>,
     editor: RefCell<Option<EditorState>>,
     poll: slint::Timer,
     scan_timer: slint::Timer,
@@ -178,6 +182,8 @@ pub struct Controller {
     /// A look was asked for while one was running: its answer may already be out of date.
     scan_again: Cell<bool>,
     banner_hold: slint::Timer,
+    /// "Try again" shows progress until this runs out; pressed again, it starts over.
+    retry_timer: slint::Timer,
     toast: slint::Timer,
     /// By (row's display, code).
     debounce: RefCell<HashMap<(i32, u8), slint::Timer>>,
@@ -235,12 +241,14 @@ impl Controller {
             tray: RefCell::new(None),
             hotkeys: RefCell::new(None),
             confirm: RefCell::new(None),
+            dialogs: RefCell::default(),
             editor: RefCell::new(None),
             poll: slint::Timer::default(),
             scan_timer: slint::Timer::default(),
             scanning: Cell::new(false),
             scan_again: Cell::new(false),
             banner_hold: slint::Timer::default(),
+            retry_timer: slint::Timer::default(),
             toast: slint::Timer::default(),
             debounce: RefCell::new(HashMap::new()),
             scheme,
@@ -350,6 +358,9 @@ impl Controller {
         let running = |i: usize| engines.get(i).is_some_and(Option::is_some);
         start.extend(self.st.borrow().present().into_iter().filter(|i| !running(*i) && !start.contains(i)).collect::<Vec<_>>());
         drop(engines);
+        if !start.is_empty() {
+            self.arm_banner_hold();
+        }
         for i in start {
             self.start_engine(i);
             if self.window.borrow().is_some() {
@@ -374,15 +385,14 @@ impl Controller {
             match st.displays.iter().position(|d| d.info.id == info.id) {
                 Some(i) if st.displays[i].present && st.displays[i].info.path == info.path => st.displays[i].info = info,
                 Some(i) => {
-                    log::write(&format!("{} is back ({:?})", info.name, info.connection));
+                    log::write(&format!("{} is back ({})", info.name, info.connection.label()));
                     st.displays[i].plugged_in_again(info);
                     changed.push(i);
                 }
                 None => {
-                    log::write(&format!("Found {} ({}, {:?})", info.name, info.edid_id, info.connection));
+                    log::write(&format!("Found {} ({}, {})", info.name, info.edid_id, info.connection.label()));
                     let display = Display::new(info, &self.data_dir);
-                    st.displays.push(display);
-                    changed.push(st.displays.len() - 1);
+                    changed.push(st.add(display));
                 }
             }
         }
@@ -539,7 +549,7 @@ impl Controller {
     }
 
     /// One CLI command without a resident app: connect once, run, show the OSD, exit.
-    pub fn start_headless(self: &Rc<Self>, parsed: Parsed) {
+    pub fn start_headless(self: &Rc<Self>, parsed: Parsed, args: String) {
         self.headless.set(true);
         self.read_only.set(matches!(parsed.command, CliCommand::Get(_)));
         self.get_code.set(match parsed.command {
@@ -552,18 +562,18 @@ impl Controller {
         let found = match (self.backend.list)() {
             Ok(found) => found,
             Err(e) => {
-                *self.job.borrow_mut() = Some(Job { json: parsed.json, write: false, seq: 0, reply: None });
+                *self.job.borrow_mut() = Some(Job { json: parsed.json, write: false, seq: 0, reply: None, args });
                 return self.fail(&format!("Can't list displays: {e}"), 1);
             }
         };
         self.note_displays(found);
         // A name that fits several displays is refused in `run_cli`.
         self.cli_targets(&parsed).unwrap_or_default().into_iter().for_each(|i| self.start_engine(i));
-        self.begin_job(parsed, None);
+        self.begin_job(parsed, args, None);
     }
 
     /// Starts a command-line verb; its time limit starts now.
-    fn begin_job(self: &Rc<Self>, parsed: Parsed, reply: Option<Responder>) {
+    fn begin_job(self: &Rc<Self>, parsed: Parsed, args: String, reply: Option<Responder>) {
         let cold = {
             let st = self.st.borrow();
             let uncached = |info: &DisplayInfo| {
@@ -574,7 +584,7 @@ impl Controller {
         let write = !matches!(parsed.command, CliCommand::Get(_));
         let seq = self.job_seq.get() + 1;
         self.job_seq.set(seq);
-        *self.job.borrow_mut() = Some(Job { json: parsed.json, write, seq, reply });
+        *self.job.borrow_mut() = Some(Job { json: parsed.json, write, seq, reply, args });
         self.job_timer.start(slint::TimerMode::SingleShot, if cold { CLI_LIMIT_COLD } else { CLI_LIMIT }, || {
             with(|c| c.time_out())
         });
@@ -588,6 +598,7 @@ impl Controller {
         self.pending_cli.borrow_mut().clear();
         *self.lines.borrow_mut() = (0, vec![]);
         let Some(job) = self.job.take() else { return };
+        log::write(&format!("CLI {}: exit {exit}", job.args));
         match job.reply {
             Some(responder) => responder.reply(Reply { exit, stdout, stderr }),
             None => {
@@ -712,6 +723,7 @@ impl Controller {
     /// Prints or answers the values `--get` asked for. A forwarded run or link also shows them on the OSD.
     fn answer_get(&self, targets: Vec<usize>, target: GetTarget) {
         let mut shown = vec![];
+        let screen = self.osd_screen(&targets);
         for i in targets {
             if !self.st.borrow().displays[i].ready() {
                 self.report_missing(i);
@@ -730,7 +742,7 @@ impl Controller {
         }
         if !self.headless.get() {
             let msg = if shown.is_empty() { not_connected_text(&self.st.borrow(), &[]) } else { shown.join("\n") };
-            OsdHost::show(&self.osd, Content::Message(&msg));
+            OsdHost::show(&self.osd, Content::Message(&msg), screen);
         }
     }
 
@@ -741,12 +753,17 @@ impl Controller {
         let parsed = match tvc_cli::parse(&args) {
             Ok(parsed) => parsed,
             Err(e) => {
+                log::write(&format!("CLI {}: exit {}", args.join(" "), tvc_cli::EXIT_USAGE));
                 let stderr = format!("{}\n", tvc_cli::usage_error(&e));
                 return responder.reply(Reply { exit: tvc_cli::EXIT_USAGE, stderr, ..Reply::default() });
             }
         };
+        let busy = |responder: Responder| {
+            log::write(&format!("CLI {}: busy", args.join(" ")));
+            drop(responder);
+        };
         match parsed.command {
-            _ if self.headless.get() => drop(responder), // busy
+            _ if self.headless.get() => busy(responder),
             CliCommand::Show => {
                 if !parsed.startup || !self.background_mode() {
                     self.show_window();
@@ -754,11 +771,12 @@ impl Controller {
                 responder.reply(Reply::default());
             }
             CliCommand::List => {
+                log::write(&format!("CLI {}", args.join(" ")));
                 let list = self.backend.list.clone();
                 std::thread::spawn(move || responder.reply(list_output(list(), parsed.json)));
             }
-            _ if self.job.borrow().is_some() => drop(responder), // busy
-            _ => self.begin_job(parsed, Some(responder)),
+            _ if self.job.borrow().is_some() => busy(responder),
+            _ => self.begin_job(parsed, args.join(" "), Some(responder)),
         }
     }
 
@@ -832,7 +850,7 @@ impl Controller {
 
     /// A verb that reached no display.
     fn cli_error(&self, text: &str, exit: i32) {
-        OsdHost::show(&self.osd, Content::Message(text));
+        OsdHost::show(&self.osd, Content::Message(text), self.osd_screen(&[]));
         self.fail(text, exit);
     }
 
@@ -872,7 +890,7 @@ impl Controller {
         }
         if sent.is_empty() {
             let text = refused.first().map_or_else(|| not_connected_text(&self.st.borrow(), &targets), |(_, why)| why.clone());
-            OsdHost::show(&self.osd, Content::Message(&text));
+            OsdHost::show(&self.osd, Content::Message(&text), self.osd_screen(&targets));
         }
         *self.asked.borrow_mut() = (sent.iter().map(|(i, _)| *i).collect(), false);
         for (display, text) in refused.into_iter().filter(|_| origin == Origin::Cli) {
@@ -1111,7 +1129,10 @@ impl Controller {
         match event {
             Event::Status { status, failure } => self.on_status(i, status, failure),
             Event::Controls(rc) => {
-                self.st.borrow_mut().displays[i].controls = rc;
+                let mut st = self.st.borrow_mut();
+                st.displays[i].controls = rc;
+                st.displays[i].reading_caps = false;
+                drop(st);
                 self.render();
             }
             Event::Value { code, reading } => {
@@ -1152,6 +1173,9 @@ impl Controller {
                 d.retrying = false;
                 d.retried = false;
             }
+            if !connected {
+                d.reading_caps = false;
+            }
             d.status = status;
             d.failure = failure;
             if connected {
@@ -1169,7 +1193,7 @@ impl Controller {
         }
         if read_caps {
             // Connected on the cached capabilities; refresh them from the monitor once things are quiet.
-            slint::Timer::single_shot(Duration::from_secs(2), move || with(|c| c.send(i, Command::ReadCapabilities)));
+            slint::Timer::single_shot(Duration::from_secs(2), move || with(|c| c.read_capabilities(i)));
         }
         if status != MonitorStatus::Connecting {
             self.flush_cli();
@@ -1201,6 +1225,28 @@ impl Controller {
         }
     }
 
+    /// Asks display `i` for a live capability read; the window shows progress until its `Controls` event, or until the
+    /// engine has handled the command (it sends none when it skips the read, the read fails or nothing changed).
+    fn read_capabilities(&self, i: usize) {
+        if !self.st.borrow().displays[i].ready() {
+            return; // lost in the meantime: the next connect asks again
+        }
+        self.st.borrow_mut().displays[i].reading_caps = true;
+        self.send(i, Command::ReadCapabilities);
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.send(i, Command::Flush(tx));
+        std::thread::spawn(move || {
+            let _ = rx.recv();
+            let _ = slint::invoke_from_event_loop(move || {
+                with(|c| {
+                    c.st.borrow_mut().displays[i].reading_caps = false;
+                    c.render();
+                })
+            });
+        });
+        self.render();
+    }
+
     fn arm_banner_hold(&self) {
         self.banner_hold.start(slint::TimerMode::SingleShot, BANNER_HOLD, || {
             with(|c| {
@@ -1221,7 +1267,7 @@ impl Controller {
             }
             d.info.name.clone()
         };
-        log::write(&format!("{name}: {origin:?} {code:?} {preset:?}: {:?} {}", result.outcome, result.message));
+        log::write(&result_line(&name, origin, &result));
         match origin {
             Origin::Window => self.result_in_window(i, code, preset, &result),
             // automatic presets stay quiet; only a failure is worth a word, and only in an open window.
@@ -1232,6 +1278,8 @@ impl Controller {
                         self.st.borrow_mut().displays[i].auto_phase = None;
                     }
                     self.show_toast(&format!("Automatic Day/Night: {}", self.named(i, &result.message)));
+                } else if self.st.borrow_mut().remember_phase(i) {
+                    self.save_file();
                 }
             }
             _ => {
@@ -1297,9 +1345,7 @@ impl Controller {
                         }
                     } else if !silent {
                         toast = view::GAINS.contains(&c) || c == INPUT || c == COLOUR_MODE;
-                        if !toast {
-                            d.notes.insert(c, result.message.clone());
-                        }
+                        d.notes.insert(c, result.message.clone());
                     }
                     d.bump(c);
                 }
@@ -1324,12 +1370,13 @@ impl Controller {
         if !ok {
             self.asked.borrow_mut().1 = true;
         }
+        let screen = self.osd_screen(if several { &asked } else { std::slice::from_ref(&i) });
         let st = self.st.borrow();
         let d = &st.displays[i];
         if result.outcome == WriteOutcome::NotResponding && !d.ready() {
             let msg = not_connected_text(&st, &[i]);
             drop(st);
-            OsdHost::show(&self.osd, Content::Message(&msg));
+            OsdHost::show(&self.osd, Content::Message(&msg), screen);
             return;
         }
         let who = match st.present().len() {
@@ -1347,7 +1394,7 @@ impl Controller {
                 (value, d.reading(c).map_or(100, |r| r.max))
             };
             drop(st);
-            OsdHost::show(&self.osd, Content::Level { glyph, label: &label, value, max });
+            OsdHost::show(&self.osd, Content::Level { glyph, label: &label, value, max }, screen);
             return;
         }
         let msg = match (several && ok, who.is_empty()) {
@@ -1358,7 +1405,16 @@ impl Controller {
             _ => format!("{}: {}", d.info.name, result.message),
         };
         drop(st);
-        OsdHost::show(&self.osd, Content::Message(&msg));
+        OsdHost::show(&self.osd, Content::Message(&msg), screen);
+    }
+
+    /// Where the OSD goes: the screen of the one display it is about, else the screen under the pointer.
+    fn osd_screen(&self, displays: &[usize]) -> Option<Rect> {
+        let path = match displays {
+            [i] => Some(self.st.borrow().displays[*i].info.path.clone()),
+            _ => None,
+        };
+        tvc_ddc::work_area(path.as_deref())
     }
 
     fn quit_after_osd(&self) {
@@ -1431,6 +1487,7 @@ impl Controller {
         self.scan_timer.stop();
         self.send_all(Command::KeepTrying(false));
         self.confirm.borrow_mut().take();
+        self.dialogs.borrow_mut().clear();
         if self.editor.borrow_mut().take().is_some() {
             self.register_hotkeys();
         }
@@ -1471,11 +1528,13 @@ impl Controller {
         });
     }
 
+    /// Shows a confirm; while another is open it waits its turn. Without a visible window it is dropped (Cancel).
     fn ask(&self, dialog: Dialog, on_yes: Pending) {
         let Some(ui) = self.visible_window() else { return };
         let app = ui.global::<App>();
         if app.get_dialog().visible {
-            return; // a confirm is already open; this one counts as Cancel
+            self.dialogs.borrow_mut().push_back((dialog, on_yes));
+            return;
         }
         app.set_dialog(Dialog { visible: true, ..dialog });
         *self.confirm.borrow_mut() = Some(on_yes);
@@ -1492,6 +1551,11 @@ impl Controller {
             // Cancelled: snap every control back to the monitor's values.
             self.st.borrow_mut().displays.iter_mut().for_each(Display::bump_all);
             self.render();
+        }
+        // On the next turn, so the overlay is rebuilt and its Cancel takes focus again.
+        let next = self.dialogs.borrow_mut().pop_front();
+        if let Some((dialog, on_yes)) = next {
+            slint::Timer::single_shot(Duration::ZERO, move || with(|c| c.ask(dialog, on_yes)));
         }
     }
 
@@ -1780,7 +1844,7 @@ impl Controller {
         if leave.is_empty() {
             self.scan();
             shown.iter().for_each(|i| self.send(*i, Command::RequestReconnect));
-            slint::Timer::single_shot(Duration::from_secs(16), || {
+            self.retry_timer.start(slint::TimerMode::SingleShot, Duration::from_secs(16), || {
                 with(|c| {
                     for d in &mut c.st.borrow_mut().displays {
                         d.retried |= std::mem::take(&mut d.retrying);
@@ -2090,8 +2154,11 @@ impl Controller {
         }
     }
 
+    /// The schedule changed: the next tick applies again, and so does the next start (the saved phase is dropped too).
     fn forget_auto_phase(&self) {
-        self.st.borrow_mut().displays.iter_mut().for_each(|d| d.auto_phase = None);
+        let mut st = self.st.borrow_mut();
+        st.displays.iter_mut().for_each(|d| d.auto_phase = None);
+        st.settings.displays.values_mut().for_each(|s| s.last_phase = None);
     }
 
     /// Applies Day or Night to each display whose scheduled phase differs from the one applied to it last. The latest
@@ -2105,17 +2172,7 @@ impl Controller {
         let Some(phase) = schedule::current(&st.settings.auto_day_night, localtime::unix_now(), localtime::utc_offset()) else {
             return;
         };
-        let mut due = vec![];
-        for i in st.targets(st.settings.auto_target, None) {
-            let d = &st.displays[i];
-            if !d.ready() || d.asleep || d.safe_mode || d.auto_phase == Some(phase) {
-                continue;
-            }
-            let saved = st.display_settings(d);
-            let preset = if phase == Phase::Night { saved.night } else { saved.day };
-            st.displays[i].auto_phase = Some(phase);
-            due.push((i, preset));
-        }
+        let due = st.auto_due(phase);
         drop(st);
         for (i, preset) in due {
             self.send(i, Command::ApplyPreset { preset, origin: Origin::Schedule });
@@ -2263,6 +2320,18 @@ fn get_fields(d: &Display, target: GetTarget) -> Vec<(&'static str, String, Stri
     fields
 }
 
+/// A write's log line: "ThinkVision P32p-20: Brightness 10 (command line): Ok".
+fn result_line(name: &str, origin: Origin, result: &WriteResult) -> String {
+    let from = match origin {
+        Origin::Window => "window",
+        Origin::Hotkey => "shortcut",
+        Origin::Tray => "tray",
+        Origin::Cli => "command line",
+        Origin::Schedule => "automatic Day/Night",
+    };
+    format!("{name}: {} ({from}): {:?}", result.message, result.kind)
+}
+
 /// "7:05" / "07:05" → minutes after midnight.
 fn parse_hhmm(text: &str) -> Option<u16> {
     let (h, m) = text.trim().split_once(':')?;
@@ -2300,14 +2369,7 @@ fn vk_of(text: &str) -> Option<u16> {
     if chars.next().is_some() {
         return None;
     }
-    // With Shift held, Slint reports the shifted character ("!" for Shift+1): map the US-layout symbols back to
-    // their digit keys so Shift+digit shortcuts can be recorded.
-    if let Some(i) = ")!@#$%^&*(".find(c) {
-        return Some(0x30 + i as u16);
-    }
-    Some(match c {
-        'a'..='z' => c.to_ascii_uppercase() as u16,
-        'A'..='Z' | '0'..='9' => c as u16,
+    let named = match c {
         '\u{F700}' => 0x26, // Up
         '\u{F701}' => 0x28, // Down
         '\u{F702}' => 0x25, // Left
@@ -2319,8 +2381,35 @@ fn vk_of(text: &str) -> Option<u16> {
         '\u{F72B}' => 0x23, // End
         '\u{F72C}' => 0x21, // PageUp
         '\u{F72D}' => 0x22, // PageDown
-        _ => return None,
+        _ => 0,
+    };
+    if named != 0 {
+        return Some(named);
+    }
+    // Slint reports the character the key typed ("!" for Shift+1, "&" for 1 on AZERTY): ask the layout which key.
+    layout_vk(c).or(match c {
+        'a'..='z' => Some(c.to_ascii_uppercase() as u16),
+        'A'..='Z' | '0'..='9' => Some(c as u16),
+        _ => None,
     })
+}
+
+/// The letter or digit key that types `c` on the active keyboard layout (`VkKeyScanExW`).
+#[cfg(windows)]
+fn layout_vk(c: char) -> Option<u16> {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardLayout, VkKeyScanExW};
+    let mut buf = [0u16; 2];
+    let &mut [unit] = c.encode_utf16(&mut buf) else { return None };
+    // SAFETY: plain Win32 calls with no pointers; layout 0 = this thread's.
+    let scan = unsafe { VkKeyScanExW(unit, GetKeyboardLayout(0)) };
+    let vk = (scan as u16) & 0xFF;
+    (scan != -1 && matches!(vk, 0x30..=0x39 | 0x41..=0x5A)).then_some(vk)
+}
+
+/// No layout API here: the US layout's shifted digits map back to their digit keys.
+#[cfg(not(windows))]
+fn layout_vk(c: char) -> Option<u16> {
+    ")!@#$%^&*(".find(c).map(|i| 0x30 + i as u16)
 }
 
 // -------------------------------------------------------------------------------------------------------------
@@ -2435,4 +2524,18 @@ fn wire(ui: &MainWindow) {
         })
     });
     app.on_finder_save(|| with(|c| c.finder_save()));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The log must read as a sentence, not as Rust's debug output (`Cli Some(16) None: Ok Brightness 10`).
+    #[test]
+    fn write_results_log_as_plain_words() {
+        let ok = WriteResult { outcome: WriteOutcome::Ok, kind: ResultKind::Ok, message: "Brightness 10".into(), value: Some(10), kept: None };
+        assert_eq!(result_line("ThinkVision P32p-20", Origin::Cli, &ok), "ThinkVision P32p-20: Brightness 10 (command line): Ok");
+        let kept = WriteResult { outcome: WriteOutcome::Blocked, kind: ResultKind::Kept, message: "Contrast remains 5".into(), value: None, kept: Some(5) };
+        assert_eq!(result_line("HP E243", Origin::Hotkey, &kept), "HP E243: Contrast remains 5 (shortcut): Kept");
+    }
 }

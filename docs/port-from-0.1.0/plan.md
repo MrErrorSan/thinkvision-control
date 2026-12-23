@@ -32,11 +32,11 @@ todos:
     wave: 3
   - id: w3-app
     content: App behaviour in any-monitor's UI. APP-09/10/11/14/15/16/18/21/22/24, N4, CORE-08 callers confirm.
-    status: in_progress
+    status: completed
     wave: 4
   - id: w5-linux
     content: Linux setup pass. privileged.rs (one pkexec prompt) + Fix buttons, cards for NVIDIA/ddcci/backlight/tray host/other DDC tools, zbus, arboard, app id, Wayland activation, OSD focus (LNX-01..13).
-    status: pending
+    status: in_progress
     wave: 5
   - id: w6-i18n
     content: Localisation. tvc_core::i18n, Language setting, bundled Slint translations, wrap every string, extraction scripts, es/zh_CN/fr/de catalogs merged from 0.1.0.
@@ -227,20 +227,35 @@ Saad approved the plan and went AFK. Calls made on their behalf, highest review 
 8. **Linux: a DRM folder with no connectors means "can't list displays"** (DDC-08, NVIDIA without KMS), exit 1 for
    `--list` and one-shot runs; the open app writes it to the log once. _Confidence: high._
 9. **XDG activation hand-off for a forwarded open on Wayland moved to w5-linux.** _Confidence: high._
-10. **`libudev-dev` dropped from CI, the release build and the README.** `cargo tree -i udev` shows nothing builds it on
+10. **The OSD follows the changed display's screen on Windows only** (APP-16). Linux and macOS keep showing it on the
+   primary monitor: there is no screen-for-display mapping there yet, and Wayland won't let an app place windows anyway
+   (w5-linux shows it as a notification where needed). The shortcut editor's keyboard-layout fix (APP-15) is
+   Windows-only for the same reason; elsewhere it keeps the US shifted-digit fallback. A small `tvc_ddc::work_area` was
+   added because the Windows monitor code already lives in tvc-ddc. _Confidence: medium._ The first OSD on a screen
+   with a different scale can be sized off once. Needs the live test on both monitors.
+11. **Automatic Day/Night remembers its last phase per display in settings.json (`LastAppliedPhase`)**, so a start in
+   the same phase changes nothing (APP-09). Changing the mode or times drops the saved phase, so the next start applies
+   again. A display that refused the preset is tried again at the next start. _Confidence: high._
+12. **A second question while a dialog is open waits its turn** and opens on the next event-loop turn, so its Cancel
+   takes focus again (APP-24; the spec check caught the same-turn version keeping the old focus). _Confidence: high._
+13. **Restore-backup and automatic Day/Night failures stay toasts** (APP-18 left them out): neither has a card to hold
+   a note, and Day/Night often runs with the window closed. _Confidence: medium._
+14. **Known small gap:** if the Monitor tab's button has keyboard focus when that tab disappears, Ctrl+1/2/3 need a click
+   first. Left as is; it needs a display to vanish while its tab button is focused. _Confidence: high._
+15. **`libudev-dev` dropped from CI, the release build and the README.** `cargo tree -i udev` shows nothing builds it on
    Linux; 0.1.0 dropped it too. _Confidence: high._ A Linux build failure asking for libudev would mean it's back.
-11. **"0.0.8 settings" means a `settings.json` without a `Displays` key**, and it's copied once to
+16. **"0.0.8 settings" means a `settings.json` without a `Displays` key**, and it's copied once to
    `settings-0.0.8.json` before the first rewrite. On Home-PC that also catches 0.1.0's own file, which is harmless.
    _Confidence: high._
-12. **Older saved shortcuts stay on Linux.** The new Linux defaults (CLI-01) apply only to fresh settings; saved
+17. **Older saved shortcuts stay on Linux.** The new Linux defaults (CLI-01) apply only to fresh settings; saved
    Ctrl+Alt+F1–F3 shortcuts aren't rewritten. _Confidence: medium._ Migrating them could clobber a user's own choice.
-13. **Linux setup cards can appear one refresh late** (setup facts now come from a background thread, APP-12). 0.1.0
+18. **Linux setup cards can appear one refresh late** (setup facts now come from a background thread, APP-12). 0.1.0
    re-refreshed after 1.5 s; that is controller work, moved to w5-linux. _Confidence: high._
-14. **APP-25 (Linux clippy) moved from wave 0 into w1-platform.** CI found it in `monitor_events.rs` and `url_scheme.rs`,
+19. **APP-25 (Linux clippy) moved from wave 0 into w1-platform.** CI found it in `monitor_events.rs` and `url_scheme.rs`,
    which w1-platform owns. _Confidence: high._ Only the order changes.
-15. **macOS CI has never run.** On waves 0, 1 and 2 GitHub never assigned a macOS arm64 runner ("capacity
+20. **macOS CI has never run.** On waves 0, 1 and 2 GitHub never assigned a macOS arm64 runner ("capacity
    constraints"); Windows and Linux passed every time. Kept `macos-latest` rather than switching to another runner
    label; the macOS job is re-run at the end. _Confidence: medium._ macOS-only compile or clippy errors are possible
    until it runs. The wave 2 Release dry run (cargo-about, Inno Setup, tvc.exe, Linux tarball) passed.
-16. **Local checks use a per-agent mirror (`CHECK_NAME`)** so parallel agents don't overwrite each other's builds. Costs
+21. **Local checks use a per-agent mirror (`CHECK_NAME`)** so parallel agents don't overwrite each other's builds. Costs
    about 11 GB of disk per agent under `target/lld-*` (68 GB free). _Confidence: high._ Delete `target/lld-*` to reclaim.

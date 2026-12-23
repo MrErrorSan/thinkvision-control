@@ -85,6 +85,7 @@ fn main() -> Result<(), slint::PlatformError> {
         default_hook(info);
     }));
 
+    log::write(format!("Start {} {}", env!("CARGO_PKG_VERSION"), args.join(" ")).trim_end());
     let app = controller::Controller::new(backend, data_dir, scheme, demo);
     controller::install(app.clone());
 
@@ -97,7 +98,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     if parsed.command != CliCommand::Show {
         // A verb with no resident copy: connect once, run it, show the OSD, exit.
-        app.start_headless(parsed);
+        app.start_headless(parsed, args.join(" "));
     } else {
         // Also starts the retry burst and the display/power event watcher.
         app.start_resident(!(parsed.startup && app.background_mode()));
@@ -111,6 +112,7 @@ fn main() -> Result<(), slint::PlatformError> {
     if let Some(c) = controller {
         c.shut_down();
     }
+    log::write(&format!("Exit {exit_code}"));
     if exit_code != 0 {
         std::process::exit(exit_code);
     }

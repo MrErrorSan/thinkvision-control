@@ -43,6 +43,18 @@ pub fn path_at_pointer() -> Option<String> {
     None
 }
 
+/// The work area (x, y, width, height in physical pixels) of the screen showing the display with this `path`, or of
+/// the screen under the mouse pointer when None, where the OS says (Windows).
+pub fn work_area(path: Option<&str>) -> Option<(i32, i32, i32, i32)> {
+    #[cfg(windows)]
+    return dxva2::work_area(path);
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        None
+    }
+}
+
 /// Whether [`watch_built_in`] works on this OS.
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub const CAN_WATCH_BUILT_IN: bool = panel::CAN_WATCH;

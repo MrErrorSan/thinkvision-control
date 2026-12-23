@@ -990,10 +990,8 @@ impl Worker {
             ControlKind::Range => match self.read(code) {
                 Ok(actual) => {
                     self.update_cache(code, actual);
-                    if code == BRIGHTNESS {
-                        log::write(&format!("Brightness DDC write verified: requested={v}, readback={}, max={}.",
-                            actual.current, actual.max));
-                    }
+                    log::write(&format!("{} DDC write verified: requested={v}, readback={}, max={}.", def.name,
+                        actual.current, actual.max));
                     if actual.current != v {
                         return WriteResult {
                             kept: Some(actual.current),

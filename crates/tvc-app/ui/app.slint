@@ -14,6 +14,7 @@ export global App {
     in property <int> status-kind: 2;            // 0 connected, 1 needs attention, 2 not available
     in property <bool> connected;               // at least one display shown answers
     in property <Banner> banner;
+    in property <string> progress;              // a display is being read: what, shown over a progress bar
 
     // Display tab
     in property <[InputItem]> inputs;

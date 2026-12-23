@@ -20,7 +20,7 @@ use windows_sys::Win32::Foundation::{
 };
 use windows_sys::Win32::Graphics::Gdi::{
     EnumDisplayDevicesW, EnumDisplayMonitors, GetMonitorInfoW, MonitorFromPoint, DISPLAY_DEVICEW, HDC, HMONITOR,
-    MONITORINFOEXW, MONITOR_DEFAULTTONEAREST,
+    MONITORINFO, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST,
 };
 use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_BINARY};
 use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
@@ -307,16 +307,33 @@ fn edid_id_from_path(path: &str) -> Option<String> {
     valid.then_some(id)
 }
 
-pub(crate) fn path_at_pointer() -> Option<String> {
+fn monitor_at_pointer() -> Option<HMONITOR> {
     let mut point = POINT { x: 0, y: 0 };
     // SAFETY: a valid out-pointer; MonitorFromPoint takes any point.
-    let monitor = unsafe {
+    unsafe {
         if GetCursorPos(&mut point) == 0 {
             return None;
         }
-        MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST)
+        Some(MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST))
+    }
+}
+
+pub(crate) fn path_at_pointer() -> Option<String> {
+    device_ids(monitor_at_pointer()?).into_iter().next()
+}
+
+pub(crate) fn work_area(path: Option<&str>) -> Option<(i32, i32, i32, i32)> {
+    let monitor = match path {
+        Some(path) => enumerate_monitors().into_iter().find(|m| device_ids(*m).iter().any(|id| id.eq_ignore_ascii_case(path)))?,
+        None => monitor_at_pointer()?,
     };
-    device_ids(monitor).into_iter().next()
+    // SAFETY: a zeroed POD with its size field set, and a monitor handle Windows just gave us.
+    let r = unsafe {
+        let mut info: MONITORINFO = std::mem::zeroed();
+        info.cbSize = size_of::<MONITORINFO>() as u32;
+        (GetMonitorInfoW(monitor, &mut info) != 0).then_some(info.rcWork)?
+    };
+    Some((r.left, r.top, r.right - r.left, r.bottom - r.top))
 }
 
 fn active_paths() -> Vec<DISPLAYCONFIG_PATH_INFO> {

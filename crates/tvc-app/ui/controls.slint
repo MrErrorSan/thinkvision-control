@@ -301,6 +301,7 @@ export component InputSelector inherits HorizontalLayout {
 export component Tab inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
+    out property <bool> has-focus: keys.has-focus;
     callback clicked;
 
     width: t.preferred-width + 24px;
@@ -316,7 +317,7 @@ export component Tab inherits Rectangle {
         height: 32px;
         border-radius: 4px;
         background: ta.pressed ? Theme.subtle-pressed : ta.has-hover ? Theme.subtle-hover : transparent;
-        KeyPress { pressed => { root.clicked(); } }
+        keys := KeyPress { pressed => { root.clicked(); } }
     }
     t := Text {
         text: root.label;
@@ -350,6 +351,7 @@ export component InfoBar inherits Rectangle {
     accessible-role: groupbox;
     accessible-label: root.data.title;
     accessible-description: root.data.message;
+    accessible-live-region: root.data.severity == Severity.error ? AccessibleLiveness.assertive : AccessibleLiveness.polite;
 
     HorizontalLayout {
         padding: 14px;
@@ -516,10 +518,11 @@ export component ExpanderCard inherits CardFrame {
 }
 
 // Modal confirm dialog drawn over the window. Cancel (`secondary`) is the default: accent style, initial focus,
-// Enter; Esc anywhere cancels. An empty `primary` leaves one button (an OK message).
+// Enter; Esc anywhere cancels; Tab stays inside. An empty `primary` leaves one button (an OK message).
 export component DialogOverlay inherits Rectangle {
     in property <Dialog> data;
     callback result(bool);
+    property <int> focus-primary;   // bumped to move the focus to the primary button
 
     background: #00000066;
     TouchArea { }  // swallow clicks behind the dialog
@@ -531,6 +534,10 @@ export component DialogOverlay inherits Rectangle {
         focus-on-tab-navigation: false;
         key-pressed(e) => {
             if e.text == Key.Escape || e.text == Key.Return { root.result(false); return accept; }
+            if e.text == Key.Tab || e.text == Key.Backtab {
+                if cancel.has-focus && root.data.primary != "" { root.focus-primary += 1; } else { cancel.focus(); }
+                return accept;
+            }
             reject
         }
 
@@ -569,6 +576,8 @@ export component DialogOverlay inherits Rectangle {
                         padding: 24px;
                         spacing: 8px;
                         if root.data.primary != "": Button {
+                            property <int> request: root.focus-primary;
+                            changed request => { self.focus(); }
                             horizontal-stretch: 1;
                             text: root.data.primary;
                             clicked => { root.result(true); }
