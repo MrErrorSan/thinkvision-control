@@ -314,7 +314,7 @@ impl ProfileStore {
             ..ProfileFile::default()
         };
         std::fs::create_dir_all(&self.dir)?;
-        std::fs::write(self.dir.join(OVERLAY_FILE), serde_json::to_string_pretty(&file).map_err(io::Error::other)?)
+        crate::store::write_atomic(&self.dir.join(OVERLAY_FILE), &serde_json::to_string_pretty(&file).map_err(io::Error::other)?)
     }
 
     /// Embedded definitions with the overlay applied: for each code the most specific one that fits what the monitor
@@ -342,11 +342,18 @@ impl ProfileStore {
         known
     }
 
-    /// The overlay's definitions; a missing or corrupt file gives none.
+    /// The overlay's definitions; a missing or corrupt file gives none, and an entry that doesn't parse is skipped.
     fn load_overlay(&self) -> Vec<ControlDefinition> {
         let Ok(text) = std::fs::read_to_string(self.dir.join(OVERLAY_FILE)) else { return Vec::new() };
-        let Ok(file) = serde_json::from_str::<ProfileFile>(&text) else { return Vec::new() };
-        file.controls.iter().map(to_definition).collect::<Option<Vec<_>>>().unwrap_or_default()
+        let Ok(file) = serde_json::from_str::<serde_json::Value>(&text) else { return Vec::new() };
+        let Some(controls) = file.get("controls").and_then(serde_json::Value::as_array) else { return Vec::new() };
+        controls.iter().enumerate().filter_map(|(i, value)| {
+            let def = ControlEntry::deserialize(value).ok().as_ref().and_then(to_definition);
+            if def.is_none() {
+                crate::log::write(&format!("Skipped {OVERLAY_FILE} control {}: it doesn't parse.", i + 1));
+            }
+            def
+        }).collect()
     }
 }
 

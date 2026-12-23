@@ -35,6 +35,8 @@ pub struct FakeState {
     pub connects: usize,
     /// Writes to these codes are accepted but not applied (e.g. brightness locked by a colour mode).
     pub ignored_writes: BTreeSet<u8>,
+    /// Reads and writes of these codes answer "unsupported".
+    pub unsupported: BTreeSet<u8>,
     /// Every DDC call fails, like a monitor with DDC/CI switched off.
     pub dead: bool,
     /// Not plugged in: connect fails with `failure_when_absent`.
@@ -62,6 +64,7 @@ impl Default for FakeState {
             capability_reads: 0,
             connects: 0,
             ignored_writes: BTreeSet::new(),
+            unsupported: BTreeSet::new(),
             dead: false,
             absent: false,
             failure_when_absent: LinkFailure::NotFound,
@@ -148,8 +151,10 @@ impl MonitorLink for FakeLink {
         let mut s = self.call();
         s.reads.push(code);
         match s.values.get(&code) {
-            Some(&r) if !s.dead && s.connected => Ok(r),
-            _ => Err(LinkError::Transient(format!("read 0x{code:02X}"))),
+            _ if s.dead || !s.connected => Err(LinkError::Transient(format!("read 0x{code:02X}"))),
+            _ if s.unsupported.contains(&code) => Err(LinkError::Unsupported(format!("0x{code:02X}"))),
+            Some(&r) => Ok(r),
+            None => Err(LinkError::Transient(format!("read 0x{code:02X}"))),
         }
     }
 
@@ -157,6 +162,9 @@ impl MonitorLink for FakeLink {
         let mut s = self.call();
         if s.dead || !s.connected {
             return Err(LinkError::Transient(format!("write 0x{code:02X}")));
+        }
+        if s.unsupported.contains(&code) {
+            return Err(LinkError::Unsupported(format!("0x{code:02X}")));
         }
         s.writes.push((code, value));
         if !s.ignored_writes.contains(&code) {

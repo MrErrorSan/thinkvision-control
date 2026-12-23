@@ -154,6 +154,20 @@ fn civil_time_from_unix_millis() {
 }
 
 #[test]
+fn the_utc_offset_is_read_on_every_stamp() {
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    fn source() -> i32 {
+        CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        0 // UTC, so other tests' stamps don't move
+    }
+    crate::clock::set_utc_offset_source(source);
+    let before = CALLS.load(std::sync::atomic::Ordering::SeqCst);
+    crate::clock::now();
+    crate::clock::now();
+    assert!(CALLS.load(std::sync::atomic::Ordering::SeqCst) >= before + 2);
+}
+
+#[test]
 fn log_appends_stamped_lines_and_rolls_past_1_mb() {
     let dir = TempDir::new();
     crate::log::write_to(dir.path(), "hello");

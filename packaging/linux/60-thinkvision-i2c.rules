@@ -2,7 +2,8 @@
 # that graphics cards expose for their display connectors (DDC/CI).
 #
 # Install:  sudo cp packaging/linux/60-thinkvision-i2c.rules /etc/udev/rules.d/
-#           sudo udevadm control --reload && sudo udevadm trigger
+#           sudo udevadm control --reload
+#           sudo udevadm trigger --action=add --subsystem-match=i2c-dev
 # Needs the i2c-dev kernel module (see README). The ddcutil package ships an
 # equivalent rule (60-ddcutil-i2c.rules); you only need one of the two.
 #

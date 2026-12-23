@@ -1,0 +1,26 @@
+THIRD-PARTY NOTICES FOR THINKVISION CONTROL
+
+ThinkVision Control is licensed under the GNU GPL, version 2 or later (LICENSE). It is built with Slint under the
+GNU GPL version 3 (LICENSE-GPL-3.0.txt), so the program as distributed is under GPLv3. It contains the code of the
+Rust crates below, each under the licence shown. It also contains:
+
+  Fluent UI System Icons, the icon font (c) Microsoft Corporation, MIT licence: LICENSE-FluentSystemIcons.txt
+  hipp (https://github.com/herostrat/hipp), setting names for Dell, HP, Lenovo, LG and Samsung monitors
+  (c) Sebastian Englbrecht, MIT licence: LICENSE-hipp.txt
+
+Licences used:
+{{#each overview}}
+  {{name}} ({{id}}): {{count}} crates
+{{/each}}
+{{#each licenses}}
+
+================================================================================
+{{name}} ({{id}})
+
+Used by:
+{{#each used_by}}
+  {{crate.name}} {{crate.version}}{{#if crate.repository}} ({{crate.repository}}){{/if}}
+{{/each}}
+
+{{{text}}}
+{{/each}}

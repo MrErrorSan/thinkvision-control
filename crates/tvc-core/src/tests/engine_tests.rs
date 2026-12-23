@@ -10,7 +10,7 @@ use crate::finder::CodeChange;
 use crate::link::{LinkError, LinkFailure, MonitorLink};
 use crate::result::ResultKind;
 use crate::profile::{ControlDefinition, ControlKind, SafetyClass, Section};
-use crate::store::{BackupStore, Preset};
+use crate::store::{BackupStore, CapabilitiesCache, Preset};
 
 fn connected() -> (TempDir, Harness) {
     let dir = TempDir::new();
@@ -65,7 +65,6 @@ fn step_reports_when_monitor_does_not_apply_brightness() {
 
     assert_eq!(result.outcome, WriteOutcome::Blocked);
     assert!(result.message.contains("Brightness remains 0"), "{}", result.message);
-    assert!(result.message.contains("color mode may lock brightness"));
     assert_eq!(result.kept, Some(0));
     assert_eq!(h.link.state().writes, [(0x10, 5)]);
 }
@@ -95,7 +94,8 @@ fn direct_range_write_verifies_the_monitor_applied_the_requested_value() {
     let result = h.set(0x10, 25, false);
 
     assert_eq!((result.outcome, result.kind), (WriteOutcome::Blocked, ResultKind::Kept));
-    assert_eq!(result.message, "Brightness remains 0; the monitor did not apply 25. The current color mode may lock brightness.");
+    // The colour-mode hint is the profile's `brightness_lock_note`, added by the app.
+    assert_eq!(result.message, "Brightness remains 0; the monitor did not apply 25.");
     assert_eq!(result.kept, Some(0));
 }
 
@@ -156,7 +156,8 @@ fn factory_reset_needs_confirmation_and_backs_up_first() {
     assert_eq!(h.link.state().writes, [(0x04, 1)]);
     let backup = BackupStore::new(dir.path()).load_latest().unwrap().unwrap();
     assert_eq!(backup[&0x12], 70);
-    assert_eq!(backup[&0x60], 0x11);
+    assert!(!backup.contains_key(&0x60)); // restoring must not switch the input
+    assert!(!backup.contains_key(&0xCC));
     assert!(!backup.contains_key(&0xD6));
     assert!(!backup.contains_key(&0xCA));
 }
@@ -891,4 +892,295 @@ fn schedule_origin_is_passed_through() {
     let preset = Preset { name: "Night".into(), brightness: 10, contrast: 60, colour_mode: None };
     let events = h.run(Command::ApplyPreset { preset, origin: Origin::Schedule });
     assert!(events.iter().any(|e| matches!(e, Event::Result { origin: Origin::Schedule, .. })));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Restore, capabilities, steps, single writes, drags, status, shutdown, read-only.
+
+fn last_controls(events: &[Event]) -> Option<Arc<crate::engine::ResolvedControls>> {
+    events.iter().rev().find_map(|e| match e { Event::Controls(c) => Some(c.clone()), _ => None })
+}
+
+#[test]
+fn restore_writes_colour_mode_first_and_never_input_or_language() {
+    let (dir, h) = connected();
+    BackupStore::new(dir.path())
+        .save(&BTreeMap::from([(0x10, 40), (0x12, 50), (0x14, 0x0B), (0x60, 0x0F), (0xCC, 0x03)]))
+        .unwrap();
+
+    let result = h.result(Command::RestoreBackup { origin: Origin::Window });
+
+    assert_eq!((result.outcome, result.message.as_str()), (WriteOutcome::Ok, "Backup restored"));
+    assert_eq!(h.link.state().writes, [(0x14, 0x0B), (0x10, 40), (0x12, 50)]);
+}
+
+#[test]
+fn restore_carries_on_past_a_kept_value_and_counts() {
+    let (dir, h) = connected();
+    BackupStore::new(dir.path()).save(&BTreeMap::from([(0x10, 40), (0x12, 50), (0x14, 0x0B)])).unwrap();
+    h.link.state().ignored_writes.insert(0x10);
+
+    let result = h.result(Command::RestoreBackup { origin: Origin::Window });
+
+    assert_eq!((result.outcome, result.kind), (WriteOutcome::Blocked, ResultKind::Kept));
+    assert!(result.message.starts_with("Restored 2 of 3 settings. Brightness remains 0"), "{}", result.message);
+    assert_eq!(h.link.state().writes, [(0x14, 0x0B), (0x10, 40), (0x12, 50)]);
+}
+
+#[test]
+fn a_corrupt_cache_is_replaced_by_a_live_read_even_in_safe_mode() {
+    for safe in [false, true] {
+        let dir = TempDir::new();
+        std::fs::write(dir.path().join("capabilities.txt"), "(prot(monitor").unwrap();
+        let fake = FakeLink::new();
+        let h = Harness::spawn(Box::new(fake.clone()), &fake, dir.path(), Timing::zero(), safe);
+
+        assert_eq!(statuses(&h.connect()).last(), Some(&MonitorStatus::Connected), "safe {safe}");
+
+        assert_eq!(fake.state().capability_reads, 1, "safe {safe}");
+        assert_eq!(CapabilitiesCache::new(dir.path()).load().as_deref(), Some(crate::fake::P32P20_CAPABILITIES));
+        assert_eq!(h.set(0x12, 50, false).kind, ResultKind::Ok, "safe {safe}");
+    }
+}
+
+#[test]
+fn a_corrupt_cache_never_lets_the_profile_authorise_writes() {
+    let dir = TempDir::new();
+    std::fs::write(dir.path().join("capabilities.txt"), "(prot(monitor").unwrap();
+    let fake = FakeLink::new();
+    fake.state().capabilities = "(prot(monitor)".into(); // the live string is broken too
+    let h = Harness::new(&fake, dir.path());
+
+    let controls = last_controls(&h.connect()).unwrap();
+
+    // Brightness and contrast as they answered; the profile's factory reset is not on the list.
+    assert_eq!(controls.controls.keys().copied().collect::<Vec<_>>(), [0x10, 0x12]);
+    assert_eq!(h.set(0x04, 1, true).outcome, WriteOutcome::Blocked);
+    assert!(fake.state().writes.is_empty());
+    assert_eq!(h.set(0x10, 30, false).kind, ResultKind::Ok);
+}
+
+#[test]
+fn a_failed_capability_read_is_not_repeated_on_reconnect_but_is_on_request() {
+    let fake = FakeLink::new();
+    fake.state().capabilities = "(prot(monitor)".into();
+    let dir = TempDir::new();
+    let h = Harness::new(&fake, dir.path());
+    assert_eq!(statuses(&h.connect()).last(), Some(&MonitorStatus::Connected));
+    assert_eq!(fake.state().capability_reads, 1);
+
+    h.connect();
+    h.run(Command::RecheckAfterEvent);
+    assert_eq!(fake.state().capability_reads, 1);
+
+    fake.state().capabilities = crate::fake::P32P20_CAPABILITIES.into();
+    let controls = last_controls(&h.run(Command::ReadCapabilities)).unwrap();
+    assert_eq!(fake.state().capability_reads, 2);
+    assert!(controls.controls.contains_key(&0x14));
+    assert_eq!(h.set(0x14, 0x0B, false).kind, ResultKind::Ok);
+}
+
+#[test]
+fn a_monitor_silent_at_first_connects_later_without_another_capability_read() {
+    let fake = FakeLink::new();
+    fake.state().dead = true;
+    let dir = TempDir::new();
+    let h = Harness::new(&fake, dir.path());
+    assert_eq!(statuses(&h.connect()).last(), Some(&MonitorStatus::NotResponding));
+    let reads = fake.state().capability_reads;
+
+    fake.state().dead = false;
+    assert_eq!(statuses(&h.connect()).last(), Some(&MonitorStatus::Connected));
+
+    assert_eq!(fake.state().capability_reads, reads);
+    assert_eq!(h.set(0x10, 30, false).kind, ResultKind::Ok);
+}
+
+#[test]
+fn step_on_input_needs_confirmation_and_never_writes() {
+    let (_dir, h) = connected();
+    for delta in [1, 0x22, -1] {
+        let result = h.result(Command::Step { code: 0x60, delta, origin: Origin::Hotkey });
+        assert_eq!(result.outcome, WriteOutcome::NeedsConfirmation, "{delta}");
+    }
+    assert!(h.link.state().writes.is_empty());
+}
+
+#[test]
+fn enum_step_moves_through_the_advertised_values() {
+    let (_dir, h) = connected();
+    let step = |delta| h.result(Command::Step { code: 0x14, delta, origin: Origin::Hotkey }).value;
+
+    assert_eq!(step(1), Some(0x08));
+    assert_eq!(step(2), Some(0x0E));
+    assert_eq!(step(-1), Some(0x0B));
+    assert_eq!(step(10), Some(0x12));
+    assert_eq!(step(-10), Some(0x01));
+    assert_eq!(h.link.state().writes, [(0x14, 0x08), (0x14, 0x0E), (0x14, 0x0B), (0x14, 0x12), (0x14, 0x01)]);
+}
+
+/// Write calls for one Set of `code` whose writes all fail transiently.
+fn write_calls_on_transient(code: u8, value: u16, confirmed: bool, overlay: Option<ControlDefinition>) -> usize {
+    let (_dir, h, link) = scripted();
+    if let Some(def) = overlay {
+        h.run(Command::SaveOverlay(def));
+    }
+    link.script().write.insert(code, LinkError::Transient("no reply".into()));
+    h.set(code, value, confirmed);
+    let calls = link.script().write_calls;
+    calls
+}
+
+#[test]
+fn resets_input_and_actions_are_written_once() {
+    let action = ControlDefinition::new(0xEB, "Eco reset", ControlKind::Action, Section::Advanced, SafetyClass::Normal,
+        BTreeMap::new());
+    for code in [0x04, 0x05, 0x08] {
+        assert_eq!(write_calls_on_transient(code, 1, true, None), 1, "{code:#04X}");
+    }
+    assert_eq!(write_calls_on_transient(0x60, 0x0F, true, None), 1);
+    assert_eq!(write_calls_on_transient(0xEB, 1, false, Some(action)), 1);
+    assert_eq!(write_calls_on_transient(0x12, 50, false, None), Timing::zero().attempts as usize);
+}
+
+#[test]
+fn a_drag_without_its_release_ends_after_two_seconds() {
+    let (_dir, h) = connected();
+    h.run(Command::DragTo { code: 0x10, value: 40 });
+    h.link.state().values.get_mut(&0x12).unwrap().current = 33;
+    h.link.state().reads.clear();
+    h.run(Command::Poll(vec![0x12]));
+    assert!(h.link.state().reads.is_empty());
+
+    std::thread::sleep(Duration::from_millis(2100));
+
+    assert_eq!(values(&h.run(Command::Poll(vec![0x12]))), [(0x12, reading(33, 100))]);
+    let events = h.run(Command::Set { code: 0x10, value: 70, confirmed: false, origin: Origin::Hotkey });
+    assert_eq!(values(&events), [(0x10, reading(70, 100))]);
+}
+
+#[test]
+fn drag_coalescing_stops_at_a_set_for_the_same_code() {
+    let (_dir, h) = connected();
+    h.link.state().delay = Duration::from_millis(50);
+    h.send(Command::Set { code: 0x12, value: 50, confirmed: false, origin: Origin::Window });
+    std::thread::sleep(Duration::from_millis(20));
+    h.send(Command::DragTo { code: 0x10, value: 30 });
+    h.send(Command::Set { code: 0x10, value: 50, confirmed: false, origin: Origin::Hotkey });
+    h.send(Command::DragTo { code: 0x10, value: 70 });
+    h.flush();
+
+    let writes: Vec<_> = h.link.state().writes.iter().copied().filter(|w| w.0 == 0x10).collect();
+    assert_eq!(writes, [(0x10, 30), (0x10, 50), (0x10, 70)]);
+    assert_eq!(h.link.state().values[&0x10].current, 70);
+}
+
+#[test]
+fn a_monitor_answering_unsupported_to_every_read_is_not_responding() {
+    let fake = FakeLink::new();
+    fake.state().unsupported = (0..=0xFF).collect();
+    let dir = TempDir::new();
+    let h = Harness::new(&fake, dir.path());
+
+    assert_eq!(statuses(&h.connect()).last(), Some(&MonitorStatus::NotResponding));
+
+    let result = h.set(0x12, 50, false);
+    assert_eq!((result.outcome, result.kind), (WriteOutcome::NotResponding, ResultKind::NotResponding));
+    assert_eq!(result.message, "The monitor answers but supports none of the controls this app uses");
+}
+
+#[test]
+fn connect_reading_reads_only_the_given_code() {
+    let dir = TempDir::new();
+    let h = Harness::new(&FakeLink::new(), dir.path());
+
+    let events = h.run(Command::ConnectReading(vec![0x10]));
+
+    assert_eq!(statuses(&events).last(), Some(&MonitorStatus::Connected));
+    assert_eq!(h.link.state().reads, [0x10]);
+    assert_eq!(values(&events), [(0x10, reading(0, 100))]);
+}
+
+#[test]
+fn connect_reading_a_code_the_monitor_lacks_stays_connected() {
+    let fake = FakeLink::new();
+    fake.state().unsupported.insert(0x14);
+    let dir = TempDir::new();
+    let h = Harness::new(&fake, dir.path());
+
+    let events = h.run(Command::ConnectReading(vec![0x14]));
+
+    // The monitor reads another code it advertises, so only the code asked for is missing (Unsupported, exit 4).
+    assert_eq!(statuses(&events).last(), Some(&MonitorStatus::Connected));
+    assert!(!values(&events).iter().any(|(c, _)| *c == 0x14));
+}
+
+#[test]
+fn connect_reading_when_every_code_is_unsupported_is_not_responding() {
+    let fake = FakeLink::new();
+    fake.state().unsupported = (0..=0xFF).collect();
+    let dir = TempDir::new();
+    let h = Harness::new(&fake, dir.path());
+
+    assert_eq!(statuses(&h.run(Command::ConnectReading(vec![0x10]))).last(), Some(&MonitorStatus::NotResponding));
+}
+
+#[test]
+fn a_dead_engine_reports_not_responding_once() {
+    let dir = TempDir::new();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let handle = crate::engine::Engine::spawn(Box::new(FakeLink::new()), crate::profile::ProfileStore::new(dir.path(), "LEN62A2", ""),
+        dir.path().to_path_buf(), Timing::zero(), false, Box::new(move |e| {
+            assert!(!matches!(e, Event::Result { .. }), "the sink panics on a result (deliberately)");
+            let _ = tx.send(e);
+        }));
+    handle.send(Command::Connect);
+    handle.send(Command::Set { code: 0x10, value: 30, confirmed: false, origin: Origin::Window });
+
+    let mut seen = Vec::new();
+    wait_until(|| {
+        handle.send(Command::Flush(std::sync::mpsc::channel().0));
+        seen.extend(rx.try_iter());
+        seen.iter().any(|e| matches!(e, Event::Status { status: MonitorStatus::NotResponding, .. }))
+    });
+    handle.send(Command::Connect);
+    seen.extend(rx.try_iter());
+    let reports = seen.iter().filter(|e| matches!(e, Event::Status { status: MonitorStatus::NotResponding, .. })).count();
+    assert_eq!(reports, 1);
+    handle.shutdown();
+}
+
+#[test]
+fn shutdown_interrupts_the_input_confirm() {
+    assert!(SHUTDOWN_WAIT > Timing::default().input_confirm);
+    let dir = TempDir::new();
+    let timing = Timing { input_confirm: Duration::from_secs(10), ..Timing::zero() };
+    let h = Harness::with_timing(&FakeLink::new(), dir.path(), timing);
+    h.connect();
+    h.send(Command::Set { code: 0x60, value: 0x0F, confirmed: true, origin: Origin::Window });
+    wait_until(|| h.link.state().writes.contains(&(0x60, 0x0F)));
+
+    let clock = Instant::now();
+    h.shutdown();
+
+    assert!(clock.elapsed() < Duration::from_millis(500), "{:?}", clock.elapsed());
+}
+
+#[test]
+fn three_failed_writes_in_a_row_stop_writes_until_the_next_connect() {
+    let (_dir, h, link) = scripted();
+    link.script().write.insert(0x12, LinkError::Transient("no reply".into()));
+    for _ in 0..3 {
+        // Each failure marks the monitor lost; the zero-delay burst reconnects before the next command.
+        assert_eq!(h.set(0x12, 50, false).outcome, WriteOutcome::NotResponding);
+    }
+    let calls = link.script().write_calls;
+
+    let refused = h.set(0x10, 30, false);
+    assert_eq!((refused.outcome, refused.kind), (WriteOutcome::Blocked, ResultKind::Refused));
+    assert!(refused.message.contains("repeated failed writes"), "{}", refused.message);
+    assert_eq!(link.script().write_calls, calls);
+
+    h.connect();
+    assert_eq!(h.set(0x10, 30, false).kind, ResultKind::Ok);
 }

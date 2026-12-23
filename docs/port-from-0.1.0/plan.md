@@ -20,15 +20,15 @@ todos:
     wave: 1
   - id: w2-engine
     content: Engine, store, crash marker, clock. CORE-05/06/07/10..22/24..27, DDC-03 (engine side), write_gate, read-only after 3 failures, pause_until, log prefix, ConnectReading, per-process marker, settings-0.0.8.json.
-    status: in_progress
+    status: completed
     wave: 2
   - id: w2-packaging
     content: tvc-launch crate (tvc.exe), cargo-about notices (keep hipp), GPL-3 text, release notes file, .iss HKU uninstall, Linux install.sh/uninstall.sh/udev/.desktop, subset-font reorder, README build/uninstall/libs.
-    status: in_progress
+    status: completed
     wave: 2
   - id: w3-cli
     content: Command line and reply channel. APP-01/02/06, N5, F1 (--display matches the brand), DDC-08 app side, reply channel (APP-03/07, N1), exit codes from the open app.
-    status: pending
+    status: in_progress
     wave: 3
   - id: w3-app
     content: App behaviour in any-monitor's UI. APP-09/10/11/14/15/16/18/21/22/24, N4, CORE-08 callers confirm.
@@ -205,13 +205,23 @@ Saad approved the plan and went AFK. Calls made on his behalf, highest review va
    dialog, this PC's own input, shortcuts, links and the command line. The engine's new check (CORE-08) still stops an
    unconfirmed input write from any other path, such as Step. _Confidence: medium._ Changes if Saad wants hotkeys to ask.
    Blast radius: one line in `switch_input`.
-2. **Older saved shortcuts stay on Linux.** The new Linux defaults (CLI-01) apply only to fresh settings; saved
+2. **Brightness and contrast stay writable after a basic read** (write gate, CORE-07). 0.1.0 allowed no writes until a
+   full capability list was read. any-monitor falls back to "basic capabilities" when the list can't be read but
+   brightness and contrast answer live, and that keeps working, also in safe mode without a cache. A list synthesised
+   from a profile never unlocks writes, so factory reset can't come from it. _Confidence: medium._ Changes if
+   Saad wants safe mode to be read-only. Blast radius: `write_gate` in `engine.rs`.
+3. **`libudev-dev` dropped from CI, the release build and the README.** `cargo tree -i udev` shows nothing builds it on
+   Linux; 0.1.0 dropped it too. _Confidence: high._ A Linux build failure asking for libudev would mean it's back.
+4. **"0.0.8 settings" means a `settings.json` without a `Displays` key**, and it's copied once to
+   `settings-0.0.8.json` before the first rewrite. On Home-PC that also catches 0.1.0's own file, which is harmless.
+   _Confidence: high._
+5. **Older saved shortcuts stay on Linux.** The new Linux defaults (CLI-01) apply only to fresh settings; saved
    Ctrl+Alt+F1–F3 shortcuts aren't rewritten. _Confidence: medium._ Migrating them could clobber a user's own choice.
-3. **Linux setup cards can appear one refresh late** (setup facts now come from a background thread, APP-12). 0.1.0
+6. **Linux setup cards can appear one refresh late** (setup facts now come from a background thread, APP-12). 0.1.0
    re-refreshed after 1.5 s; that is controller work, moved to w5-linux. _Confidence: high._
-4. **APP-25 (Linux clippy) moved from wave 0 into w1-platform.** CI found it in `monitor_events.rs` and `url_scheme.rs`,
+7. **APP-25 (Linux clippy) moved from wave 0 into w1-platform.** CI found it in `monitor_events.rs` and `url_scheme.rs`,
    which w1-platform owns. _Confidence: high._ Only the order changes.
-5. **macOS CI result unknown for wave 0.** GitHub never gave the job a runner. Windows passed fully; Linux tests passed.
+8. **macOS CI result unknown for wave 0.** GitHub never gave the job a runner. Windows passed fully; Linux tests passed.
    Re-checked on the next push. _Confidence: medium._ A macOS-only clippy failure would show up then.
-6. **Local checks use a per-agent mirror (`CHECK_NAME`)** so parallel agents don't overwrite each other's builds. Costs
+9. **Local checks use a per-agent mirror (`CHECK_NAME`)** so parallel agents don't overwrite each other's builds. Costs
    about 11 GB of disk per agent under `target/lld-*` (68 GB free). _Confidence: high._ Delete `target/lld-*` to reclaim.

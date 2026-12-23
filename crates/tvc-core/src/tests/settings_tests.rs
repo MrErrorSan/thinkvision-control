@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::hotkey::{Action, Gesture};
+use crate::profile::{ControlDefinition, ControlKind, ProfileStore, SafetyClass, Section};
 use crate::schedule::AutoMode;
 use crate::store::{BackupStore, CapabilitiesCache, Preset, Settings, SettingsStore, DEFAULT_AUTO_TIMES};
 
@@ -316,4 +317,169 @@ fn auto_day_night_reads_leniently_and_remembers_values() {
     // Off keeps what was typed for the settings UI.
     let (_dir, s) = load_with_auto(Some(r#"{"Mode":"Off","Day":"08:15","Night":"21:00","Latitude":51.5,"Longitude":0}"#));
     assert_eq!((s.auto_day_night, s.auto_times, s.auto_location), (AutoMode::Off, (8 * 60 + 15, 21 * 60), Some((51.5, 0.0))));
+}
+
+fn file_names(dir: &TempDir) -> Vec<String> {
+    std::fs::read_dir(dir.path()).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()
+}
+
+#[test]
+fn settings_with_a_byte_order_mark_load() {
+    let dir = TempDir::new();
+    std::fs::write(dir.path().join("settings.json"), "\u{feff}{\"ThisMachineInput\":\"0x0F\",\"StartWithWindows\":true}")
+        .unwrap();
+
+    let s = SettingsStore::new(dir.path()).load();
+
+    assert_eq!((s.this_machine_input, s.start_with_windows), (0x0F, true));
+    assert!(!dir.path().join("settings.json.bak").exists());
+}
+
+#[test]
+fn a_missing_day_or_night_takes_its_default_and_keeps_the_rest() {
+    let mine = Preset { name: "Mine".into(), brightness: 5, contrast: 50, colour_mode: None };
+    for kept in ["Night", "Day"] {
+        let dir = TempDir::new();
+        let json = format!(
+            r#"{{"{kept}":{{"Name":"Mine","Brightness":5,"Contrast":50}},"ThisMachineInput":"0x0F","StartWithWindows":true}}"#);
+        std::fs::write(dir.path().join("settings.json"), json).unwrap();
+
+        let s = SettingsStore::new(dir.path()).load();
+
+        let defaults = Settings::default();
+        let expected = if kept == "Night" { (defaults.day, mine.clone()) } else { (mine.clone(), defaults.night) };
+        assert_eq!((s.day, s.night), expected, "{kept}");
+        assert_eq!((s.this_machine_input, s.start_with_windows), (0x0F, true), "{kept}");
+        assert!(!dir.path().join("settings.json.bak").exists(), "{kept}");
+    }
+}
+
+#[test]
+fn a_corrupt_file_never_replaces_a_newer_bak() {
+    let dir = TempDir::new();
+    let path = dir.path().join("settings.json");
+    std::fs::write(&path, "{ broken").unwrap();
+    let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    std::fs::File::options().write(true).open(&path).unwrap().set_modified(hour_ago).unwrap();
+    std::fs::write(dir.path().join("settings.json.bak"), "NEWER").unwrap();
+
+    assert_eq!(SettingsStore::new(dir.path()).load(), Settings::default());
+
+    assert_eq!(std::fs::read_to_string(dir.path().join("settings.json.bak")).unwrap(), "NEWER");
+    assert!(path.exists());
+}
+
+#[test]
+fn unreadable_settings_run_on_defaults_and_are_never_overwritten() {
+    let dir = TempDir::new();
+    std::fs::create_dir(dir.path().join("settings.json")).unwrap();
+    let store = SettingsStore::new(dir.path());
+
+    assert_eq!(store.load(), Settings::default());
+
+    assert!(store.save(&Settings::default()).is_err());
+    assert!(dir.path().join("settings.json").is_dir());
+}
+
+#[test]
+fn the_first_save_over_a_0_0_8_file_keeps_it_once() {
+    let dir = TempDir::new();
+    let path = dir.path().join("settings.json");
+    let kept = dir.path().join("settings-0.0.8.json");
+    let old = r#"{"ThisMachineInput":"0x0F","BackgroundMode":true}"#;
+    std::fs::write(&path, old).unwrap();
+    let store = SettingsStore::new(dir.path());
+
+    let mut s = store.load();
+    store.save(&s).unwrap();
+    assert_eq!(std::fs::read_to_string(&kept).unwrap(), old);
+    s.background_mode = false;
+    store.save(&s).unwrap();
+    assert_eq!(std::fs::read_to_string(&kept).unwrap(), old);
+
+    // A file in the current format isn't kept again, even with the copy gone.
+    std::fs::remove_file(&kept).unwrap();
+    let s = store.load();
+    store.save(&s).unwrap();
+    assert!(!kept.exists());
+}
+
+#[test]
+fn an_overlay_entry_that_does_not_parse_is_skipped_alone() {
+    let dir = TempDir::new();
+    let caps = crate::mccs::parse(crate::fake::P32P20_CAPABILITIES).unwrap();
+    let before = ProfileStore::new(dir.path(), "LEN62A2", "").resolve(&caps);
+    std::fs::write(dir.path().join("profile.user.json"), r#"{"edidId":"LEN62A2","controls":[
+        {"code":"0xF7","name":"Good","kind":"Enum","section":"Advanced","safety":"Normal","values":{"0x04":"x"}},
+        {"code":"0xZZ","name":"Bad code","kind":"Enum","section":"Advanced","safety":"Normal"},
+        {"code":"0xF8","name":"Bad kind","kind":"Bogus","section":"Advanced","safety":"Normal"}]}"#).unwrap();
+
+    let defs = ProfileStore::new(dir.path(), "LEN62A2", "").resolve(&caps);
+
+    assert_eq!(defs[&0xF7].name, "Good");
+    assert_eq!(defs[&0xF8].name, before[&0xF8].name);
+}
+
+/// The 0x10 value of every backup file in `dir`, sorted.
+fn backup_values(dir: &TempDir) -> Vec<u16> {
+    let mut values: Vec<u16> = file_names(dir).iter().filter(|n| n.starts_with("backup-")).map(|n| {
+        let text = std::fs::read_to_string(dir.path().join(n)).unwrap();
+        serde_json::from_str::<BTreeMap<String, u16>>(&text).unwrap()["0x10"]
+    }).collect();
+    values.sort();
+    values
+}
+
+#[test]
+fn only_the_newest_10_backups_are_kept() {
+    let dir = TempDir::new();
+    for v in 1..=11 {
+        std::fs::write(dir.path().join(format!("backup-202601{v:02}-100000.json")), format!(r#"{{ "0x10": {v} }}"#)).unwrap();
+    }
+    let store = BackupStore::new(dir.path());
+
+    store.save(&BTreeMap::from([(0x10, 12)])).unwrap();
+
+    assert_eq!(backup_values(&dir), (3..=12).collect::<Vec<_>>());
+    assert_eq!(store.load_latest().unwrap().unwrap()[&0x10], 12);
+}
+
+#[test]
+fn backups_in_the_same_second_are_pruned_oldest_first() {
+    let dir = TempDir::new();
+    let store = BackupStore::new(dir.path());
+
+    for v in 1..=12 {
+        store.save(&BTreeMap::from([(0x10, v)])).unwrap();
+    }
+
+    assert_eq!(backup_values(&dir), (3..=12).collect::<Vec<_>>());
+    assert_eq!(store.load_latest().unwrap().unwrap()[&0x10], 12);
+}
+
+#[test]
+fn an_unreadable_newest_backup_falls_back_to_an_older_one() {
+    let dir = TempDir::new();
+    std::fs::write(dir.path().join("backup-20261028-100000.json"), r#"{ "0x10": 1 }"#).unwrap();
+    std::fs::write(dir.path().join("backup-20261029-100000.json"), "{ broken").unwrap();
+    let store = BackupStore::new(dir.path());
+
+    assert_eq!(store.load_latest().unwrap().unwrap()[&0x10], 1);
+
+    std::fs::write(dir.path().join("backup-20261028-100000.json"), r#"{ "0xZZ": 1 }"#).unwrap();
+    assert!(store.load_latest().is_err());
+}
+
+#[test]
+fn stores_write_atomically_and_leave_no_temporary_files() {
+    let dir = TempDir::new();
+    SettingsStore::new(dir.path()).save(&Settings::default()).unwrap();
+    CapabilitiesCache::new(dir.path()).save("(vcp(10))");
+    BackupStore::new(dir.path()).save(&BTreeMap::from([(0x10, 1)])).unwrap();
+    let eco = ControlDefinition::new(0xEB, "Eco", ControlKind::Enum, Section::Advanced, SafetyClass::Normal, BTreeMap::new());
+    ProfileStore::new(dir.path(), "LEN62A2", "").save_overlay(&eco).unwrap();
+
+    let names = file_names(&dir);
+    assert_eq!(names.len(), 4, "{names:?}");
+    assert!(!names.iter().any(|n| n.ends_with(".tmp")), "{names:?}");
 }

@@ -58,7 +58,9 @@ Download from [Releases](../../releases).
 tar xzf thinkvision-control-*-linux-x64.tar.gz && ./thinkvision-control-*-linux-x64/install.sh
 ```
 
-It installs for your user and offers to set up access to the monitor (asks for your password once). Log out and back in, then start **ThinkVision Control** from your app launcher.
+It installs for your user and offers to set up access to the monitor. That asks for your password once (on openSUSE, and on Debian with a root account, root's), through sudo or, without it, pkexec. Then start **ThinkVision Control** from your app launcher.
+
+It needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 41, Linux Mint 22 and later; current Arch and openSUSE Tumbleweed) and `libfontconfig.so.1`. It loads the rest when it starts, all present on a desktop install: `libxkbcommon.so.0`, and `libwayland-client.so.0` and `libwayland-cursor.so.0` on Wayland, or `libxcb.so.1`, `libX11.so.6`, `libX11-xcb.so.1`, `libXcursor.so.1`, `libXrandr.so.2`, `libXi.so.6` and `libxkbcommon-x11.so.0` on X11.
 
 **macOS (Apple Silicon):** there's no download yet. Build and install it with:
 
@@ -69,6 +71,12 @@ git clone https://github.com/MrErrorSan/thinkvision-control.git && cd thinkvisio
 ```
 
 The script installs the app in Applications and starts it in the menu bar. Linux and macOS haven't been tested with a monitor on real hardware yet; [reports](../../issues) are welcome.
+
+**Uninstall:**
+
+- **Windows:** Settings → Apps → Installed apps → ThinkVision Control → Uninstall. It also removes the "Start with Windows" entry and the `thinkvision://` link handler. Your settings stay in `%APPDATA%\ThinkVisionControl`; delete that folder too for a clean slate.
+- **Linux:** run `~/.local/share/thinkvision-control/uninstall.sh`. It removes the app, the launcher entry, the icon and the start-at-login entry, then offers to remove the monitor access rule (asks for your password). Your settings stay in `~/.config/ThinkVisionControl`.
+- **macOS:** turn off **Settings → Start when you log in** if you use it, quit the app from the menu bar, then drag **ThinkVision Control** from Applications to the Bin. Your settings stay in `~/.config/ThinkVisionControl`.
 
 **Before you start:** connect monitors directly (docks, KVMs and DisplayLink usually block DDC/CI), and keep DDC/CI on in each monitor's own menu (it usually is). A laptop's built-in screen needs none of this, but it only offers brightness.
 
@@ -99,6 +107,8 @@ thinkvision-control --step brightness=-10 --display e243   # part of a name, or 
 thinkvision-control --help                  # everything, including exit codes
 ```
 
+**From scripts on Windows, use `tvc`:** it's installed next to the app, e.g. `& "$env:ProgramFiles\ThinkVision Control\tvc.exe" --get all` in PowerShell. It takes the same arguments, waits for the result and passes on its output and exit code. `thinkvision-control.exe` is a windowed program, so cmd and PowerShell don't wait for it and drop its exit code.
+
 The same as links: `thinkvision://preset/night`, `thinkvision://input/this`, `thinkvision://step/brightness/+10`.
 
 ## Troubleshooting
@@ -111,12 +121,19 @@ The same as links: `thinkvision://preset/night`, `thinkvision://input/this`, `th
 
 ## Build from source
 
-With [Rust](https://rustup.rs): `cargo run --release -p tvc-app`. Installers: `scripts/make-windows-setup.ps1` (needs [Inno Setup](https://jrsoftware.org/isinfo.php)), `scripts/make-linux-tarball.sh`, `scripts/make-macos-app.sh`. Tests: `cargo test --workspace`.
+With [Rust](https://rustup.rs): `cargo run --release -p tvc-app`. The toolchain is pinned in `rust-toolchain.toml`; rustup installs it on first use. On Linux, first install the system packages:
+
+```bash
+sudo apt-get install pkg-config libfontconfig1-dev libxkbcommon-dev       # Debian, Ubuntu
+sudo dnf install pkgconf-pkg-config fontconfig-devel libxkbcommon-devel  # Fedora
+```
+
+Installers: `scripts/make-windows-setup.ps1` (needs [Inno Setup](https://jrsoftware.org/isinfo.php)), `scripts/make-linux-tarball.sh`, `scripts/make-macos-app.sh`. They add `THIRD-PARTY-NOTICES.txt` when [cargo-about](https://github.com/EmbarkStudios/cargo-about) is installed (`cargo install cargo-about --locked --features cli`). Tests: `cargo test --workspace`.
 
 Tested on the ThinkVision P32p-20 and the HP E243. If something is missing or wrong on your model, open an issue with its capabilities string: `cargo run -p tvc-ddc --example probe` prints it without changing anything on the monitor.
 
 ## Licence
 
-GPL-2.0-or-later; see [LICENSE](LICENSE). Built with [Slint](https://slint.dev/) under its GPLv3 option, so the distributed program is GPLv3. Includes the [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) font (© Microsoft, MIT), setting names for Dell, HP, Lenovo, LG and Samsung monitors from [hipp](https://github.com/herostrat/hipp) (© Sebastian Englbrecht, MIT), and uses [global-hotkey](https://github.com/tauri-apps/global-hotkey) (MIT/Apache-2.0). The Linux and macOS monitor code was informed by [MonitorControl](https://github.com/MonitorControl/MonitorControl), [m1ddc](https://github.com/waydabber/m1ddc) and [ddcutil](https://www.ddcutil.com/).
+GPL-2.0-or-later; see [LICENSE](LICENSE). Built with [Slint](https://slint.dev/) under its GPLv3 option, so the distributed program is GPLv3 ([LICENSE-GPL-3.0.txt](LICENSE-GPL-3.0.txt)). The packages ship both texts, the icon font's and hipp's licences, and `THIRD-PARTY-NOTICES.txt` with the licences of every bundled Rust crate (generated with cargo-about). Includes the [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) font (© Microsoft, MIT), setting names for Dell, HP, Lenovo, LG and Samsung monitors from [hipp](https://github.com/herostrat/hipp) (© Sebastian Englbrecht, MIT), and uses [global-hotkey](https://github.com/tauri-apps/global-hotkey) (MIT/Apache-2.0). The Linux and macOS monitor code was informed by [MonitorControl](https://github.com/MonitorControl/MonitorControl), [m1ddc](https://github.com/waydabber/m1ddc) and [ddcutil](https://www.ddcutil.com/).
 
 Lenovo and ThinkVision are trademarks of Lenovo.

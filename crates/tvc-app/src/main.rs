@@ -47,8 +47,13 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     let _ = std::fs::create_dir_all(&data_dir);
-    clock::set_utc_offset(localtime::utc_offset());
+    clock::set_utc_offset_source(localtime::utc_offset);
     log::init(&data_dir);
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log::write(&format!("Panic: {info}")); // release builds abort right after
+        default_hook(info);
+    }));
 
     // `--get` always reads on its own connection: a forwarded command can't return output.
     let get = matches!(parsed.command, CliCommand::Get(_));

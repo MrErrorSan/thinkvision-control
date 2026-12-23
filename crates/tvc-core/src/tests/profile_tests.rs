@@ -332,7 +332,7 @@ fn overlay_can_never_make_osd_enable_or_power_writable() {
 }
 
 #[test]
-fn corrupt_overlay_is_ignored() {
+fn corrupt_overlay_is_ignored_and_a_bad_entry_costs_only_itself() {
     let dir = TempDir::new();
     std::fs::write(dir.path().join("profile.user.json"), "{ not json").unwrap();
     assert_eq!(ProfileStore::new(dir.path(), "LEN62A2", "").resolve(&caps())[&0x10].name, "Brightness");
@@ -341,5 +341,6 @@ fn corrupt_overlay_is_ignored() {
     { "code": "0xC8", "name": "Game mode", "kind": "Enum", "section": "Advanced", "safety": "Normal" },
     { "code": "0xZZ", "name": "x", "kind": "Enum", "section": "Main", "safety": "Normal" } ] }"#;
     std::fs::write(dir.path().join("profile.user.json"), bad_code).unwrap();
-    assert_eq!(ProfileStore::new(dir.path(), "LEN62A2", "").resolve(&caps())[&0xC8].name, "Unknown 0xC8");
+    // Only the bad entry is skipped.
+    assert_eq!(ProfileStore::new(dir.path(), "LEN62A2", "").resolve(&caps())[&0xC8].name, "Game mode");
 }

@@ -133,6 +133,16 @@ fn a_monitor_without_a_profile_gets_the_standard_controls() {
     assert_eq!(h.set(0x14, 0x0B, false).message, "Colour mode → User");
 }
 
+/// 0x04's value list is firmware text only on a model whose profile says so; elsewhere it is just bytes.
+#[test]
+fn firmware_is_shown_only_for_a_monitor_with_its_own_profile() {
+    let dir = TempDir::new();
+    let link = FakeLink::e243();
+    link.state().capabilities = P32P20_CAPABILITIES.into();
+    let h = hp(&link, dir.path(), false);
+    assert_eq!(last_controls(&h.connect()).firmware, None);
+}
+
 /// A suggestion must stay unwritable until the user takes it, and taking it back must not lose what they named.
 #[test]
 fn a_suggested_setting_works_only_while_accepted() {

@@ -174,6 +174,8 @@ pub struct Controller {
     headless: Cell<bool>,
     /// A headless `--get`: change nothing, not even the settings file.
     read_only: Cell<bool>,
+    /// A headless `--get` of one setting: the code it reads.
+    get_code: Cell<Option<u8>>,
     /// Verbs waiting for the displays to be found and answer.
     pending_cli: RefCell<Vec<Parsed>>,
     /// The headless run's results so far, and how many displays owe one.
@@ -230,6 +232,7 @@ impl Controller {
             demo,
             headless: Cell::new(false),
             read_only: Cell::new(false),
+            get_code: Cell::new(None),
             pending_cli: RefCell::new(vec![]),
             lines: RefCell::default(),
             watcher: RefCell::new(None),
@@ -376,10 +379,15 @@ impl Controller {
         let info = self.st.borrow().displays[i].info.clone();
         let dir = display_dir(&self.data_dir, &info.id, &info.edid_id);
         let _ = std::fs::create_dir_all(&dir);
-        // A marker left by a crash during a risky monitor operation starts this display in safe mode.
+        // A marker left by a crash during a risky monitor operation starts this display in safe mode; one of a copy
+        // still running (a command-line run, the open app) is not a crash.
+        let left = Marker::left_over(&dir, platform::process_alive);
+        for l in &left {
+            log::write(&format!("Safe mode for {}: crashed during {}", info.name, l.operation));
+            l.clear();
+        }
+        let safe_mode = !left.is_empty();
         let marker = Marker::new(&dir);
-        let safe_mode = marker.left_over().inspect(|op| log::write(&format!("Safe mode for {}: crashed during {op}", info.name))).is_some();
-        marker.clear();
         let profiles = ProfileStore::for_display(&dir, &info);
         let timing = profiles.profile().timing.clone();
         let sink = Box::new(move |event| {
@@ -390,7 +398,8 @@ impl Controller {
             wires.power.states().for_each(|p| engine.send(Command::Power(p)));
             wires.senders.push(engine.sender());
         }
-        engine.send(Command::Connect);
+        // `--get brightness` reads only that code.
+        engine.send(self.get_code.get().map_or(Command::Connect, |code| Command::ConnectReading(vec![code])));
         if !self.headless.get() {
             engine.send(Command::RequestReconnect);
         }
@@ -431,6 +440,7 @@ impl Controller {
     pub fn start_resident(self: &Rc<Self>, show_window: bool) {
         self.headless.set(false);
         self.read_only.set(false);
+        self.get_code.set(None);
         if self.watcher.borrow().is_none() {
             // First resident start (also a headless run turned resident): retry burst and display/power events.
             self.send_all(Command::RequestReconnect);
@@ -510,6 +520,13 @@ impl Controller {
         self.headless.set(true);
         self.json.set(parsed.json);
         self.read_only.set(matches!(parsed.command, CliCommand::Get(_)));
+        self.get_code.set(match parsed.command {
+            CliCommand::Get(GetTarget::Brightness) => Some(BRIGHTNESS),
+            CliCommand::Get(GetTarget::Contrast) => Some(CONTRAST),
+            CliCommand::Get(GetTarget::Input) => Some(INPUT),
+            CliCommand::Get(GetTarget::ColourMode) => Some(COLOUR_MODE),
+            _ => None,
+        });
         self.note_displays((self.backend.list)());
         // A name that fits several displays is refused in `run_cli`.
         self.cli_targets(&parsed).unwrap_or_default().into_iter().for_each(|i| self.start_engine(i));
@@ -1024,6 +1041,7 @@ impl Controller {
                 d.shown_status = Some((status, None));
             } else {
                 d.dragged.clear();
+                d.caps_requested = false; // asked again on the next connect; the engine ignores it after a live read
             }
             connected && !self.headless.get() && !std::mem::replace(&mut d.caps_requested, true)
         };
