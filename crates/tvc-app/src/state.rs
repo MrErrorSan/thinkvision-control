@@ -11,7 +11,7 @@ use tvc_core::finder::CodeChange;
 use tvc_core::group::Group;
 use tvc_core::hotkey::Action;
 use tvc_core::link::{LinkFailure, VcpReading};
-use tvc_core::profile::{ControlDefinition, Profile, ProfileStore};
+use tvc_core::profile::{brand, ControlDefinition, Profile, ProfileStore};
 use tvc_core::schedule::Phase;
 use tvc_core::store::{display_dir, BackupStore, DisplaySettings, Settings, Target, ALL_DISPLAYS};
 
@@ -310,7 +310,8 @@ impl State {
         }
     }
 
-    /// The displays `--display <name>` can mean: the whole name or id first, then every one with that part of a name.
+    /// The displays `--display <name>` can mean: the whole name or id first, then every one with that part of a name
+    /// or of that brand ("lenovo" for a LEN maker id), in any case.
     pub fn named(&self, name: &str) -> Vec<usize> {
         let present = self.present();
         if name.eq_ignore_ascii_case(ALL_DISPLAYS) {
@@ -321,7 +322,10 @@ impl State {
             present.iter().copied().filter(|i| test(&self.displays[*i].info)).collect()
         };
         let exact = find(&|d| d.name.to_lowercase() == name || d.id.to_lowercase() == name);
-        if exact.is_empty() { find(&|d| d.name.to_lowercase().contains(&name)) } else { exact }
+        let partly = |d: &DisplayInfo| {
+            d.name.to_lowercase().contains(&name) || brand(&d.edid_id).is_some_and(|b| b.to_lowercase() == name)
+        };
+        if exact.is_empty() { find(&partly) } else { exact }
     }
 
     /// Of `targets`, the ones that have `code`; all of them when none has. So a contrast shortcut for every display
@@ -566,6 +570,23 @@ pub(crate) mod tests {
         st.displays[1].info.name = "HP E24".into();
         assert_eq!(st.named("hp"), [0, 1]);
         assert_eq!(st.named("hp e24"), [1]);
+    }
+
+    /// `--display lenovo` must find a "ThinkVision P32p-20": the brand comes from the EDID maker, not the name.
+    #[test]
+    fn display_names_match_the_brand() {
+        let caps = tvc_core::fake::E243_CAPABILITIES;
+        let p32 = display("ThinkVision P32p-20", "LEN62A2", Connection::DisplayPort, caps, &[]);
+        let dell = display("1909W", "DELA03D", Connection::Hdmi, caps, &[]);
+        let mut st = state(vec![p32, dell]);
+        assert_eq!(st.named("lenovo"), [0]);
+        assert_eq!(st.named("LENOVO"), [0]);
+        assert_eq!(st.named("dell"), [1]);
+        assert!(st.named("acer").is_empty());
+        // Two of the brand: the caller lists both instead of picking one.
+        st.displays.push(display("P27h-20", "LEN61F2", Connection::Hdmi, caps, &[]));
+        assert_eq!(st.named("lenovo"), [0, 2]);
+        assert_eq!(st.named("p27h"), [2]);
     }
 
     /// A display that stopped answering shows no value and takes no part in the shared slider.

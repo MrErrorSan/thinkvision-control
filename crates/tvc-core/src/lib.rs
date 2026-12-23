@@ -20,6 +20,7 @@ pub mod safety;
 pub mod schedule;
 pub mod solar;
 pub mod store;
+pub mod wire;
 
 #[cfg(test)]
 mod tests;

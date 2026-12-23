@@ -1,10 +1,18 @@
-//! CommandLineTests.
+//! CommandLineTests, and the wire format a forwarded command line travels in.
 
-use crate::cli::{exit_code, format, help, parse, parse_url, CliCommand, GetTarget, Parsed};
+use crate::cli::{
+    combined_exit_code, exit_code, format, help, parse, parse_url, usage_error, version_line, CliCommand, GetTarget, Parsed,
+    EXIT_USAGE,
+};
 use crate::result::ResultKind;
+use crate::wire::{decode_reply, decode_request, encode_reply, encode_request, Reply, MAX_LINE};
 
 fn command(args: &[&str]) -> CliCommand {
-    parse(args).command
+    parse(args).unwrap().command
+}
+
+fn error(args: &[&str]) -> String {
+    parse(args).unwrap_err().message
 }
 
 #[test]
@@ -14,10 +22,11 @@ fn format_round_trips_through_parse() {
         CliCommand::Input(Some(0x11)), CliCommand::Input(Some(0x0F)), CliCommand::Input(Some(0x31)), CliCommand::Input(None),
         CliCommand::Step { code: 0x10, delta: 5 }, CliCommand::Step { code: 0x12, delta: -5 },
         CliCommand::Get(GetTarget::Brightness), CliCommand::Get(GetTarget::Contrast), CliCommand::Get(GetTarget::Input),
-        CliCommand::Get(GetTarget::ColourMode), CliCommand::Get(GetTarget::All), CliCommand::Help,
+        CliCommand::Get(GetTarget::ColourMode), CliCommand::Get(GetTarget::All), CliCommand::Help, CliCommand::List,
+        CliCommand::Version,
     ];
     for c in commands {
-        assert_eq!(parse(&format(&c).unwrap()).command, c, "{c:?}");
+        assert_eq!(parse(&format(&c).unwrap()).unwrap().command, c, "{c:?}");
     }
 }
 
@@ -43,25 +52,49 @@ fn accepts_both_value_forms_case_insensitively() {
 }
 
 #[test]
-fn unknown_or_malformed_input_shows_the_window() {
-    for args in [&[][..], &["--bogus"], &["--preset", "noon"], &["--step", "brightness=+500"], &["--preset"],
-        &["--step", "volume=+5"], &["preset", "day"]] {
-        assert_eq!(command(args), CliCommand::Show, "{args:?}");
+fn no_arguments_show_the_window() {
+    assert_eq!(command(&[]), CliCommand::Show);
+}
+
+/// A typo must never open the window or act: one line saying what is wrong, a hint, exit 2.
+#[test]
+fn a_bad_verb_value_option_or_stray_argument_is_a_usage_error() {
+    let cases: [&[&str]; 14] = [&["--bogus"], &["--preset", "noon"], &["--step", "brightness=+500"], &["--preset"],
+        &["--step", "volume=+5"], &["--step", "brightness=five"], &["--step", "brightness"], &["preset", "day"],
+        &["--get", "bogus"], &["--input", "vga"], &["-x"], &["--json=yes"], &["--list=all"], &["--display", "hp"]];
+    for args in cases {
+        assert!(parse(args).is_err(), "{args:?}");
     }
+    assert_eq!(error(&["--get", "bogus"]), "'bogus' is not something --get can read (brightness, contrast, input, colour-mode, all)");
+    assert_eq!(error(&["--bogus", "--input", "hdmi"]), "unknown option '--bogus'");
+    assert_eq!(error(&["--preset", "day", "stray"]), "unexpected argument 'stray'");
+    assert_eq!(error(&["--step", "brightness=+500"]), "step +500 is out of range (-100 to +100)");
+    let e = parse(&["--preset", "noon"]).unwrap_err();
+    assert_eq!(usage_error(&e), "'noon' is not a preset (day, night)\nRun with --help for usage.");
+    assert_eq!(EXIT_USAGE, 2);
 }
 
 #[test]
-fn first_verb_wins_and_a_malformed_first_verb_shows() {
+fn first_verb_wins_and_a_bad_later_one_still_fails() {
     assert_eq!(command(&["--preset", "day", "--input", "hdmi"]), CliCommand::Preset { night: false });
-    assert_eq!(command(&["--preset", "noon", "--input", "hdmi"]), CliCommand::Show);
-    assert_eq!(command(&["--bogus", "--input", "hdmi"]), CliCommand::Input(Some(0x11)));
+    assert!(parse(&["--preset", "day", "--input", "vga"]).is_err());
+}
+
+#[test]
+fn version_parses_and_names_the_app() {
+    assert_eq!(command(&["--version"]), CliCommand::Version);
+    assert_eq!(command(&["-V"]), CliCommand::Version);
+    assert_eq!(command(&["--VERSION", "--display", "hp"]), CliCommand::Version);
+    assert_eq!(command(&["--version", "--help"]), CliCommand::Help);
+    assert!(parse(&["--version", "--bogus"]).is_err());
+    assert_eq!(version_line(), format!("ThinkVision Control {}", env!("CARGO_PKG_VERSION")));
 }
 
 #[test]
 fn startup_flag_combines_with_a_command() {
-    assert_eq!(parse(&["--startup", "--input", "usb-c"]),
+    assert_eq!(parse(&["--startup", "--input", "usb-c"]).unwrap(),
         Parsed { command: CliCommand::Input(Some(0x31)), startup: true, json: false, display: None });
-    assert_eq!(parse(&["--startup"]), Parsed { command: CliCommand::Show, startup: true, json: false, display: None });
+    assert_eq!(parse(&["--startup"]).unwrap(), Parsed { command: CliCommand::Show, startup: true, json: false, display: None });
 }
 
 #[test]
@@ -76,22 +109,22 @@ fn get_reads_each_target() {
 }
 
 #[test]
-fn malformed_get_shows_and_first_verb_still_wins() {
-    assert_eq!(command(&["--get"]), CliCommand::Show);
-    assert_eq!(command(&["--get", "volume"]), CliCommand::Show);
-    assert_eq!(command(&["--get", "--json"]), CliCommand::Show);
+fn malformed_get_fails_and_first_verb_still_wins() {
+    assert_eq!(error(&["--get"]), "'--get' needs a value (brightness, contrast, input, colour-mode, all)");
+    assert!(parse(&["--get", "volume"]).is_err());
+    assert!(parse(&["--get", "--json"]).is_err());
     assert_eq!(command(&["--get", "all", "--preset", "day"]), CliCommand::Get(GetTarget::All));
     assert_eq!(command(&["--preset", "day", "--get", "all"]), CliCommand::Preset { night: false });
 }
 
 #[test]
 fn json_combines_with_any_verb() {
-    assert_eq!(parse(&["--get", "all", "--json"]),
+    assert_eq!(parse(&["--get", "all", "--json"]).unwrap(),
         Parsed { command: CliCommand::Get(GetTarget::All), startup: false, json: true, display: None });
-    assert_eq!(parse(&["--JSON", "--preset=night"]),
+    assert_eq!(parse(&["--JSON", "--preset=night"]).unwrap(),
         Parsed { command: CliCommand::Preset { night: true }, startup: false, json: true, display: None });
-    assert_eq!(parse(&["--json"]), Parsed { command: CliCommand::Show, startup: false, json: true, display: None });
-    assert!(!parse(&["--input", "dp"]).json);
+    assert_eq!(parse(&["--json"]).unwrap(), Parsed { command: CliCommand::Show, startup: false, json: true, display: None });
+    assert!(!parse(&["--input", "dp"]).unwrap().json);
 }
 
 #[test]
@@ -99,9 +132,10 @@ fn help_wins_wherever_it_appears() {
     for args in [&["--help"][..], &["-h"], &["/?"], &["--HELP"], &["--preset", "day", "--help"], &["--preset", "noon", "-h"]] {
         assert_eq!(command(args), CliCommand::Help, "{args:?}");
     }
-    assert!(parse(&["--help", "--json"]).json);
+    assert!(parse(&["--help", "--json"]).unwrap().json);
     let text = help();
-    for needle in ["--preset", "--input", "--step", "--get", "--json", "thinkvision://", "Exit codes"] {
+    for needle in ["--preset", "--input", "--step", "--get", "--json", "--version", "thinkvision://", "Exit codes",
+        "2 bad argument"] {
         assert!(text.contains(needle), "{needle}");
     }
 }
@@ -141,12 +175,21 @@ fn bad_urls_are_none() {
     }
 }
 
+/// A link the OS hands over must fail like a typed argument, not open the window.
+#[test]
+fn a_malformed_link_is_a_usage_error() {
+    assert_eq!(error(&["thinkvision://nonsense"]), "'thinkvision://nonsense' is not a known thinkvision: link");
+    assert_eq!(error(&["thinkvision://preset/noon"]), "'noon' is not a preset (day, night)");
+    assert_eq!(error(&["thinkvision://step/brightness/+500"]), "step +500 is out of range (-100 to +100)");
+    assert!(parse(&["thinkvision://get"]).is_err());
+}
+
 #[test]
 fn a_lone_url_argument_is_a_verb() {
     assert_eq!(command(&["thinkvision://preset/night"]), CliCommand::Preset { night: true });
     assert_eq!(command(&["THINKVISION:input/this"]), CliCommand::Input(None));
-    assert_eq!(command(&["thinkvision://nonsense"]), CliCommand::Show);
-    assert_eq!(parse(&["--startup", "thinkvision://get/all", "--json"]),
+    assert_eq!(command(&["thinkvision://open"]), CliCommand::Show);
+    assert_eq!(parse(&["--startup", "thinkvision://get/all", "--json"]).unwrap(),
         Parsed { command: CliCommand::Get(GetTarget::All), startup: true, json: true, display: None });
 }
 
@@ -161,15 +204,51 @@ fn exit_codes_follow_powertoys() {
     assert_eq!(exit_code(None, true), 8);
     assert_eq!(exit_code(None, false), 1);
     assert_eq!(exit_code(Some(ResultKind::Ok), false), 0);
+    assert_eq!(combined_exit_code(&[0, 5, 4]), 5);
+    assert_eq!(combined_exit_code(&[0, 0]), 0);
 }
 
 #[test]
 fn display_flag_and_list() {
-    let p = parse(&["--display", "HP E243", "--step", "brightness=+5"]);
+    let p = parse(&["--display", "HP E243", "--step", "brightness=+5"]).unwrap();
     assert_eq!((p.command, p.display.as_deref()), (CliCommand::Step { code: 0x10, delta: 5 }, Some("HP E243")));
-    let p = parse(&["--preset=night", "--display=all"]);
+    let p = parse(&["--preset=night", "--display=all"]).unwrap();
     assert_eq!((p.command, p.display.as_deref()), (CliCommand::Preset { night: true }, Some("all")));
     // A forgotten name must be an error, not "every display".
-    assert_eq!(parse(&["--preset", "night", "--display"]).display.as_deref(), Some(""));
-    assert_eq!(parse(&["--list", "--json"]).command, CliCommand::List);
+    assert_eq!(error(&["--preset", "night", "--display"]), "'--display' needs a value (a display name or all)");
+    assert_eq!(error(&["--display=", "--preset", "night"]), "'--display' needs a value (a display name or all)");
+    assert_eq!(command(&["--list", "--json"]), CliCommand::List);
+}
+
+/// A verb handed to the open app must come back with its exit code and every line it printed.
+#[test]
+fn wire_requests_and_replies_round_trip() {
+    let args = ["--get", "all", "with \"quotes\"\nand a newline"];
+    assert_eq!(decode_request(&encode_request(&args)).unwrap(), args);
+    assert!(!encode_request(&args).contains('\n'));
+    assert_eq!(decode_request("--get\nall"), None);
+    let reply = Reply { exit: 5, stdout: "brightness: 40\ncontrast: 70\n".into(), stderr: "P32p-20 isn't responding\n".into() };
+    let line = encode_reply(&reply);
+    assert!(!line.contains('\n'));
+    assert_eq!(decode_reply(&line), Some(reply));
+    assert_eq!(decode_reply("{\"exit\":2}"), Some(Reply { exit: 2, ..Reply::default() }));
+    assert_eq!(decode_reply(""), None);
+}
+
+#[test]
+fn wire_reply_fits_the_line_limit() {
+    let reply = Reply { exit: 4, stdout: "\u{1}é".repeat(40_000), stderr: "x".repeat(10) };
+    let line = encode_reply(&reply);
+    assert!(line.len() < MAX_LINE, "{}", line.len());
+    let back = decode_reply(&line).unwrap();
+    assert_eq!((back.exit, back.stderr.as_str()), (4, "xxxxxxxxxx"));
+    assert!(reply.stdout.starts_with(&back.stdout) && !back.stdout.is_empty());
+}
+
+#[test]
+fn wire_busy_is_its_own_answer() {
+    let busy = decode_reply(&encode_reply(&Reply::busy())).unwrap();
+    assert!(busy.is_busy());
+    assert!(!Reply::default().is_busy());
+    assert!(![0, 1, 2, 4, 5, 8].contains(&busy.exit));
 }

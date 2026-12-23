@@ -374,6 +374,20 @@ fn brand_layers(edid_id: &str, name: &str) -> Vec<(String, Layer)> {
         .collect()
 }
 
+/// Makers without a brand file, for [`brand`].
+const OTHER_MAKERS: [(&str, &str); 10] = [("ACR", "Acer"), ("AUS", "ASUS"), ("BNQ", "BenQ"), ("PHL", "Philips"),
+    ("VSC", "ViewSonic"), ("AOC", "AOC"), ("MSI", "MSI"), ("GBT", "Gigabyte"), ("IVM", "iiyama"), ("APP", "Apple")];
+
+/// The brand of the maker in an EDID id ("LEN62A2" → "Lenovo"); None for a maker not known here.
+pub fn brand(edid_id: &str) -> Option<String> {
+    let maker = edid_id.get(..3)?;
+    BRANDS.iter()
+        .map(|text| serde_json::from_str::<BrandFile>(text).expect("embedded brand is valid"))
+        .find(|b| b.makers.iter().any(|m| m.eq_ignore_ascii_case(maker)))
+        .map(|b| b.brand)
+        .or_else(|| OTHER_MAKERS.iter().find(|(m, _)| m.eq_ignore_ascii_case(maker)).map(|(_, b)| b.to_string()))
+}
+
 fn to_input(i: &InputEntry) -> Option<InputOption> {
     Some(InputOption { code: parse_hex(&i.code)?, label: i.label.clone(), kind: i.kind.clone() })
 }

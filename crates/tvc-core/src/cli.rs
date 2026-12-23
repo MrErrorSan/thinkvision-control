@@ -1,8 +1,9 @@
 //! Command-line verbs: `--preset day|night`, `--input hdmi|dp|usbc|this`, `--step brightness=+5`,
-//! `--get brightness|contrast|input|colour-mode|all`, `--help`, plus the flags `--startup` and `--json`.
-//! `--x value` and `--x=value` both work, case-insensitively. The first verb wins; a malformed first verb (or none)
-//! gives [`CliCommand::Show`]. `--help` (`-h`, `/?`) wins wherever it appears. A `thinkvision://…` argument (how
-//! the OS opens a link) counts as a verb; see [`parse_url`].
+//! `--get brightness|contrast|input|colour-mode|all`, `--list`, `--help`, `--version`, plus the flags `--display`,
+//! `--startup` and `--json`. `--x value` and `--x=value` both work, case-insensitively. Every argument must be valid,
+//! or [`parse`] returns a [`CliError`] (exit [`EXIT_USAGE`]); of several valid verbs the first wins. `--help` (`-h`,
+//! `/?`) wins wherever it appears, even next to a bad argument. A `thinkvision://…` argument (how the OS opens a
+//! link) counts as a verb; see [`parse_url`]. No verb gives [`CliCommand::Show`].
 
 use crate::result::ResultKind;
 
@@ -15,6 +16,9 @@ const STEPS: [(&str, u8); 2] = [("brightness", 0x10), ("contrast", 0x12)];
 const TARGETS: [(&str, GetTarget); 6] = [("brightness", GetTarget::Brightness), ("contrast", GetTarget::Contrast),
     ("input", GetTarget::Input), ("colour-mode", GetTarget::ColourMode), ("color-mode", GetTarget::ColourMode),
     ("all", GetTarget::All)];
+
+/// Exit code for a [`CliError`]; the same number as "out of range".
+pub const EXIT_USAGE: i32 = 2;
 
 /// What `--get` reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,12 +38,14 @@ pub enum CliCommand {
     /// `None` = this PC's input (`ThisMachineInput`).
     Input(Option<u8>),
     Step { code: u8, delta: i32 },
-    /// Read and print; always runs its own read-only connection (a forwarded command can't return output).
+    /// Read and print.
     Get(GetTarget),
     /// Print the displays attached to this PC; never talks to a monitor.
     List,
     /// Print [`help`].
     Help,
+    /// Print [`version_line`].
+    Version,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,76 +55,128 @@ pub struct Parsed {
     pub startup: bool,
     /// `--json`: print results as JSON.
     pub json: bool,
-    /// `--display <name>`: which display the verb acts on; None = the one chosen in the app, "" = the name was left
-    /// out, which is an error.
+    /// `--display <name>`: which display the verb acts on; None = the one chosen in the app.
     pub display: Option<String>,
 }
 
-pub fn parse<S: AsRef<str>>(args: &[S]) -> Parsed {
-    let mut command = None;
-    let mut display = None;
-    let (mut startup, mut json, mut help) = (false, false, false);
+/// A malformed command line: [`usage_error`] on stderr and exit [`EXIT_USAGE`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CliError {
+    pub message: String,
+}
+
+pub fn parse<S: AsRef<str>>(args: &[S]) -> Result<Parsed, CliError> {
+    let mut parsed = Parsed { command: CliCommand::Show, startup: false, json: false, display: None };
+    let (mut command, mut help, mut version, mut error) = (None, false, false, None);
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_ref();
         i += 1;
-        if arg == "-h" || arg == "/?" {
+        let outcome = if arg == "-h" || arg == "/?" {
             help = true;
-            continue;
-        }
-        let Some(rest) = arg.strip_prefix("--") else {
-            if is_url(arg) && command.is_none() {
-                command = Some(parse_url(arg).unwrap_or(CliCommand::Show));
-            }
-            continue;
-        };
-        let (name, inline) = match rest.split_once('=') {
-            Some((n, v)) => (n.to_lowercase(), Some(v)),
-            None => (rest.to_lowercase(), None),
-        };
-        match name.as_str() {
-            "startup" => startup = true,
-            "json" => json = true,
-            "help" => help = true,
-            "list" => command = command.or(Some(CliCommand::List)),
-            "preset" | "input" | "step" | "get" | "display" => {
-                let value = match inline {
-                    Some(v) => Some(v),
-                    None if i < args.len() && !args[i].as_ref().starts_with("--") => {
-                        i += 1;
-                        Some(args[i - 1].as_ref())
-                    }
-                    None => None,
-                };
-                if name == "display" {
-                    display = Some(value.unwrap_or_default().trim().to_string()); // "" = the name is missing
-                } else if command.is_none() {
-                    command =
-                        Some(value.and_then(|v| parse_verb(&name, &v.trim().to_lowercase())).unwrap_or(CliCommand::Show));
+            Ok(None)
+        } else if arg == "-V" {
+            version = true;
+            Ok(None)
+        } else if let Some(rest) = arg.strip_prefix("--") {
+            let (typed, inline) = match rest.split_once('=') {
+                Some((n, v)) => (n, Some(v)),
+                None => (rest, None),
+            };
+            let name = typed.to_lowercase();
+            let flag = match name.as_str() {
+                "startup" => Some(&mut parsed.startup),
+                "json" => Some(&mut parsed.json),
+                "help" => Some(&mut help),
+                "version" => Some(&mut version),
+                _ => None,
+            };
+            match (flag, inline) {
+                (Some(_), Some(_)) => Err(format!("'--{typed}' takes no value")),
+                (Some(flag), None) => {
+                    *flag = true;
+                    Ok(None)
                 }
+                (None, Some(_)) if name == "list" => Err(format!("'--{typed}' takes no value")),
+                (None, None) if name == "list" => Ok(Some(CliCommand::List)),
+                (None, _) if matches!(name.as_str(), "preset" | "input" | "step" | "get" | "display") => {
+                    let value = inline.or_else(|| {
+                        let next = args.get(i)?.as_ref();
+                        (!next.starts_with('-') && next != "/?").then(|| {
+                            i += 1;
+                            next
+                        })
+                    });
+                    match value.map(str::trim).filter(|v| !v.is_empty()) {
+                        Some(v) if name == "display" => {
+                            parsed.display.get_or_insert_with(|| v.to_string());
+                            Ok(None)
+                        }
+                        Some(v) => parse_verb(&name, v).map(Some),
+                        None => Err(format!("'--{typed}' needs a value ({})", choices(&name))),
+                    }
+                }
+                (None, _) => Err(format!("unknown option '--{typed}'")),
             }
-            _ => {}
+        } else if is_url(arg) {
+            url_command(arg).map(Some)
+        } else if arg.starts_with('-') {
+            Err(format!("unknown option '{arg}'"))
+        } else {
+            Err(format!("unexpected argument '{arg}'"))
+        };
+        match outcome {
+            Ok(Some(verb)) => {
+                command.get_or_insert(verb);
+            }
+            Ok(None) => {}
+            Err(message) => {
+                error.get_or_insert(message);
+            }
         }
     }
-    let command = if help { CliCommand::Help } else { command.unwrap_or(CliCommand::Show) };
-    Parsed { command, startup, json, display }
+    parsed.command = match (help, version, error) {
+        (true, _, _) => CliCommand::Help,
+        (_, _, Some(message)) => return Err(CliError { message }),
+        (_, true, None) => CliCommand::Version,
+        (_, false, None) => command.unwrap_or(CliCommand::Show),
+    };
+    if let (Some(display), CliCommand::Show) = (&parsed.display, parsed.command) {
+        return Err(CliError { message: format!("'--display {display}' needs a verb (--preset, --input, --step or --get)") });
+    }
+    Ok(parsed)
+}
+
+/// `ThinkVision Control <version>`, for `--version`.
+pub fn version_line() -> String {
+    format!("ThinkVision Control {}", env!("CARGO_PKG_VERSION"))
+}
+
+/// What a [`CliError`] prints: its message and one line pointing at `--help`.
+pub fn usage_error(e: &CliError) -> String {
+    format!("{}\nRun with --help for usage.", e.message)
 }
 
 /// A `thinkvision:` link, case-insensitive, with or without `//` and a trailing `/`:
 /// `open`, `preset/day|night`, `input/hdmi|dp|displayport|usbc|usb-c|this`, `step/brightness|contrast/+N|-N`,
 /// `get/brightness|contrast|input|colour-mode|color-mode|all`. None when it isn't one of these.
 pub fn parse_url(url: &str) -> Option<CliCommand> {
+    url_command(url).ok()
+}
+
+fn url_command(url: &str) -> Result<CliCommand, String> {
+    let unknown = || format!("'{}' is not a known thinkvision: link", url.trim());
     if !is_url(url) {
-        return None;
+        return Err(unknown());
     }
     let lower = url.trim().to_lowercase().replace("%2b", "+");
     let path = lower["thinkvision:".len()..].trim_start_matches('/').trim_end_matches('/');
     let parts: Vec<&str> = path.split('/').collect();
     match parts[..] {
-        ["" | "open"] => Some(CliCommand::Show),
+        ["" | "open"] => Ok(CliCommand::Show),
         ["preset" | "input" | "get", value] => parse_verb(parts[0], value),
         ["step", target, delta] => parse_verb("step", &format!("{target}={delta}")),
-        _ => None,
+        _ => Err(unknown()),
     }
 }
 
@@ -142,12 +200,14 @@ pub fn format(command: &CliCommand) -> Option<Vec<String>> {
         CliCommand::Get(target) => TARGETS.iter().find(|(_, t)| *t == target).and_then(|(n, _)| args("--get", n.to_string())),
         CliCommand::List => Some(vec!["--list".into()]),
         CliCommand::Help => Some(vec!["--help".into()]),
+        CliCommand::Version => Some(vec!["--version".into()]),
     }
 }
 
-/// The process exit code (PowerToys' CliExitCodes): 0 OK, 1 not found, 2 out of range, 4 unsupported, 5 hardware
-/// (not answering, asleep, safe mode), 8 timed out. `kind` is the result, None when none arrived in time;
-/// `status_found` is false when the last status said no monitor is attached, which turns a missing result into 1.
+/// The process exit code (PowerToys' CliExitCodes): 0 OK, 1 not found, 2 out of range (also a bad argument,
+/// [`EXIT_USAGE`]), 4 unsupported, 5 hardware (not answering, asleep, safe mode), 8 timed out. `kind` is the result,
+/// None when none arrived in time; `status_found` is false when the last status said no monitor is attached, which
+/// turns a missing result into 1.
 pub fn exit_code(kind: Option<ResultKind>, status_found: bool) -> i32 {
     match kind {
         Some(ResultKind::Ok) => 0,
@@ -158,6 +218,11 @@ pub fn exit_code(kind: Option<ResultKind>, status_found: bool) -> i32 {
         None if !status_found => 1,
         None => 8,
     }
+}
+
+/// The exit code of a verb run on several displays: 0 only when every one succeeded, else the first non-zero code.
+pub fn combined_exit_code(codes: &[i32]) -> i32 {
+    codes.iter().copied().find(|&code| code != 0).unwrap_or(0)
 }
 
 /// Usage text for `--help`.
@@ -172,21 +237,25 @@ Verbs (the first one counts):
   --input hdmi|dp|usbc|this          Switch the input (this = this PC's input)
   --step brightness|contrast=+N|-N   Change brightness or contrast by N (up to 100)
   --get brightness|contrast|input|colour-mode|all
-                                     Print current values (always reads the monitor itself)
+                                     Print current values
   --list                             Print the displays attached to this PC
   --help, -h, /?                     Show this text
+  --version, -V                      Print the version
   (none)                             Open the window
 
 Flags:
   --display <name>|all
-              Which display (part of its name is enough if only one matches); without it, the
-              one chosen in the app. A laptop's own screen has only brightness
+              Which display: its name or id, part of its name, or its brand
+              (lenovo, dell, ...), as long as only one display matches; without
+              it, the one chosen in the app. A laptop's own screen has only brightness
   --json      Print the result as JSON
   --startup   Start in the tray without a window
 
-Exit codes: 0 OK, 1 monitor not found, 2 value out of range, 4 not supported,
-            5 monitor not answering (or asleep, or safe mode), 8 timed out.
-A verb handed to a running copy exits 0; the result shows on screen there.
+Exit codes: 0 OK, 1 monitor not found, 2 bad argument or value out of range,
+            4 not supported, 5 monitor not answering (or asleep, or safe mode),
+            8 timed out.
+When the app is already open, it runs the verb and this command prints its
+result and exits with its code.
 
 Links (thinkvision://):
   thinkvision://open
@@ -197,20 +266,43 @@ Links (thinkvision://):
 "
 }
 
-fn parse_verb(name: &str, value: &str) -> Option<CliCommand> {
-    match name {
-        "preset" => match value {
-            "day" => Some(CliCommand::Preset { night: false }),
-            "night" => Some(CliCommand::Preset { night: true }),
-            _ => None,
-        },
-        "input" => INPUTS.iter().find(|(n, _)| *n == value).map(|(_, c)| CliCommand::Input(*c)),
-        "get" => TARGETS.iter().find(|(n, _)| *n == value).map(|(_, t)| CliCommand::Get(*t)),
-        _ => {
-            let (target, delta) = value.split_once('=')?;
-            let code = STEPS.iter().find(|(n, _)| *n == target)?.1;
-            let delta: i32 = delta.parse().ok()?;
-            (-MAX_STEP..=MAX_STEP).contains(&delta).then_some(CliCommand::Step { code, delta })
-        }
+/// The accepted values of an option, for error messages.
+fn choices(verb: &str) -> &'static str {
+    match verb {
+        "preset" => "day, night",
+        "input" => "hdmi, dp, usbc, this",
+        "display" => "a display name or all",
+        "get" => "brightness, contrast, input, colour-mode, all",
+        _ => "brightness=+N or contrast=-N",
     }
+}
+
+/// `value` may be in any case.
+fn parse_verb(name: &str, value: &str) -> Result<CliCommand, String> {
+    let lower = value.to_lowercase();
+    let (command, what) = match name {
+        "preset" => match lower.as_str() {
+            "day" => (Some(CliCommand::Preset { night: false }), ""),
+            "night" => (Some(CliCommand::Preset { night: true }), ""),
+            _ => (None, "a preset"),
+        },
+        "input" => (INPUTS.iter().find(|(n, _)| *n == lower).map(|(_, c)| CliCommand::Input(*c)), "an input"),
+        "get" => (TARGETS.iter().find(|(n, _)| *n == lower).map(|(_, t)| CliCommand::Get(*t)), "something --get can read"),
+        _ => return parse_step(&lower),
+    };
+    command.ok_or_else(|| format!("'{value}' is not {what} ({})", choices(name)))
+}
+
+fn parse_step(value: &str) -> Result<CliCommand, String> {
+    let Some((target, delta)) = value.split_once('=') else {
+        return Err(format!("'{value}' is not a step ({})", choices("step")));
+    };
+    let Some(code) = STEPS.iter().find(|(n, _)| *n == target).map(|(_, c)| *c) else {
+        return Err(format!("'{target}' can't be stepped (brightness, contrast)"));
+    };
+    let delta: i32 = delta.parse().map_err(|_| format!("'{delta}' is not a number like +5 or -5"))?;
+    if !(-MAX_STEP..=MAX_STEP).contains(&delta) {
+        return Err(format!("step {delta:+} is out of range (-{MAX_STEP} to +{MAX_STEP})"));
+    }
+    Ok(CliCommand::Step { code, delta })
 }

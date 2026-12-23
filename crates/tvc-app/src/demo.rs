@@ -74,5 +74,5 @@ pub fn backend(scene: &str) -> Backend {
         });
         Box::new(link.clone())
     };
-    Backend { list: Arc::new(list), open: Box::new(open) }
+    Backend { list: Arc::new(move || Ok(list())), open: Box::new(open) }
 }

@@ -28,11 +28,11 @@ todos:
     wave: 2
   - id: w3-cli
     content: Command line and reply channel. APP-01/02/06, N5, F1 (--display matches the brand), DDC-08 app side, reply channel (APP-03/07, N1), exit codes from the open app.
-    status: in_progress
+    status: completed
     wave: 3
   - id: w3-app
     content: App behaviour in any-monitor's UI. APP-09/10/11/14/15/16/18/21/22/24, N4, CORE-08 callers confirm.
-    status: pending
+    status: in_progress
     wave: 4
   - id: w5-linux
     content: Linux setup pass. privileged.rs (one pkexec prompt) + Fix buttons, cards for NVIDIA/ddcci/backlight/tray host/other DDC tools, zbus, arboard, app id, Wayland activation, OSD focus (LNX-01..13).
@@ -197,7 +197,7 @@ Claude attribution trailers. Nothing is tagged or released until wave 7, and onl
 
 ## Decision log (AFK, 23 Dec 2026)
 
-Saad approved the plan and went AFK. Calls made on his behalf, highest review value first:
+Saad approved the plan and went AFK. Calls made on their behalf, highest review value first:
 
 1. **Hotkeys and links switch input without a dialog; only the window asks.** Decision 4 and the pinned contract said
    "the window and hotkeys confirm". A dialog from a background shortcut is awkward, and 0.1.0 also let hotkeys and
@@ -210,18 +210,37 @@ Saad approved the plan and went AFK. Calls made on his behalf, highest review va
    brightness and contrast answer live, and that keeps working, also in safe mode without a cache. A list synthesised
    from a profile never unlocks writes, so factory reset can't come from it. _Confidence: medium._ Changes if
    Saad wants safe mode to be read-only. Blast radius: `write_gate` in `engine.rs`.
-3. **`libudev-dev` dropped from CI, the release build and the README.** `cargo tree -i udev` shows nothing builds it on
+3. **A one-shot run answers "busy" to every forwarded launch, a plain open included** (N1). The launch keeps
+   retrying and starts the app itself once the one-shot run has quit. Turning the one-shot run into the open app instead
+   left it running for ever; the live run reproduced that hang and confirmed the fix. _Confidence: high._ Costs a plain
+   open up to about 1.5 s of waiting while a command runs.
+4. **A forwarded command waits 25 s for its answer (`REPLY_WAIT`); an unanswered or refused request counts as busy**
+   and is retried every 250 ms for up to 30 s, then exits 8. Plain-text CLI errors now go to stderr; `--json` errors
+   stay on stdout. A copy older than this change never answers, so a new launch reports "busy" against it.
+   _Confidence: medium._ Changes if scripts read errors from stdout. Blast radius: `failure()` in `controller.rs`.
+5. **Late answers from an earlier command are dropped**: results are counted only while a display still owes one, once
+   per display, and the forwarded `--get` re-read carries its job number. _Confidence: high._
+6. **A timed-out write with `--json` answers `{"ok":false,"kind":"TimedOut",…}`** like its own result; a read answers
+   `{"error":…}`. _Confidence: high._
+7. **`--display` also matches the brand** (`lenovo`, `dell`) when no name or id fits; several matches exit 2 with the
+   list. `profile.rs` (`brand()`) and `demo.rs` were touched outside wave 3's own files for this. _Confidence: high._
+8. **Linux: a DRM folder with no connectors means "can't list displays"** (DDC-08, NVIDIA without KMS), exit 1 for
+   `--list` and one-shot runs; the open app writes it to the log once. _Confidence: high._
+9. **XDG activation hand-off for a forwarded open on Wayland moved to w5-linux.** _Confidence: high._
+10. **`libudev-dev` dropped from CI, the release build and the README.** `cargo tree -i udev` shows nothing builds it on
    Linux; 0.1.0 dropped it too. _Confidence: high._ A Linux build failure asking for libudev would mean it's back.
-4. **"0.0.8 settings" means a `settings.json` without a `Displays` key**, and it's copied once to
+11. **"0.0.8 settings" means a `settings.json` without a `Displays` key**, and it's copied once to
    `settings-0.0.8.json` before the first rewrite. On Home-PC that also catches 0.1.0's own file, which is harmless.
    _Confidence: high._
-5. **Older saved shortcuts stay on Linux.** The new Linux defaults (CLI-01) apply only to fresh settings; saved
+12. **Older saved shortcuts stay on Linux.** The new Linux defaults (CLI-01) apply only to fresh settings; saved
    Ctrl+Alt+F1–F3 shortcuts aren't rewritten. _Confidence: medium._ Migrating them could clobber a user's own choice.
-6. **Linux setup cards can appear one refresh late** (setup facts now come from a background thread, APP-12). 0.1.0
+13. **Linux setup cards can appear one refresh late** (setup facts now come from a background thread, APP-12). 0.1.0
    re-refreshed after 1.5 s; that is controller work, moved to w5-linux. _Confidence: high._
-7. **APP-25 (Linux clippy) moved from wave 0 into w1-platform.** CI found it in `monitor_events.rs` and `url_scheme.rs`,
+14. **APP-25 (Linux clippy) moved from wave 0 into w1-platform.** CI found it in `monitor_events.rs` and `url_scheme.rs`,
    which w1-platform owns. _Confidence: high._ Only the order changes.
-8. **macOS CI result unknown for wave 0.** GitHub never gave the job a runner. Windows passed fully; Linux tests passed.
-   Re-checked on the next push. _Confidence: medium._ A macOS-only clippy failure would show up then.
-9. **Local checks use a per-agent mirror (`CHECK_NAME`)** so parallel agents don't overwrite each other's builds. Costs
+15. **macOS CI has never run.** On waves 0, 1 and 2 GitHub never assigned a macOS arm64 runner ("capacity
+   constraints"); Windows and Linux passed every time. Kept `macos-latest` rather than switching to another runner
+   label; the macOS job is re-run at the end. _Confidence: medium._ macOS-only compile or clippy errors are possible
+   until it runs. The wave 2 Release dry run (cargo-about, Inno Setup, tvc.exe, Linux tarball) passed.
+16. **Local checks use a per-agent mirror (`CHECK_NAME`)** so parallel agents don't overwrite each other's builds. Costs
    about 11 GB of disk per agent under `target/lld-*` (68 GB free). _Confidence: high._ Delete `target/lld-*` to reclaim.

@@ -19,15 +19,20 @@ use tvc_core::link::{LinkError, LinkFailure, MonitorLink, VcpReading};
 
 /// The displays attached now, external ones first. Quick, and never talks DDC/CI.
 pub fn displays() -> Vec<DisplayInfo> {
+    try_displays().unwrap_or_default()
+}
+
+/// [`displays`], or why the OS couldn't list them at all (which isn't "none attached").
+pub fn try_displays() -> Result<Vec<DisplayInfo>, String> {
     #[cfg(windows)]
     let found = dxva2::find();
     #[cfg(target_os = "linux")]
-    let found = linux::find();
+    let found = linux::find()?;
     #[cfg(target_os = "macos")]
     let found = macos::find();
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     let found = Vec::new();
-    identify(found)
+    Ok(identify(found))
 }
 
 /// The `path` of the display under the mouse pointer, where the OS says (Windows).

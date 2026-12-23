@@ -14,37 +14,67 @@ mod state;
 mod tray;
 mod view;
 
+use std::io::Write;
+
 use slint::winit_030::winit::window::{Theme, WindowAttributes};
+use platform::instance::{Reply, Start};
 use tvc_core::cli::{self, CliCommand};
 use tvc_core::{clock, log};
 
 fn main() -> Result<(), slint::PlatformError> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let has = |f: &str| args.iter().any(|a| a == f);
+    let all: Vec<String> = std::env::args().skip(1).collect();
+    let has = |f: &str| all.iter().any(|a| a == f);
     let scheme = if has("--dark") { 1 } else if has("--light") { 2 } else { 0 };
-    select_backend(scheme)?;
 
     #[cfg(debug_assertions)]
-    let simulated = args.iter().find_map(|a| a.strip_prefix("--demo")).map(|scene| demo::backend(scene.trim_start_matches('=')));
+    let simulated = all.iter().find_map(|a| a.strip_prefix("--demo")).map(|scene| demo::backend(scene.trim_start_matches('=')));
     #[cfg(not(debug_assertions))]
     let simulated = None;
     let demo = simulated.is_some();
-    let data_dir = if demo { std::env::temp_dir().join("thinkvision-control-demo") } else { platform::data_dir() };
-    let parsed = cli::parse(&args);
+    // The developer flags are this exe's own: the parser and a running copy never see them.
+    let args: Vec<String> =
+        all.into_iter().filter(|a| !matches!(a.as_str(), "--dark" | "--light") && !(demo && a.starts_with("--demo"))).collect();
+    let parsed = match cli::parse(&args) {
+        Ok(parsed) => parsed,
+        Err(e) => {
+            platform::console::attach();
+            eprintln!("{}", cli::usage_error(&e));
+            std::process::exit(cli::EXIT_USAGE);
+        }
+    };
     if parsed.command != CliCommand::Show {
         platform::console::attach(); // so command-line output reaches the calling terminal
     }
-    if parsed.command == CliCommand::Help {
-        println!("{}", cli::help());
+    let text = match parsed.command {
+        CliCommand::Help => Some(cli::help().to_string()),
+        CliCommand::Version => Some(cli::version_line()),
+        _ => None,
+    };
+    if let Some(text) = text {
+        println!("{text}");
         return Ok(());
     }
 
+    // Every verb goes to the open app when there is one, and prints its answer and exits with its code.
+    let listener = if demo {
+        None
+    } else {
+        match platform::instance::start(&args) {
+            Start::Primary(listener) => Some(listener),
+            Start::Forwarded(Some(reply)) => exit_with(reply),
+            Start::Forwarded(None) if parsed.command == CliCommand::Show => return Ok(()),
+            Start::Forwarded(None) => exit_with(controller::failure("Timed out: the open app didn't answer", 8, parsed.json)),
+            Start::Busy => exit_with(controller::failure("Timed out: the open app is still busy with another command", 8, parsed.json)),
+        }
+    };
+
+    let data_dir = if demo { std::env::temp_dir().join("thinkvision-control-demo") } else { platform::data_dir() };
     tvc_core::display::remember_in(&data_dir);
     let backend = simulated.unwrap_or_else(controller::Backend::real);
     if parsed.command == CliCommand::List {
-        list_displays(&(backend.list)(), parsed.json);
-        return Ok(());
+        exit_with(controller::list_output((backend.list)(), parsed.json));
     }
+    select_backend(scheme)?;
 
     let _ = std::fs::create_dir_all(&data_dir);
     clock::set_utc_offset_source(localtime::utc_offset);
@@ -55,23 +85,13 @@ fn main() -> Result<(), slint::PlatformError> {
         default_hook(info);
     }));
 
-    // `--get` always reads on its own connection: a forwarded command can't return output.
-    let get = matches!(parsed.command, CliCommand::Get(_));
-    let listener = if demo || get {
-        None
-    } else {
-        match platform::instance::start(&args) {
-            platform::instance::Start::Forwarded => return Ok(()),
-            platform::instance::Start::Primary(l) => Some(l),
-        }
-    };
-
     let app = controller::Controller::new(backend, data_dir, scheme, demo);
     controller::install(app.clone());
 
     if let Some(listener) = listener {
-        listener.listen(|args| {
-            let _ = slint::invoke_from_event_loop(move || controller::with(|c| c.on_forwarded(args)));
+        listener.listen(|args, responder| {
+            // Dropped unrun (the event loop has quit, or the controller is gone), the responder answers busy.
+            let _ = slint::invoke_from_event_loop(move || controller::with(|c| c.on_forwarded(args, responder)));
         });
     }
 
@@ -97,30 +117,12 @@ fn main() -> Result<(), slint::PlatformError> {
     Ok(())
 }
 
-/// `--list`: name, connection and whether the app can control it.
-fn list_displays(displays: &[tvc_core::display::DisplayInfo], json: bool) {
-    let rows = displays.iter().map(|d| {
-        if json {
-            let connection = d.connection.label();
-            format!(
-                "{{\"name\":{},\"id\":{},\"connection\":{},\"builtIn\":{}}}",
-                controller::json_str(&d.name),
-                controller::json_str(&d.id),
-                controller::json_str(connection),
-                d.built_in
-            )
-        } else if d.built_in {
-            format!("{} (built-in)", d.name)
-        } else {
-            [d.name.as_str(), d.connection.label()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ")
-        }
-    });
-    let rows: Vec<String> = rows.collect();
-    match (json, rows.is_empty()) {
-        (true, _) => println!("[{}]", rows.join(",")),
-        (false, true) => println!("No display found"),
-        (false, false) => println!("{}", rows.join("\n")),
-    }
+/// Prints a command-line result and exits with its code.
+fn exit_with(reply: Reply) -> ! {
+    print!("{}", reply.stdout);
+    eprint!("{}", reply.stderr);
+    let _ = std::io::stdout().flush();
+    std::process::exit(reply.exit)
 }
 
 /// One winit hook for every window: the forced theme (developer flag) and the OSD's no-activate attributes.

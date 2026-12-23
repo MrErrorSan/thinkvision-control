@@ -27,11 +27,12 @@ use tvc_core::log;
 use tvc_core::profile::{ControlDefinition, ControlKind, ProfileStore, SafetyClass, Section};
 use tvc_core::result::ResultKind;
 use tvc_core::schedule::{self, AutoMode, Phase};
-use tvc_core::store::{display_dir, BackupStore, Preset, SettingsStore, Target, ALL_DISPLAYS};
+use tvc_core::store::{display_dir, BackupStore, CapabilitiesCache, Preset, SettingsStore, Target, ALL_DISPLAYS};
 
 use crate::localtime;
 use crate::osd::{Content, OsdHost};
 use crate::platform;
+use crate::platform::instance::{Reply, Responder};
 use crate::platform::monitor_events::SystemEvent;
 use crate::state::{Display, FinderState, Shown, State};
 use crate::view::{self, glyph, BRIGHTNESS, COLOUR_MODE, CONTRAST, INPUT};
@@ -52,8 +53,10 @@ const KEY_REPEAT: Duration = Duration::from_millis(300);
 const AUTO_EVERY: Duration = Duration::from_secs(60);
 /// A laptop brightness change this soon after the app set it is the app's own.
 const OWN_CHANGE: Duration = Duration::from_secs(1);
-/// A command-line run gives up after this.
-const HEADLESS_LIMIT: Duration = Duration::from_secs(10);
+/// A command-line verb gives up this long after it starts...
+const CLI_LIMIT: Duration = Duration::from_secs(10);
+/// ...or this long when a display it is for has no cached capabilities: the connect reads them from the monitor.
+const CLI_LIMIT_COLD: Duration = Duration::from_secs(20);
 
 thread_local! {
     static APP: RefCell<Option<Rc<Controller>>> = const { RefCell::new(None) };
@@ -76,15 +79,15 @@ pub fn uninstall() -> Option<Rc<Controller>> {
 
 type OpenLink = dyn Fn(&DisplayInfo) -> Box<dyn MonitorLink>;
 
-/// Where displays come from: the OS, or the demo.
+/// Where displays come from: the OS, or the demo. `list` fails when the OS can't list displays at all.
 pub struct Backend {
-    pub list: Arc<dyn Fn() -> Vec<DisplayInfo> + Send + Sync>,
+    pub list: Arc<dyn Fn() -> Result<Vec<DisplayInfo>, String> + Send + Sync>,
     pub open: Box<OpenLink>,
 }
 
 impl Backend {
     pub fn real() -> Self {
-        Self { list: Arc::new(tvc_ddc::displays), open: Box::new(tvc_ddc::open) }
+        Self { list: Arc::new(tvc_ddc::try_displays), open: Box::new(tvc_ddc::open) }
     }
 }
 
@@ -135,6 +138,17 @@ struct Wires {
     power: Power,
 }
 
+/// The command-line verb being run, here (headless) or for a launch that forwarded it; one at a time.
+struct Job {
+    json: bool,
+    /// A write verb: its timeout answers in the write result's shape.
+    write: bool,
+    /// Tells this job's late answers from the next job's.
+    seq: u64,
+    /// The launch waiting for the result; None: this process prints it.
+    reply: Option<Responder>,
+}
+
 /// One display's part of a command-line result.
 struct Line {
     display: usize,
@@ -181,8 +195,9 @@ pub struct Controller {
     /// The headless run's results so far, and how many displays owe one.
     lines: RefCell<(usize, Vec<Line>)>,
     watcher: RefCell<Option<platform::monitor_events::Watcher>>,
-    /// `--json` for command-line output.
-    json: Cell<bool>,
+    job: RefCell<Option<Job>>,
+    job_timer: slint::Timer,
+    job_seq: Cell<u64>,
     /// Process exit code for a headless run.
     exit_code: Cell<i32>,
     auto_timer: slint::Timer,
@@ -236,7 +251,9 @@ impl Controller {
             pending_cli: RefCell::new(vec![]),
             lines: RefCell::default(),
             watcher: RefCell::new(None),
-            json: Cell::new(false),
+            job: RefCell::new(None),
+            job_timer: slint::Timer::default(),
+            job_seq: Cell::new(0),
             exit_code: Cell::new(0),
             auto_timer: slint::Timer::default(),
             asked: RefCell::default(),
@@ -296,7 +313,13 @@ impl Controller {
         }
         let list = self.backend.list.clone();
         std::thread::spawn(move || {
-            let found = list();
+            static LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            let found = list().unwrap_or_else(|e| {
+                if !LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                    log::write(&format!("Can't list displays: {e}"));
+                }
+                vec![]
+            });
             let _ = slint::invoke_from_event_loop(move || {
                 with(|c| {
                     c.scanning.set(false);
@@ -518,7 +541,6 @@ impl Controller {
     /// One CLI command without a resident app: connect once, run, show the OSD, exit.
     pub fn start_headless(self: &Rc<Self>, parsed: Parsed) {
         self.headless.set(true);
-        self.json.set(parsed.json);
         self.read_only.set(matches!(parsed.command, CliCommand::Get(_)));
         self.get_code.set(match parsed.command {
             CliCommand::Get(GetTarget::Brightness) => Some(BRIGHTNESS),
@@ -527,49 +549,110 @@ impl Controller {
             CliCommand::Get(GetTarget::ColourMode) => Some(COLOUR_MODE),
             _ => None,
         });
-        self.note_displays((self.backend.list)());
+        let found = match (self.backend.list)() {
+            Ok(found) => found,
+            Err(e) => {
+                *self.job.borrow_mut() = Some(Job { json: parsed.json, write: false, seq: 0, reply: None });
+                return self.fail(&format!("Can't list displays: {e}"), 1);
+            }
+        };
+        self.note_displays(found);
         // A name that fits several displays is refused in `run_cli`.
         self.cli_targets(&parsed).unwrap_or_default().into_iter().for_each(|i| self.start_engine(i));
+        self.begin_job(parsed, None);
+    }
+
+    /// Starts a command-line verb; its time limit starts now.
+    fn begin_job(self: &Rc<Self>, parsed: Parsed, reply: Option<Responder>) {
+        let cold = {
+            let st = self.st.borrow();
+            let uncached = |info: &DisplayInfo| {
+                !info.built_in && CapabilitiesCache::new(display_dir(&self.data_dir, &info.id, &info.edid_id)).load().is_none()
+            };
+            self.cli_targets(&parsed).unwrap_or_default().into_iter().any(|i| uncached(&st.displays[i].info))
+        };
+        let write = !matches!(parsed.command, CliCommand::Get(_));
+        let seq = self.job_seq.get() + 1;
+        self.job_seq.set(seq);
+        *self.job.borrow_mut() = Some(Job { json: parsed.json, write, seq, reply });
+        self.job_timer.start(slint::TimerMode::SingleShot, if cold { CLI_LIMIT_COLD } else { CLI_LIMIT }, || {
+            with(|c| c.time_out())
+        });
         self.pending_cli.borrow_mut().push(parsed);
-        // Safety net: never linger if the monitor never answers.
-        slint::Timer::single_shot(HEADLESS_LIMIT, || with(|c| c.quit_if_headless()));
         slint::Timer::single_shot(Duration::ZERO, || with(|c| c.flush_cli()));
+    }
+
+    /// Ends the command-line verb: prints its result here, or answers the launch that forwarded it.
+    fn finish_job(&self, exit: i32, stdout: String, stderr: String) {
+        self.job_timer.stop();
+        self.pending_cli.borrow_mut().clear();
+        *self.lines.borrow_mut() = (0, vec![]);
+        let Some(job) = self.job.take() else { return };
+        match job.reply {
+            Some(responder) => responder.reply(Reply { exit, stdout, stderr }),
+            None => {
+                print!("{stdout}");
+                eprint!("{stderr}");
+                self.exit_code.set(exit);
+            }
+        }
+        if self.headless.get() {
+            self.quit_after_osd();
+        }
+    }
+
+    /// Ends the command-line verb with an error: on stderr, or `{"error":…}` on stdout with `--json`.
+    fn fail(&self, text: &str, exit: i32) {
+        let json = self.job.borrow().as_ref().is_some_and(|j| j.json);
+        let Reply { stdout, stderr, .. } = failure(text, exit, json);
+        self.finish_job(exit, stdout, stderr);
+    }
+
+    /// The verb ran out of time: a write answers like its own result (`"kind":"TimedOut"`), a read with an error.
+    fn time_out(&self) {
+        const TEXT: &str = "Timed out waiting for the display";
+        let exit = tvc_cli::exit_code(None, true);
+        let write_json = self.job.borrow().as_ref().is_some_and(|j| j.json && j.write);
+        if !write_json {
+            return self.fail(TEXT, exit);
+        }
+        let stdout = format!("{{\"ok\":false,\"kind\":\"TimedOut\",\"message\":{}}}\n", json_str(TEXT));
+        self.finish_job(exit, stdout, String::new());
     }
 
     fn quit_if_headless(&self) {
         if self.headless.get() {
-            let lines = self.lines.borrow();
-            if !self.pending_cli.borrow().is_empty() || lines.1.len() < lines.0 {
-                self.exit_code.set(tvc_cli::exit_code(None, true)); // never got past connecting: timed out
-            }
             let _ = slint::quit_event_loop();
         }
     }
 
-    /// One display's result of a headless run. Prints and exits once every display has given its own.
+    /// One display's result of a command-line verb. Prints or answers once every display has given its own.
     fn report(&self, line: Line) {
-        if !self.headless.get() {
-            return;
-        }
-        let mut lines = self.lines.borrow_mut();
-        lines.1.push(line);
-        if lines.1.len() < lines.0 {
-            return;
-        }
-        lines.1.sort_by_key(|l| l.display);
-        let several = lines.1.len() > 1;
-        if self.json.get() {
-            let items: Vec<&str> = lines.1.iter().map(|l| l.json.as_str()).collect();
-            println!("{}", if several { format!("[{}]", items.join(",")) } else { items.concat() });
+        let Some(json) = self.job.borrow().as_ref().map(|j| j.json) else { return };
+        let mut done = {
+            let mut lines = self.lines.borrow_mut();
+            // A late answer from an earlier job: no display owes one yet, or this display already gave its own.
+            if lines.0 == 0 || lines.1.iter().any(|l| l.display == line.display) {
+                return;
+            }
+            lines.1.push(line);
+            if lines.1.len() < lines.0 {
+                return;
+            }
+            std::mem::take(&mut lines.1)
+        };
+        done.sort_by_key(|l| l.display);
+        let several = done.len() > 1;
+        let out = if json {
+            let items: Vec<&str> = done.iter().map(|l| l.json.as_str()).collect();
+            if several { format!("[{}]", items.join(",")) } else { items.concat() }
         } else {
             let st = self.st.borrow();
             let text = |l: &Line| if several { format!("{}: {}", st.displays[l.display].info.name, l.text.replace('\n', ", ")) } else { l.text.clone() };
-            println!("{}", lines.1.iter().map(text).collect::<Vec<_>>().join("\n"));
-        }
-        self.exit_code.set(lines.1.iter().map(|l| l.exit).find(|e| *e != 0).unwrap_or(0));
-        lines.0 = 0;
-        lines.1.clear();
-        self.quit_after_osd();
+            done.iter().map(text).collect::<Vec<_>>().join("\n")
+        };
+        let exit = tvc_cli::combined_exit_code(&done.iter().map(|l| l.exit).collect::<Vec<_>>());
+        self.finish_job(exit, format!("{out}\n"), String::new());
     }
 
     /// `{"display":"HP E243",...}` when several displays answer, the bare fields otherwise.
@@ -591,8 +674,43 @@ impl Controller {
         self.report(Line { display, text, json, exit: tvc_cli::exit_code(Some(kind), true) });
     }
 
-    /// `--get`: the values the connect just read. Headless: print and exit. Forwarded link: OSD.
+    /// `--get`. A headless run prints what its connect just read; a forwarded one re-reads the codes first, since the
+    /// open app's values can be old.
     fn get(&self, targets: Vec<usize>, target: GetTarget) {
+        let (forwarded, seq) = self.job.borrow().as_ref().map_or((false, 0), |j| (j.reply.is_some(), j.seq));
+        let live: Vec<usize> = targets.iter().copied().filter(|i| self.st.borrow().displays[*i].ready()).collect();
+        if !forwarded || live.is_empty() {
+            return self.answer_get(targets, target);
+        }
+        let codes = [(GetTarget::Brightness, BRIGHTNESS), (GetTarget::Contrast, CONTRAST), (GetTarget::Input, INPUT),
+            (GetTarget::ColourMode, COLOUR_MODE)];
+        let flushed: Vec<_> = live.into_iter().map(|i| {
+            let wanted = {
+                let d = &self.st.borrow().displays[i];
+                let wants = |(t, c): &&(GetTarget, u8)| (target == GetTarget::All || target == *t) && d.def(*c).is_some();
+                codes.iter().filter(wants).map(|(_, c)| *c).collect()
+            };
+            self.send(i, Command::Refresh(wanted));
+            let (tx, rx) = std::sync::mpsc::channel();
+            self.send(i, Command::Flush(tx));
+            rx
+        }).collect();
+        std::thread::spawn(move || {
+            for rx in flushed {
+                let _ = rx.recv_timeout(CLI_LIMIT);
+            }
+            let _ = slint::invoke_from_event_loop(move || {
+                with(|c| {
+                    if c.job.borrow().as_ref().is_some_and(|j| j.seq == seq) {
+                        c.answer_get(targets, target);
+                    }
+                })
+            });
+        });
+    }
+
+    /// Prints or answers the values `--get` asked for. A forwarded run or link also shows them on the OSD.
+    fn answer_get(&self, targets: Vec<usize>, target: GetTarget) {
         let mut shown = vec![];
         for i in targets {
             if !self.st.borrow().displays[i].ready() {
@@ -616,21 +734,31 @@ impl Controller {
         }
     }
 
-    /// Args forwarded by a second launch.
-    pub fn on_forwarded(self: &Rc<Self>, args: Vec<String>) {
-        let parsed = tvc_core::cli::parse(&args);
-        // A forward during a headless run makes this process the resident app. A verb with Run in
-        // background off stays headless: resident without a window or tray would linger invisibly.
-        if self.headless.get() && (parsed.command == CliCommand::Show || self.background_mode()) {
-            self.start_resident(false);
-        }
+    /// Args forwarded by a second launch, which waits for `responder`'s answer. One verb runs at a time, so two
+    /// never talk to a monitor at once: another launch gets busy and tries again. A headless run answers busy to
+    /// everything, a plain launch included: it quits once its verb is done, and the launch then starts the app.
+    pub fn on_forwarded(self: &Rc<Self>, args: Vec<String>, responder: Responder) {
+        let parsed = match tvc_cli::parse(&args) {
+            Ok(parsed) => parsed,
+            Err(e) => {
+                let stderr = format!("{}\n", tvc_cli::usage_error(&e));
+                return responder.reply(Reply { exit: tvc_cli::EXIT_USAGE, stderr, ..Reply::default() });
+            }
+        };
         match parsed.command {
+            _ if self.headless.get() => drop(responder), // busy
             CliCommand::Show => {
                 if !parsed.startup || !self.background_mode() {
                     self.show_window();
                 }
+                responder.reply(Reply::default());
             }
-            _ => self.run_cli(parsed),
+            CliCommand::List => {
+                let list = self.backend.list.clone();
+                std::thread::spawn(move || responder.reply(list_output(list(), parsed.json)));
+            }
+            _ if self.job.borrow().is_some() => drop(responder), // busy
+            _ => self.begin_job(parsed, Some(responder)),
         }
     }
 
@@ -639,9 +767,6 @@ impl Controller {
         let st = self.st.borrow();
         let Some(name) = &parsed.display else { return Ok(st.shown_displays()) };
         let names = |list: &[usize]| list.iter().map(|i| st.displays[*i].info.name.as_str()).collect::<Vec<_>>().join(", ");
-        if name.is_empty() {
-            return Err(format!("--display needs a name, or all. Connected: {}", names(&st.present())));
-        }
         match st.named(name) {
             found if found.len() > 1 && !name.eq_ignore_ascii_case(ALL_DISPLAYS) => {
                 Err(format!("\"{name}\" fits several displays: {}. Use the whole name.", names(&found)))
@@ -659,10 +784,6 @@ impl Controller {
     }
 
     fn run_cli(self: &Rc<Self>, parsed: Parsed) {
-        if matches!(parsed.command, CliCommand::Show | CliCommand::Help | CliCommand::List) {
-            self.show_window();
-            return;
-        }
         if !self.st.borrow().scanned {
             self.pending_cli.borrow_mut().push(parsed);
             return;
@@ -673,10 +794,10 @@ impl Controller {
                     Some(name) if !name.eq_ignore_ascii_case(ALL_DISPLAYS) => format!("No display called \"{name}\" is connected"),
                     _ => not_connected_text(&self.st.borrow(), &[]),
                 };
-                return self.cli_error(text, ResultKind::NotFound);
+                return self.cli_error(&text, tvc_cli::exit_code(Some(ResultKind::NotFound), true));
             }
             Ok(targets) => targets,
-            Err(text) => return self.cli_error(text, ResultKind::Refused),
+            Err(text) => return self.cli_error(&text, tvc_cli::EXIT_USAGE),
         };
         if targets.iter().any(|i| self.st.borrow().displays[*i].status == MonitorStatus::Connecting) {
             self.pending_cli.borrow_mut().push(parsed);
@@ -705,18 +826,14 @@ impl Controller {
             }
             CliCommand::Step { code, delta } => self.act(targets, Origin::Cli, |_, _| Ok(Command::Step { code, delta, origin: Origin::Cli })),
             CliCommand::Get(target) => self.get(targets, target),
-            CliCommand::Show | CliCommand::Help | CliCommand::List => {}
+            CliCommand::Show | CliCommand::Help | CliCommand::Version | CliCommand::List => self.finish_job(0, String::new(), String::new()),
         }
     }
 
     /// A verb that reached no display.
-    fn cli_error(&self, text: String, kind: ResultKind) {
-        OsdHost::show(&self.osd, Content::Message(&text));
-        if self.headless.get() {
-            println!("{}", if self.json.get() { format!("{{\"error\":{}}}", json_str(&text)) } else { text });
-            self.exit_code.set(tvc_cli::exit_code(Some(kind), true));
-            self.quit_after_osd();
-        }
+    fn cli_error(&self, text: &str, exit: i32) {
+        OsdHost::show(&self.osd, Content::Message(text));
+        self.fail(text, exit);
     }
 
     fn quit(&self) {
@@ -2068,6 +2185,45 @@ impl Controller {
         self.save_settings();
         self.auto_tick();
     }
+}
+
+/// A command-line error's output: `text` on stderr, or `{"error":…}` on stdout with `--json`.
+pub fn failure(text: &str, exit: i32, json: bool) -> Reply {
+    if json {
+        Reply { exit, stdout: format!("{{\"error\":{}}}\n", json_str(text)), ..Reply::default() }
+    } else {
+        Reply { exit, stderr: format!("{text}\n"), ..Reply::default() }
+    }
+}
+
+/// `--list`: name, connection and whether the app can control it; exit 1 when the OS can't list displays.
+pub fn list_output(found: Result<Vec<DisplayInfo>, String>, json: bool) -> Reply {
+    let displays = match found {
+        Ok(displays) => displays,
+        Err(e) => return failure(&format!("Can't list displays: {e}"), 1, json),
+    };
+    let rows = displays.iter().map(|d| {
+        if json {
+            format!(
+                "{{\"name\":{},\"id\":{},\"connection\":{},\"builtIn\":{}}}",
+                json_str(&d.name),
+                json_str(&d.id),
+                json_str(d.connection.label()),
+                d.built_in
+            )
+        } else if d.built_in {
+            format!("{} (built-in)", d.name)
+        } else {
+            [d.name.as_str(), d.connection.label()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ")
+        }
+    });
+    let rows: Vec<String> = rows.collect();
+    let stdout = match (json, rows.is_empty()) {
+        (true, _) => format!("[{}]", rows.join(",")),
+        (false, true) => "No display found".to_string(),
+        (false, false) => rows.join("\n"),
+    };
+    Reply { stdout: format!("{stdout}\n"), ..Reply::default() }
 }
 
 /// Why nothing can be done with `targets`.

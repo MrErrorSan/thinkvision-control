@@ -1,24 +1,55 @@
-//! One instance per user (per session on Windows); later launches forward their arguments.
+//! One instance per user (per session on Windows); later launches forward their arguments and wait for the reply.
 //!
 //! Windows: mutex `ThinkVisionControl.Instance.<user SID>` (the installer checks it: keep the names in step) and the
-//! pipe `\\.\pipe\ThinkVisionControl.Commands.{user}.{session}`, current user only; the client checks that the
-//! pipe's server runs as the same user. Linux: `flock` on `$XDG_RUNTIME_DIR/thinkvision-control.lock` with the socket
-//! `$XDG_RUNTIME_DIR/tvc-cmd`. macOS: `$TMPDIR/thinkvision-control.lock` and `$TMPDIR/CoreFxPipe_tvc-cmd`. Without
-//! either variable both live in `/tmp/tvc-<uid>/` (mode 0700). Arguments travel joined with `\n`, at most 64 KiB,
-//! sent within 2 s.
+//! duplex pipe `\\.\pipe\ThinkVisionControl.Commands.{user}.{session}`, current user only; the client checks that
+//! the pipe's server runs as the same user. Linux: `flock` on `$XDG_RUNTIME_DIR/thinkvision-control.lock` with the
+//! socket `$XDG_RUNTIME_DIR/tvc-cmd`. macOS: `$TMPDIR/thinkvision-control.lock` and `$TMPDIR/CoreFxPipe_tvc-cmd`.
+//! Without either variable both live in `/tmp/tvc-<uid>/` (mode 0700). A launch sends one line,
+//! `wire::encode_request`, within 2 s and gets one line back, `wire::encode_reply`; each is under 64 KiB.
 
 use std::time::{Duration, Instant};
 
-/// How long a connected client may take to send its arguments.
+pub use tvc_core::wire::Reply;
+use tvc_core::wire::{self, MAX_LINE};
+
+/// How long a connected client may take to send its request.
 const READ_WAIT: Duration = Duration::from_secs(2);
-const MAX_MESSAGE: usize = 64 * 1024;
+/// How long a launch waits for the running copy's reply: longer than its longest command-line run (20 s).
+const REPLY_WAIT: Duration = Duration::from_secs(25);
+/// How long a launch keeps trying while the running copy answers busy (a command-line run, then its OSD).
+const BUSY_WAIT: Duration = Duration::from_secs(30);
+
+/// Answers one forwarded launch, from any thread. Dropped without `reply`, it answers busy, so the launch tries again.
+pub struct Responder(Option<Box<dyn FnOnce(Reply) + Send>>);
+
+impl Responder {
+    fn new(send: impl FnOnce(Reply) + Send + 'static) -> Self {
+        Self(Some(Box::new(send)))
+    }
+
+    pub fn reply(mut self, reply: Reply) {
+        if let Some(send) = self.0.take() {
+            send(reply);
+        }
+    }
+}
+
+impl Drop for Responder {
+    fn drop(&mut self) {
+        if let Some(send) = self.0.take() {
+            send(Reply::busy());
+        }
+    }
+}
 
 /// The outcome of `start`.
 pub enum Start {
     /// This process is the primary; call `Listener::listen` to receive later launches' arguments.
     Primary(Listener),
-    /// The arguments went to the running instance (or it never answered within 5 s); exit now.
-    Forwarded,
+    /// The arguments went to the running instance, which answered; None when no answer came in time.
+    Forwarded(Option<Reply>),
+    /// The running copy stayed busy for 30 s.
+    Busy,
 }
 
 /// Receives forwarded arguments. The single-instance lock is held until the process exits.
@@ -28,19 +59,37 @@ pub struct Listener {
 
 impl Listener {
     /// Serves forwarded launches on a new thread for the rest of the process. `on_args` runs on that thread with the
-    /// non-empty lines; post to the UI thread from it. After an error the listener retries in 500 ms.
-    pub fn listen(self, on_args: impl Fn(Vec<String>) + Send + 'static) {
+    /// launch's arguments and its responder; post both to the UI thread from it. After an error the listener
+    /// retries in 500 ms.
+    pub fn listen(self, on_args: impl Fn(Vec<String>, Responder) + Send + 'static) {
         let _ = std::thread::Builder::new()
             .name("tvc-instance".into())
             .spawn(move || self.imp.serve(&on_args));
     }
 }
 
-/// Becomes the primary or forwards `args` to it. When another copy holds the lock, this alternates a send
-/// (250 ms) with waiting for the lock (250 ms) for up to 5 s: a copy that is still starting its listener gets the
-/// arguments, and one that is shutting down is taken over instead of this launch quitting silently.
+/// Becomes the primary or forwards `args` to it. While the running copy answers busy, starts over every 250 ms for
+/// up to 30 s.
 pub fn start(args: &[String]) -> Start {
-    let payload = args.join("\n");
+    let request = wire::encode_request(args);
+    let deadline = Instant::now() + BUSY_WAIT;
+    loop {
+        match attempt(&request) {
+            Start::Forwarded(Some(reply)) if reply.is_busy() => {
+                if Instant::now() >= deadline {
+                    return Start::Busy;
+                }
+                std::thread::sleep(Duration::from_millis(250));
+            }
+            start => return start,
+        }
+    }
+}
+
+/// When another copy holds the lock, this alternates a send (250 ms) with waiting for the lock (250 ms) for up to
+/// 5 s: a copy that is still starting its listener gets the arguments, and one that is shutting down is taken over
+/// instead of this launch quitting silently.
+fn attempt(request: &str) -> Start {
     let lock = match imp::acquire() {
         imp::Acquire::Owned(listener) => return Start::Primary(Listener { imp: listener }),
         imp::Acquire::Busy(lock) => lock,
@@ -48,34 +97,41 @@ pub fn start(args: &[String]) -> Start {
     let slice = Duration::from_millis(250);
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
-        if imp::send(&payload, slice) {
-            return Start::Forwarded;
+        if let Some(reply) = imp::send(request, slice) {
+            return Start::Forwarded(reply);
         }
         if let Some(listener) = imp::wait(&lock, slice) {
             return Start::Primary(Listener { imp: listener });
         }
     }
-    Start::Forwarded
+    Start::Forwarded(None)
 }
 
-fn split_args(text: &str) -> Vec<String> {
-    text.split('\n').filter(|s| !s.is_empty()).map(str::to_owned).collect()
-}
-
-/// Reads to the end of the stream within `timeout`; None past 64 KiB. `read` fills the buffer within the time left
-/// and returns the byte count (0 at the end), or None on an error or timeout.
-fn read_message(timeout: Duration, mut read: impl FnMut(&mut [u8], Duration) -> Option<usize>) -> Option<String> {
+/// Reads up to the first `\n` within `timeout`; None past 64 KiB. `read` fills the buffer within the time left and
+/// returns the byte count (0 at the end), or None on an error or timeout. At the end of the stream, what came.
+fn read_line(timeout: Duration, mut read: impl FnMut(&mut [u8], Duration) -> Option<usize>) -> Option<String> {
     let deadline = Instant::now() + timeout;
     let mut data = Vec::new();
     let mut buf = [0u8; 4096];
-    loop {
+    while !data.contains(&b'\n') {
         let left = deadline.checked_duration_since(Instant::now()).filter(|d| !d.is_zero())?;
         match read(&mut buf, left)? {
-            0 => return Some(String::from_utf8_lossy(&data).into_owned()),
-            n if data.len() + n > MAX_MESSAGE => return None,
+            0 => break,
+            n if data.len() + n > MAX_LINE => return None,
             n => data.extend_from_slice(&buf[..n]),
         }
     }
+    let end = data.iter().position(|&b| b == b'\n').unwrap_or(data.len());
+    Some(String::from_utf8_lossy(&data[..end]).into_owned())
+}
+
+fn reply_line(reply: &Reply) -> String {
+    format!("{}\n", wire::encode_reply(reply))
+}
+
+/// The running copy's answer. One that hung up without answering was closing: busy, so the launch tries again.
+fn answer(line: &str) -> Option<Reply> {
+    if line.is_empty() { Some(Reply::busy()) } else { wire::decode_reply(line) }
 }
 
 /// `/tmp/tvc-<uid>`: the lock and socket folder when the per-user runtime folder isn't set.
@@ -90,10 +146,11 @@ mod imp {
     use std::ptr::{null, null_mut};
     use std::thread;
     use std::time::Duration;
+    use tvc_core::wire::{decode_request, Reply, MAX_LINE};
     use windows_sys::core::BOOL;
     use windows_sys::Win32::Foundation::{
         CloseHandle, GetLastError, LocalFree, ERROR_ALREADY_EXISTS, ERROR_BROKEN_PIPE, ERROR_IO_PENDING, ERROR_NO_DATA,
-        ERROR_PIPE_CONNECTED, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE, WAIT_ABANDONED, WAIT_OBJECT_0,
+        ERROR_PIPE_CONNECTED, GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE, WAIT_ABANDONED, WAIT_OBJECT_0,
     };
     use windows_sys::Win32::Security::Authorization::{
         ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
@@ -101,7 +158,7 @@ mod imp {
     use windows_sys::Win32::Security::{GetTokenInformation, TokenUser, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER};
     use windows_sys::Win32::Storage::FileSystem::{
         CreateFileW, ReadFile, WriteFile, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, OPEN_EXISTING,
-        PIPE_ACCESS_INBOUND,
+        PIPE_ACCESS_DUPLEX,
     };
     use windows_sys::Win32::System::Pipes::{
         ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeServerProcessId, WaitNamedPipeW, PIPE_REJECT_REMOTE_CLIENTS,
@@ -116,8 +173,19 @@ mod imp {
     use windows_sys::Win32::System::WindowsProgramming::GetUserNameW;
     use windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
 
-    /// The mutex handle, kept open (and owned) for the life of the process; never closed.
-    pub struct Lock(HANDLE);
+    /// A handle to another copy's mutex. Closed on drop, unless `wait` made this process the owner: then it stays
+    /// open for the life of the process, since closing it would free the name for a third copy. (The busy retry
+    /// opens one per attempt.)
+    pub struct Lock(HANDLE, std::cell::Cell<bool>);
+
+    impl Drop for Lock {
+        fn drop(&mut self) {
+            if !self.1.get() {
+                // SAFETY: our handle, not used after this.
+                unsafe { CloseHandle(self.0) };
+            }
+        }
+    }
 
     pub struct Listener;
 
@@ -133,6 +201,8 @@ mod imp {
             unsafe { CloseHandle(self.0) };
         }
     }
+    // SAFETY: a kernel handle may be used and closed from any thread.
+    unsafe impl Send for Handle {}
 
     pub fn acquire() -> Acquire {
         let name = wide(&format!("ThinkVisionControl.Instance.{}", user_of(None).unwrap_or_default()));
@@ -145,7 +215,7 @@ mod imp {
         if handle.is_null() || !existed {
             Acquire::Owned(Listener)
         } else {
-            Acquire::Busy(Lock(handle))
+            Acquire::Busy(Lock(handle, std::cell::Cell::new(false)))
         }
     }
 
@@ -153,7 +223,10 @@ mod imp {
     pub fn wait(lock: &Lock, timeout: Duration) -> Option<Listener> {
         // SAFETY: a valid mutex handle that we keep open.
         match unsafe { WaitForSingleObject(lock.0, timeout.as_millis() as u32) } {
-            WAIT_OBJECT_0 | WAIT_ABANDONED => Some(Listener),
+            WAIT_OBJECT_0 | WAIT_ABANDONED => {
+                lock.1.set(true); // ours now: keep the handle open
+                Some(Listener)
+            }
             _ => None,
         }
     }
@@ -212,16 +285,18 @@ mod imp {
         }
     }
 
-    pub fn send(payload: &str, timeout: Duration) -> bool {
+    /// None when the request couldn't be handed over; Some(None) when no answer came in time.
+    pub fn send(request: &str, timeout: Duration) -> Option<Option<Reply>> {
         let name = pipe_name();
         // SAFETY: NUL-terminated name; the handle is closed by `Handle`.
         let pipe = unsafe {
             if WaitNamedPipeW(name.as_ptr(), timeout.as_millis() as u32) == 0 {
-                return false;
+                return None;
             }
-            let h = CreateFileW(name.as_ptr(), GENERIC_WRITE, 0, null(), OPEN_EXISTING, 0, null_mut());
+            let access = GENERIC_READ | GENERIC_WRITE;
+            let h = CreateFileW(name.as_ptr(), access, 0, null(), OPEN_EXISTING, FILE_FLAG_OVERLAPPED, null_mut());
             if h == INVALID_HANDLE_VALUE {
-                return false;
+                return None;
             }
             Handle(h)
         };
@@ -229,20 +304,39 @@ mod imp {
         let mut pid = 0u32;
         // SAFETY: plain out-parameter on our pipe handle.
         if unsafe { GetNamedPipeServerProcessId(pipe.0, &mut pid) } == 0 {
-            return false;
+            return None;
         }
         if !user_of(None).is_some_and(|me| user_of(Some(pid)) == Some(me)) {
-            return false;
+            return None;
         }
-        let bytes = payload.as_bytes();
-        let mut written = 0u32;
-        // SAFETY: this launch came from the user, so it may take the foreground; pass that on, or Windows opens the
-        // running copy's window behind the active one. The write buffer outlives the call.
-        unsafe {
-            AllowSetForegroundWindow(pid);
-            WriteFile(pipe.0, bytes.as_ptr(), bytes.len() as u32, &mut written, null_mut()) != 0
-                && written as usize == bytes.len()
+        // This launch came from the user, so it may take the foreground; pass that on, or Windows opens the running
+        // copy's window behind the active one.
+        // SAFETY: no pointers.
+        unsafe { AllowSetForegroundWindow(pid) };
+        if !write(&pipe, format!("{request}\n").as_bytes()) {
+            return None;
         }
+        Some(read(&pipe, super::REPLY_WAIT).and_then(|line| super::answer(&line)))
+    }
+
+    fn write(pipe: &Handle, bytes: &[u8]) -> bool {
+        let ms = super::READ_WAIT.as_millis() as u32;
+        // SAFETY: `bytes` outlives the call, which `overlapped` waits for.
+        let written = unsafe {
+            overlapped(pipe.0, ms, |ov| WriteFile(pipe.0, bytes.as_ptr(), bytes.len() as u32, null_mut(), ov))
+        };
+        written == Some(bytes.len() as u32)
+    }
+
+    fn read(pipe: &Handle, timeout: Duration) -> Option<String> {
+        super::read_line(timeout, |buf, left| {
+            let ms = left.as_millis() as u32;
+            // SAFETY: `buf` outlives the call, which `overlapped` waits for.
+            let got = unsafe {
+                overlapped(pipe.0, ms, |ov| ReadFile(pipe.0, buf.as_mut_ptr(), buf.len() as u32, null_mut(), ov))
+            };
+            got.map(|n| n as usize)
+        })
     }
 
     /// `D:P(A;;GA;;;<current user SID>)`: only this user may open the pipe.
@@ -296,7 +390,7 @@ mod imp {
 
     /// A new pipe instance. `first`: fail if the name already exists, so nobody else's pipe is joined.
     fn create(name: &[u16], sa: Option<&SECURITY_ATTRIBUTES>, first: bool) -> Option<Handle> {
-        let mut mode = PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED;
+        let mut mode = PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED;
         if first {
             mode |= FILE_FLAG_FIRST_PIPE_INSTANCE;
         }
@@ -307,8 +401,8 @@ mod imp {
                 mode,
                 PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
                 PIPE_UNLIMITED_INSTANCES,
-                0,
-                super::MAX_MESSAGE as u32,
+                MAX_LINE as u32,
+                MAX_LINE as u32,
                 0,
                 sa.map_or(null(), |s| s as *const _),
             )
@@ -317,7 +411,7 @@ mod imp {
     }
 
     impl Listener {
-        pub fn serve(self, on_args: &dyn Fn(Vec<String>)) {
+        pub fn serve(self, on_args: &dyn Fn(Vec<String>, super::Responder)) {
             let name = pipe_name();
             let sa = current_user_only();
             let mut next = None;
@@ -334,17 +428,18 @@ mod imp {
                 }
                 // Open the next instance while this one is still ours, so the name is never free.
                 next = create(&name, sa.as_ref(), false);
-                let text = super::read_message(super::READ_WAIT, |buf, left| {
-                    let ms = left.as_millis() as u32;
-                    // SAFETY: `buf` outlives the call, which `overlapped` waits for.
-                    let got = unsafe {
-                        overlapped(pipe.0, ms, |ov| ReadFile(pipe.0, buf.as_mut_ptr(), buf.len() as u32, null_mut(), ov))
-                    };
-                    got.map(|n| n as usize)
+                let Some(args) = read(&pipe, super::READ_WAIT).and_then(|line| decode_request(&line)) else {
+                    continue;
+                };
+                let responder = super::Responder::new(move |reply| {
+                    let _ = thread::Builder::new().name("tvc-reply".into()).spawn(move || {
+                        // Then wait for the client to hang up: closing first could drop the unread reply.
+                        if write(&pipe, super::reply_line(&reply).as_bytes()) {
+                            let _ = read(&pipe, super::READ_WAIT);
+                        }
+                    });
                 });
-                if let Some(text) = text {
-                    on_args(super::split_args(&text));
-                }
+                on_args(args, responder);
             }
         }
     }
@@ -360,6 +455,7 @@ mod imp {
     use std::path::PathBuf;
     use std::thread;
     use std::time::Duration;
+    use tvc_core::wire::{decode_request, Reply};
 
     /// The lock file, open for the life of the process so the `flock` holds, and the socket path.
     pub struct Lock(File, PathBuf);
@@ -440,13 +536,23 @@ mod imp {
         None
     }
 
-    pub fn send(payload: &str, _timeout: Duration) -> bool {
-        let Some((_, socket)) = paths() else { return false };
-        UnixStream::connect(socket).and_then(|mut s| s.write_all(payload.as_bytes())).is_ok()
+    fn read(stream: &mut UnixStream, timeout: Duration) -> Option<String> {
+        super::read_line(timeout, |buf, left| {
+            stream.set_read_timeout(Some(left)).ok()?;
+            stream.read(buf).ok()
+        })
+    }
+
+    /// None when the request couldn't be handed over; Some(None) when no answer came in time.
+    pub fn send(request: &str, _timeout: Duration) -> Option<Option<Reply>> {
+        let mut stream = UnixStream::connect(paths()?.1).ok()?;
+        stream.set_write_timeout(Some(super::READ_WAIT)).ok()?;
+        stream.write_all(format!("{request}\n").as_bytes()).ok()?;
+        Some(read(&mut stream, super::REPLY_WAIT).and_then(|line| super::answer(&line)))
     }
 
     impl Listener {
-        pub fn serve(self, on_args: &dyn Fn(Vec<String>)) {
+        pub fn serve(self, on_args: &dyn Fn(Vec<String>, super::Responder)) {
             let Some(path) = self.socket else { return };
             loop {
                 let listener = match UnixListener::bind(&path) {
@@ -463,13 +569,14 @@ mod imp {
                         thread::sleep(Duration::from_millis(500));
                         continue;
                     };
-                    let text = super::read_message(super::READ_WAIT, |buf, left| {
-                        stream.set_read_timeout(Some(left)).ok()?;
-                        stream.read(buf).ok()
+                    let Some(args) = read(&mut stream, super::READ_WAIT).and_then(|line| decode_request(&line)) else {
+                        continue;
+                    };
+                    let _ = stream.set_write_timeout(Some(super::READ_WAIT));
+                    let responder = super::Responder::new(move |reply| {
+                        let _ = stream.write_all(super::reply_line(&reply).as_bytes());
                     });
-                    if let Some(text) = text {
-                        on_args(super::split_args(&text));
-                    }
+                    on_args(args, responder);
                 }
             }
         }
@@ -480,10 +587,10 @@ mod imp {
 mod tests {
     use std::time::Duration;
 
-    /// Feeds `chunks` to `read_message` one read at a time (None: an error or timeout), then the end of the stream.
+    /// Feeds `chunks` to `read_line` one read at a time (None: an error or timeout), then the end of the stream.
     fn read_chunks(chunks: &[Option<&[u8]>]) -> Option<String> {
         let mut chunks = chunks.iter();
-        super::read_message(Duration::from_secs(1), |buf, _| match chunks.next() {
+        super::read_line(Duration::from_secs(1), |buf, _| match chunks.next() {
             Some(Some(chunk)) => {
                 buf[..chunk.len()].copy_from_slice(chunk);
                 Some(chunk.len())
@@ -494,10 +601,11 @@ mod tests {
     }
 
     #[test]
-    fn reads_a_message_to_the_end_within_64_kib() {
-        assert_eq!(read_chunks(&[Some(b"--pre"), Some(b"set\nday")]).as_deref(), Some("--preset\nday"));
+    fn reads_one_line_within_64_kib() {
+        assert_eq!(read_chunks(&[Some(b"[\"--pre"), Some(b"set\"]\nrest")]).as_deref(), Some("[\"--preset\"]"));
+        assert_eq!(read_chunks(&[Some(b"no newline")]).as_deref(), Some("no newline"));
         assert_eq!(read_chunks(&[]).as_deref(), Some(""));
-        assert_eq!(read_chunks(&[Some(b"--preset"), None]), None);
+        assert_eq!(read_chunks(&[Some(b"[\"--preset"), None]), None);
         let full = [b'a'; 4096];
         assert_eq!(read_chunks(&[Some(&full[..]); 16]).map(|t| t.len()), Some(64 * 1024));
         assert_eq!(read_chunks(&[Some(&full[..]); 17]), None);
@@ -505,7 +613,7 @@ mod tests {
 
     #[test]
     fn a_slow_client_times_out() {
-        let text = super::read_message(Duration::from_millis(50), |buf, left| {
+        let text = super::read_line(Duration::from_millis(50), |buf, left| {
             std::thread::sleep(left);
             buf[0] = b'x';
             Some(1)
@@ -518,9 +626,21 @@ mod tests {
         assert_eq!(super::private_tmp_path(1000), std::path::PathBuf::from("/tmp/tvc-1000"));
     }
 
+    /// A forward the app never got to (it was closing, or the UI thread was gone) must make the launch try again,
+    /// not exit 0 with nothing done.
     #[test]
-    fn splits_forwarded_lines() {
-        assert_eq!(super::split_args("--preset\nday\n\n"), ["--preset", "day"]);
-        assert!(super::split_args("").is_empty());
+    fn an_unanswered_forward_answers_busy() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let again = tx.clone();
+        drop(super::Responder::new(move |reply| tx.send(reply).unwrap()));
+        assert!(rx.recv().unwrap().is_busy());
+        let reply = super::Reply { exit: 5, stdout: "a\nb\n".into(), stderr: String::new() };
+        super::Responder::new(move |reply| again.send(reply).unwrap()).reply(reply.clone());
+        assert_eq!(rx.recv().unwrap(), reply);
+        assert!(rx.recv().is_err()); // answered once, not busy as well
+        // A copy that hung up without a word was closing.
+        assert!(super::answer("").unwrap().is_busy());
+        assert_eq!(super::answer(&super::reply_line(&reply)), Some(reply));
+        assert_eq!(super::answer("garbage"), None);
     }
 }

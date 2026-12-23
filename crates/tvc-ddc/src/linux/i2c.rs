@@ -383,14 +383,20 @@ fn read_edid(device: &str) -> Result<Option<Vec<u8>>, i32> {
 
 // ----- discovery -----
 
-/// The connected displays, from the DRM connectors. Needs no access to the I²C buses.
-pub(crate) fn find() -> Vec<Found> {
-    let Ok(entries) = fs::read_dir("/sys/class/drm") else { return Vec::new() };
-    entries
+/// The connected displays, from the DRM connectors; an error when there are no connectors to read at all (NVIDIA
+/// without KMS leaves the folder with none). Needs no access to the I²C buses.
+pub(crate) fn find() -> Result<Vec<Found>, String> {
+    let entries = fs::read_dir("/sys/class/drm").map_err(|e| format!("/sys/class/drm: {e}"))?;
+    let connectors: Vec<_> = entries
         .flatten()
-        .filter_map(|entry| {
-            let (connection, built_in) = connector(entry.file_name().to_str()?)?;
-            let path = entry.path();
+        .filter_map(|entry| Some((connector(entry.file_name().to_str()?)?, entry.path())))
+        .collect();
+    if connectors.is_empty() {
+        return Err("/sys/class/drm has no display connectors (NVIDIA without kernel modesetting?)".into());
+    }
+    Ok(connectors
+        .into_iter()
+        .filter_map(|((connection, built_in), path)| {
             if fs::read_to_string(path.join("status")).ok()?.trim() != "connected" {
                 return None;
             }
@@ -405,7 +411,7 @@ pub(crate) fn find() -> Vec<Found> {
                 path: path.to_str()?.to_owned(),
             })
         })
-        .collect()
+        .collect())
 }
 
 /// The EDID the kernel read from a connector; None when it has none.
