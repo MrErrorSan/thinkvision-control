@@ -79,7 +79,9 @@ export component Osd inherits Window {
         x: 44px;
         y: root.fraction >= 0 ? 12px : 21px;
         height: 22px;
+        width: parent.width - 116px;
         text: root.label;
+        overflow: elide;
         font-size: 14px;
         color: #ffffffd0;
         vertical-alignment: center;

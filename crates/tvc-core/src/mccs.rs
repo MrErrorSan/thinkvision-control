@@ -46,6 +46,7 @@ impl std::error::Error for ParseError {}
 pub fn parse(capabilities: &str) -> Result<MonitorCapabilities, ParseError> {
     let s = capabilities.as_bytes();
     let vcp = find_section(s, b"vcp")?.ok_or_else(|| ParseError("Capability string has no vcp(...) section.".into()))?;
+    let vcp = find_section(vcp, b"vcp")?.unwrap_or(vcp); // written twice on some
     let model = find_section(s, b"model")?
         .map(|m| String::from_utf8_lossy(m).trim().to_string())
         .unwrap_or_default();
@@ -100,7 +101,10 @@ fn parse_vcp(vcp: &[u8]) -> Result<BTreeMap<u8, Option<Vec<u8>>>, ParseError> {
         skip_spaces(vcp, &mut i);
         if vcp.get(i) == Some(&b'(') {
             let close = matching_close(vcp, i)?;
-            result.insert(code, Some(parse_values(&vcp[i + 1..close])?));
+            // A list in another form (newer HP monitors nest codes) makes this code unusable, not the others.
+            if let Ok(values) = parse_values(&vcp[i + 1..close]) {
+                result.insert(code, Some(values));
+            }
             i = close + 1;
         } else {
             result.insert(code, None);

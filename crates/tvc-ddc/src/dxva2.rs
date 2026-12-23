@@ -1,32 +1,41 @@
-//! DDC/CI over dxva2. Finds the target by EDID id in the display device ID, falling back to the dxva2 description.
-//! dxva2 has no permission or driver failure modes worth surfacing: the monitor is either there or not.
+//! DDC/CI over dxva2. Displays are found with QueryDisplayConfig and matched by device interface path.
 
 use std::mem::size_of;
 use std::ptr::{null, null_mut};
 
-use tvc_core::link::{LinkError, LinkFailure, MonitorLink, MonitorMatch, VcpReading};
+use tvc_core::display::{Connection, Found};
+use tvc_core::link::{LinkError, LinkFailure, MonitorLink, VcpReading};
 use windows_sys::core::BOOL;
 use windows_sys::Win32::Devices::Display::{
-    CapabilitiesRequestAndCapabilitiesReply, DestroyPhysicalMonitors, GetCapabilitiesStringLength,
-    GetNumberOfPhysicalMonitorsFromHMONITOR, GetPhysicalMonitorsFromHMONITOR, GetVCPFeatureAndVCPFeatureReply,
-    SetVCPFeature, PHYSICAL_MONITOR,
+    CapabilitiesRequestAndCapabilitiesReply, DestroyPhysicalMonitors, DisplayConfigGetDeviceInfo,
+    GetCapabilitiesStringLength, GetDisplayConfigBufferSizes, GetNumberOfPhysicalMonitorsFromHMONITOR,
+    GetPhysicalMonitorsFromHMONITOR, GetVCPFeatureAndVCPFeatureReply, QueryDisplayConfig, SetVCPFeature,
+    DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO,
+    DISPLAYCONFIG_TARGET_DEVICE_NAME, PHYSICAL_MONITOR, QDC_ONLY_ACTIVE_PATHS,
 };
 use windows_sys::Win32::Foundation::{
     GetLastError, ERROR_GRAPHICS_DDCCI_VCP_NOT_SUPPORTED, ERROR_GRAPHICS_INVALID_PHYSICAL_MONITOR_HANDLE,
-    ERROR_GRAPHICS_MONITOR_NO_LONGER_EXISTS, ERROR_INVALID_HANDLE, HANDLE, LPARAM, RECT,
+    ERROR_GRAPHICS_MONITOR_NO_LONGER_EXISTS, ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_HANDLE, HANDLE, LPARAM, POINT,
+    RECT,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    EnumDisplayDevicesW, EnumDisplayMonitors, GetMonitorInfoW, DISPLAY_DEVICEW, HDC, HMONITOR, MONITORINFOEXW,
+    EnumDisplayDevicesW, EnumDisplayMonitors, GetMonitorInfoW, MonitorFromPoint, DISPLAY_DEVICEW, HDC, HMONITOR,
+    MONITORINFOEXW, MONITOR_DEFAULTTONEAREST,
 };
+use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_BINARY};
+use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
-use crate::{ascii, not_connected};
+use crate::{ascii, edid, not_connected};
 
 /// `EDD_GET_DEVICE_INTERFACE_NAME`: report the monitor's device interface path (which carries the EDID id) as DeviceID.
 const EDD_GET_DEVICE_INTERFACE_NAME: u32 = 1;
+/// `DISPLAY_DEVICE_ACTIVE`: this monitor is in use on its adapter, not just remembered.
+const DISPLAY_DEVICE_ACTIVE: u32 = 1;
 
 /// The dxva2 link: one physical-monitor handle while connected.
 pub(crate) struct Dxva2Link {
-    target: MonitorMatch,
+    /// The display's id.
+    target: String,
     held: Option<Handle>,
 }
 
@@ -43,7 +52,7 @@ impl Drop for Handle {
 }
 
 impl Dxva2Link {
-    pub(crate) fn new(target: MonitorMatch) -> Self {
+    pub(crate) fn new(target: String) -> Self {
         Dxva2Link { target, held: None }
     }
 
@@ -56,29 +65,17 @@ impl MonitorLink for Dxva2Link {
     fn connect(&mut self) -> Result<(), LinkFailure> {
         self.held = None;
 
-        let edid_id = self.target.edid_id.to_ascii_uppercase();
+        let Some(display) = crate::find_by_id(&self.target).filter(|d| !d.built_in) else {
+            return Err(LinkFailure::NotFound);
+        };
         let mut all: Vec<PHYSICAL_MONITOR> = Vec::new();
         let mut target = None;
         for monitor in enumerate_monitors() {
-            let physical = physical_monitors(monitor);
-            if target.is_none() && !edid_id.is_empty() {
-                let ids = device_ids(monitor);
-                target = ids
-                    .iter()
-                    .take(physical.len())
-                    .position(|id| id.to_ascii_uppercase().contains(&edid_id))
-                    .map(|i| all.len() + i);
-            }
-            all.extend(physical);
-        }
-
-        if target.is_none() {
-            if let Some(hint) = self.target.description_hint.as_deref().map(str::to_lowercase) {
-                target = all.iter().position(|m| {
-                    let description = { m.szPhysicalMonitorDescription }; // copy out of the packed struct
-                    wide_to_string(&description).to_lowercase().contains(&hint)
-                });
-            }
+            // An HMONITOR has several displays when they mirror each other; both lists are in the same order.
+            let Some(i) = device_ids(monitor).iter().position(|id| id.eq_ignore_ascii_case(&display.path)) else { continue };
+            all = physical_monitors(monitor);
+            target = (i < all.len()).then_some(i);
+            break;
         }
 
         if let Some(i) = target {
@@ -89,7 +86,7 @@ impl MonitorLink for Dxva2Link {
         if self.held.is_some() {
             Ok(())
         } else {
-            Err(LinkFailure::NotFound)
+            Err(LinkFailure::UnsupportedPort) // attached, but Windows offers no DDC/CI channel (wireless, DisplayLink)
         }
     }
 
@@ -218,11 +215,116 @@ fn device_ids(monitor: HMONITOR) -> Vec<String> {
         device.cb = size_of::<DISPLAY_DEVICEW>() as u32;
         let mut index = 0;
         while EnumDisplayDevicesW(info.szDevice.as_ptr(), index, &mut device, EDD_GET_DEVICE_INTERFACE_NAME) != 0 {
-            ids.push(wide_to_string(&device.DeviceID));
+            if device.StateFlags & DISPLAY_DEVICE_ACTIVE != 0 {
+                ids.push(wide_to_string(&device.DeviceID));
+            }
             index += 1;
         }
     }
     ids
+}
+
+/// The active displays: device path, name and connector from the display configuration, serial from the EDID that
+/// Windows keeps in the registry.
+pub(crate) fn find() -> Vec<Found> {
+    active_paths()
+        .iter()
+        .filter_map(|path| {
+            // SAFETY: a zeroed POD request with its header filled in, as the API asks.
+            let target = unsafe {
+                let mut t: DISPLAYCONFIG_TARGET_DEVICE_NAME = std::mem::zeroed();
+                t.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
+                t.header.size = size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>() as u32;
+                t.header.adapterId = path.targetInfo.adapterId;
+                t.header.id = path.targetInfo.id;
+                (DisplayConfigGetDeviceInfo(&mut t.header) == 0).then_some(t)?
+            };
+            let device = wide_to_string(&target.monitorDevicePath);
+            let edid = stored_edid(&device).unwrap_or_default();
+            let (connection, built_in) = connector(target.outputTechnology as u32);
+            let name = wide_to_string(&target.monitorFriendlyDeviceName);
+            Some(Found {
+                edid_id: edid::model_id(&edid).or_else(|| device.split('#').nth(1).map(str::to_ascii_uppercase))?,
+                serial: edid::serial(&edid),
+                name: if name.trim().is_empty() { edid::name(&edid).unwrap_or_default() } else { name },
+                connection,
+                built_in,
+                path: device,
+            })
+        })
+        .collect()
+}
+
+pub(crate) fn path_at_pointer() -> Option<String> {
+    let mut point = POINT { x: 0, y: 0 };
+    // SAFETY: a valid out-pointer; MonitorFromPoint takes any point.
+    let monitor = unsafe {
+        if GetCursorPos(&mut point) == 0 {
+            return None;
+        }
+        MonitorFromPoint(point, MONITOR_DEFAULTTONEAREST)
+    };
+    device_ids(monitor).into_iter().next()
+}
+
+fn active_paths() -> Vec<DISPLAYCONFIG_PATH_INFO> {
+    // The configuration can grow between the two calls; ask again then.
+    for _ in 0..3 {
+        let (mut paths, mut modes) = (0u32, 0u32);
+        // SAFETY: valid out-pointers.
+        if unsafe { GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut paths, &mut modes) } != 0 {
+            return Vec::new();
+        }
+        // SAFETY: plain C structs, valid when zeroed.
+        let (mut path_list, mut mode_list): (Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONFIG_MODE_INFO>) =
+            unsafe { (vec![std::mem::zeroed(); paths as usize], vec![std::mem::zeroed(); modes as usize]) };
+        // SAFETY: the arrays hold as many entries as the counts say.
+        let error = unsafe {
+            QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut paths, path_list.as_mut_ptr(), &mut modes,
+                mode_list.as_mut_ptr(), null_mut())
+        };
+        if error == 0 {
+            path_list.truncate(paths as usize);
+            return path_list;
+        }
+        if error != ERROR_INSUFFICIENT_BUFFER {
+            return Vec::new();
+        }
+    }
+    Vec::new()
+}
+
+/// `DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY` → the connector, and whether it is a built-in panel.
+fn connector(technology: u32) -> (Connection, bool) {
+    match technology {
+        0 => (Connection::Vga, false),
+        4 => (Connection::Dvi, false),
+        5 => (Connection::Hdmi, false),
+        10 => (Connection::DisplayPort, false),
+        18 => (Connection::UsbC, false), // DisplayPort tunnelled over USB4
+        15 => (Connection::Wireless, false),
+        6 | 11 | 13 | 0x8000_0000 => (Connection::Unknown, true), // LVDS, embedded DisplayPort, embedded UDI, internal
+        _ => (Connection::Unknown, false),
+    }
+}
+
+/// The EDID of `\\?\DISPLAY#HPN3469#5&…#{…}`, from `HKLM\SYSTEM\CurrentControlSet\Enum\DISPLAY`.
+fn stored_edid(device_path: &str) -> Option<Vec<u8>> {
+    let mut parts = device_path.split('#');
+    let (_, model, instance) = (parts.next()?, parts.next()?, parts.next()?);
+    let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain([0]).collect() };
+    let key = wide(&format!(r"SYSTEM\CurrentControlSet\Enum\DISPLAY\{model}\{instance}\Device Parameters"));
+    let mut edid = vec![0u8; 1024];
+    let mut size = edid.len() as u32;
+    // SAFETY: NUL-terminated names and a buffer of `size` bytes.
+    let error = unsafe {
+        RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), wide("EDID").as_ptr(), RRF_RT_REG_BINARY, null_mut(),
+            edid.as_mut_ptr().cast(), &mut size)
+    };
+    (error == 0).then(|| {
+        edid.truncate(size as usize);
+        edid
+    })
 }
 
 fn wide_to_string(wide: &[u16]) -> String {

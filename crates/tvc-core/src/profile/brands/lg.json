@@ -1,0 +1,38 @@
+{
+  "brand": "LG",
+  "makers": ["GSM"],
+  "controls": [
+    { "code": "0x14", "values": {
+      "0x03": "Warm", "0x05": "Medium", "0x09": "Cool", "0x0B": "Custom", "0x0D": "6500 K", "0x0F": "7500 K", "0x13": "9300 K" } },
+    { "code": "0x15", "name": "Picture mode", "group": "picture", "values": {
+      "0x01": "Reader", "0x02": "DICOM (clinical)", "0x03": "DICOM (diagnostic)", "0x04": "HGIG", "0x06": "Color weakness",
+      "0x07": "Red weakness", "0x08": "Green weakness", "0x09": "Dark room 1", "0x0A": "Dark room 2", "0x0B": "Custom",
+      "0x0C": "DICOM (custom)", "0x0D": "RTS game", "0x0E": "Custom game", "0x0F": "sRGB", "0x10": "Reader 1",
+      "0x11": "Reader 2", "0x12": "Calibration 1", "0x13": "Calibration 2", "0x14": "DICOM", "0x15": "DCI", "0x16": "EBU",
+      "0x17": "Rec. 709", "0x18": "SMPTE-C", "0x19": "DCI-P3", "0x1A": "Adobe RGB", "0x1B": "Calibration",
+      "0x1C": "FPS game 1", "0x1D": "FPS game 2", "0x1E": "FPS", "0x1F": "RTS", "0x20": "Photo", "0x21": "Text",
+      "0x22": "Vivid 1", "0x23": "Vivid 2", "0x24": "Standard", "0x25": "Cinema (AV)", "0x26": "Custom (AV)",
+      "0x27": "HDR effect", "0x28": "HDR vivid", "0x29": "HDR standard", "0x2A": "HDR game", "0x2B": "HDR cinema",
+      "0x2C": "Mono", "0x2D": "Gamer 1", "0x2E": "Gamer 2", "0x2F": "Pathology", "0x30": "Cinema", "0x31": "Vivid",
+      "0x32": "Rec. 2020", "0x36": "BT.709", "0x37": "BT.2020", "0x38": "P3-D65", "0x40": "Game", "0x41": "Personalized" } },
+    { "code": "0xF5", "name": "Aspect ratio", "group": "picture", "icon": "aspect", "values": {
+      "0x00": "1:1", "0x01": "Wide", "0x02": "Original", "0x03": "Cinema 1", "0x04": "Cinema 2" } },
+    { "code": "0xF6", "name": "Energy saving", "group": "picture", "values": {
+      "0x00": "Off", "0x01": "Low", "0x02": "High" } },
+    { "code": "0xF7", "name": "Response time", "group": "picture", "icon": "overdrive", "values": {
+      "0x00": "Off", "0x01": "Faster", "0x02": "Fast", "0x03": "Normal" } },
+    { "code": "0xFA", "name": "Motion blur reduction", "group": "picture", "values": {
+      "0x01": "On", "0x02": "Off" } }
+  ],
+  "variants": [
+    {
+      "names": ["25GR75FG"],
+      "controls": [ { "code": "0xF7", "values": { "0x00": "Off", "0x20": "Normal", "0x40": "Fast", "0x80": "Faster" } } ]
+    },
+    {
+      "names": ["38GL950G"],
+      "controls": [ { "code": "0x14", "values": {
+        "0x03": "Medium", "0x05": "Warm", "0x09": "Cool", "0x0B": "Custom", "0x0D": "6500 K", "0x0F": "7500 K", "0x13": "9300 K" } } ]
+    }
+  ]
+}

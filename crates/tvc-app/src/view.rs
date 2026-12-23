@@ -2,17 +2,20 @@
 //! exists and is shown, per the background-mode rules). Models are updated row by row so an unchanged slider or
 //! combo box is not rebuilt under the user's pointer.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use slint::{Model, ModelRc, SharedString, VecModel};
 use tvc_core::engine::MonitorStatus;
 use tvc_core::link::LinkFailure;
-use tvc_core::profile::{ControlDefinition, ControlKind, Group, Section};
+use tvc_core::profile::{ControlDefinition, ControlKind, Group, InputOption, SafetyClass};
+use tvc_core::store::Target;
 
-use crate::controller::State;
+use crate::state::{Display, Shown, State};
 use crate::{
-    App, Banner, ControlGroup, ControlKind as UiKind, ControlRow, FinderChange, FinderValue, HotkeyRow, InputItem,
-    PresetRow, RangeRow, Severity, SetupHint,
+    App, Banner, ControlGroup, ControlKind as UiKind, ControlRow, DisplayItem, FinderChange, FinderValue, HotkeyRow,
+    InputItem, PresetEdit, PresetRow, RangeRow, Severity, SetupHint,
 };
 
 pub const BRIGHTNESS: u8 = 0x10;
@@ -23,6 +26,21 @@ pub const INPUT: u8 = 0x60;
 /// The codes the Display tab shows; refreshed on show and polled while visible.
 pub const DISPLAY_CODES: [u8; 7] = [BRIGHTNESS, CONTRAST, COLOUR_MODE, 0x16, 0x18, 0x1A, INPUT];
 
+/// The `display` of a row that acts on every display shown.
+pub const EVERY: i32 = -1;
+/// The `display` of the placeholder's rows; matches no display.
+const NONE: i32 = -2;
+/// Row codes that aren't monitor codes.
+pub const RESTORE: i32 = -1;
+pub const FINDER: i32 = -2;
+/// Stop using the suggested settings.
+pub const DROP: i32 = -3;
+
+const COLOUR: &str = "Colour mode";
+const DDC_OFF: &str = "DDC/CI looks off";
+const DIFFERENT: &str = "Different";
+const NO_VALUE: &str = "–";
+
 pub mod glyph {
     pub const SUN: &str = "\u{e1f8}";
     pub const MOON: &str = "\u{f87e}";
@@ -30,7 +48,11 @@ pub mod glyph {
     pub const CONNECTED: &str = "\u{f295}";
     pub const CONNECTING: &str = "\u{f191}";
     pub const NOT_FOUND: &str = "\u{f60a}";
-    pub const ERROR: &str = "\u{f3f2}";
+    pub const WARNING: &str = "\u{f86a}";
+    pub const DISPLAY: &str = "\u{f35a}";
+    pub const ALL_DISPLAYS: &str = "\u{f3cc}";
+    pub const LAPTOP: &str = "\u{f4c4}";
+    pub const SEARCH: &str = "\u{f690}";
 
     /// Profile icon names → Fluent glyphs (the names `theme.slint` uses).
     pub fn named(name: Option<&str>) -> &'static str {
@@ -54,8 +76,18 @@ fn s(text: impl AsRef<str>) -> SharedString {
     text.as_ref().into()
 }
 
+/// The same labels give the same model, so a row that didn't change compares equal and stays as it is.
 fn strings<I: IntoIterator<Item = String>>(items: I) -> ModelRc<SharedString> {
-    ModelRc::new(VecModel::from(items.into_iter().map(SharedString::from).collect::<Vec<_>>()))
+    thread_local! {
+        static MODELS: RefCell<HashMap<Vec<String>, ModelRc<SharedString>>> = RefCell::default();
+    }
+    let items: Vec<String> = items.into_iter().collect();
+    MODELS.with_borrow_mut(|models| {
+        models
+            .entry(items)
+            .or_insert_with_key(|k| ModelRc::new(VecModel::from(k.iter().map(SharedString::from).collect::<Vec<_>>())))
+            .clone()
+    })
 }
 
 /// Replaces rows that changed; replaces the model only when the row count changed.
@@ -73,14 +105,21 @@ fn sync<T: Clone + PartialEq + 'static>(current: ModelRc<T>, rows: Vec<T>, set: 
     set(ModelRc::new(Rc::new(VecModel::from(rows))));
 }
 
-/// Value labels a control offers: the capability list for the code, else the profile's labels.
-pub fn options(st: &State, def: &ControlDefinition) -> Vec<(u16, String)> {
-    let Some(rc) = st.controls.as_ref() else { return vec![] };
-    let values: Vec<u16> = match rc.capabilities.vcp.get(&def.code) {
+/// Value labels a control offers: the capability list for the code, else the profile's labels, plus the value it has
+/// now (some monitors report one they don't list).
+pub fn options(d: &Display, def: &ControlDefinition) -> Vec<(u16, String)> {
+    let mut values: Vec<u16> = match d.controls.capabilities.vcp.get(&def.code) {
         Some(Some(list)) if !list.is_empty() => list.iter().map(|v| *v as u16).collect(),
         _ => def.value_labels.keys().map(|v| *v as u16).collect(),
     };
-    values.into_iter().map(|v| (v, label(def, v))).collect()
+    values.extend(d.value(def.code).filter(|v| def.kind == ControlKind::Enum && !values.contains(v)));
+    let mut opts: Vec<(u16, String)> = values.into_iter().map(|v| (v, label(def, v))).collect();
+    if def.code == COLOUR_MODE {
+        // The profile's order, then any other value the monitor advertises, so no mode disappears.
+        let order = &d.profile.colour_mode_order;
+        opts.sort_by_key(|(v, _)| order.iter().position(|o| *o as u16 == *v).unwrap_or(usize::MAX));
+    }
+    opts
 }
 
 pub fn label(def: &ControlDefinition, value: u16) -> String {
@@ -97,253 +136,796 @@ pub fn is_toggle(def: &ControlDefinition, opts: &[(u16, String)]) -> bool {
         && opts.iter().all(|(v, _)| *v <= 1)
 }
 
-/// Colour modes in the profile's order, then any other value the monitor advertises (so another model's modes
-/// never disappear).
-pub fn colour_modes(st: &State) -> Vec<(u16, String)> {
-    let Some(def) = st.def(COLOUR_MODE) else { return vec![] };
-    let mut opts = options(st, def);
-    let order = &st.profile.colour_mode_order;
-    opts.sort_by_key(|(v, _)| order.iter().position(|o| *o as u16 == *v).unwrap_or(usize::MAX));
-    opts
-}
-
-/// Inputs in the profile's order, limited to what the monitor advertises when it says.
-pub fn inputs(st: &State) -> Vec<(u16, String)> {
-    let advertised = st.controls.as_ref().and_then(|rc| rc.capabilities.vcp.get(&INPUT).cloned().flatten());
-    st.profile
-        .inputs
+/// The inputs the display says it has, in the profile's order. One the profile doesn't know is offered by its number.
+pub fn inputs(d: &Display) -> Vec<InputOption> {
+    let known = &d.profile.inputs;
+    let Some(Some(list)) = d.controls.capabilities.vcp.get(&INPUT) else { return known.clone() };
+    let unknown = list.iter().filter(|c| known.iter().all(|i| i.code != **c));
+    known
         .iter()
-        .filter(|i| advertised.as_ref().is_none_or(|list| list.contains(&i.code)))
-        .map(|i| (i.code as u16, i.label.clone()))
+        .filter(|i| list.contains(&i.code))
+        .cloned()
+        .chain(unknown.map(|c| InputOption { code: *c, label: format!("Input 0x{c:02X}"), kind: "other".into() }))
         .collect()
 }
 
-pub fn status_line(st: &State) -> (&'static str, String) {
-    if st.asleep && st.status == MonitorStatus::Connected {
-        return (glyph::MOON, "Asleep".into());
-    }
-    match st.status {
-        MonitorStatus::Connected => {
-            let input = st
-                .value(INPUT)
-                .and_then(|v| inputs(st).into_iter().find(|(c, _)| *c == v))
-                .map(|(_, l)| format!("Connected over {l}"))
-                .unwrap_or_else(|| "Connected".into());
-            let fw = st.firmware().map(|f| format!(" · Firmware {f}")).unwrap_or_default();
-            (glyph::CONNECTED, input + &fw)
-        }
-        MonitorStatus::Connecting => (glyph::CONNECTING, "Looking for your monitor…".into()),
-        MonitorStatus::NotFound => (glyph::NOT_FOUND, "Not connected".into()),
-        MonitorStatus::NotResponding => (glyph::ERROR, "Not responding".into()),
+pub fn input_label(d: &Display, code: u16) -> String {
+    inputs(d).into_iter().find(|i| u16::from(i.code) == code).map_or_else(|| format!("0x{code:02X}"), |i| i.label)
+}
+
+// -------------------------------------------------------------------------------------------------------------
+// The state of a display, in words
+
+/// Why a laptop's own screen can't be controlled.
+pub fn no_panel_text(d: &Display) -> String {
+    if d.failure == Some(LinkFailure::UnsupportedPort) {
+        "This laptop doesn't let apps change its brightness".into()
+    } else {
+        format!("{} isn't answering", d.info.name)
     }
 }
 
-/// The state banner, for the status the hold timer has let through.
+/// 0 connected, 1 needs attention, 2 not available; and why.
+fn condition(st: &State, d: &Display) -> (i32, String) {
+    let connection = st.connection(d);
+    let with = |text: &str| if connection.is_empty() { text.to_string() } else { format!("{connection} · {text}") };
+    match (d.status, d.failure) {
+        _ if d.asleep && d.present => (2, "Asleep".into()),
+        (MonitorStatus::NotResponding | MonitorStatus::NotFound, _) if d.info.built_in => (2, no_panel_text(d)),
+        (MonitorStatus::Connected, _) if connection.is_empty() => (0, "Connected".into()),
+        (MonitorStatus::Connected, _) => (0, connection),
+        (MonitorStatus::Connecting, _) => (2, with("Looking for its controls…")),
+        (MonitorStatus::NotResponding, _) => (1, with(DDC_OFF)),
+        (MonitorStatus::NotFound, Some(LinkFailure::PermissionDenied | LinkFailure::ModuleMissing)) => (1, with("Blocked by the system")),
+        (MonitorStatus::NotFound, Some(LinkFailure::UnsupportedPort)) => (1, with("This connection can't control it")),
+        (MonitorStatus::NotFound, _) => (2, with("Not answering yet")),
+    }
+}
+
+fn display_glyph(d: &Display) -> &'static str {
+    if d.info.built_in { glyph::LAPTOP } else { glyph::DISPLAY }
+}
+
+fn header(st: &State) ->(&'static str, String, i32, String) {
+    match st.shown() {
+        Shown::Nothing if st.scanned => {
+            (glyph::DISPLAY, "No display connected".into(), 2, "Controls turn on when you connect one".into())
+        }
+        Shown::Nothing => (glyph::DISPLAY, "Looking for displays…".into(), 2, "Controls turn on as soon as one answers".into()),
+        Shown::One(i) => {
+            let d = &st.displays[i];
+            let (kind, text) = condition(st, d);
+            let text = if kind == 0 {
+                let over = st.connection(d);
+                let fw = d.firmware().map(|f| format!(" · Firmware {f}")).unwrap_or_default();
+                match over.as_str() {
+                    _ if d.info.built_in => "This laptop's screen".into(),
+                    "" => format!("Connected{fw}"),
+                    over => format!("Connected over {over}{fw}"),
+                }
+            } else {
+                text
+            };
+            (display_glyph(d), d.info.name.clone(), kind, text)
+        }
+        Shown::All => {
+            let shown = st.shown_displays();
+            let bad: Vec<&Display> = shown.iter().map(|i| &st.displays[*i]).filter(|d| d.needs_attention()).collect();
+            let mut text = format!("{} connected", shown.len());
+            if !bad.is_empty() {
+                let what = if bad.iter().all(|d| d.status == MonitorStatus::NotResponding) { "DDC/CI turned on" } else { "attention" };
+                text += &format!(" · {} need{} {what}", bad.len(), if bad.len() == 1 { "s" } else { "" });
+            }
+            let kind = if !bad.is_empty() { 1 } else if shown.iter().any(|i| st.displays[*i].ready()) { 0 } else { 2 };
+            (glyph::ALL_DISPLAYS, "All displays".into(), kind, text)
+        }
+    }
+}
+
+fn picker(st: &State) -> Vec<DisplayItem> {
+    let present = st.present();
+    let shown = st.shown();
+    let mut items = vec![];
+    if present.len() > 1 {
+        items.push(DisplayItem {
+            display: EVERY,
+            name: s("All displays"),
+            detail: s("Change them together or one by one"),
+            glyph: s(glyph::ALL_DISPLAYS),
+            state: 0,
+            selected: shown == Shown::All,
+        });
+    }
+    for i in present {
+        let d = &st.displays[i];
+        let (state, mut detail) = condition(st, d);
+        if let Some(percent) = d.percent(BRIGHTNESS).filter(|_| state == 0) {
+            detail += &format!(" · Brightness {percent}");
+        }
+        items.push(DisplayItem {
+            display: i as i32,
+            name: s(&d.info.name),
+            detail: s(detail),
+            glyph: s(display_glyph(d)),
+            state,
+            selected: shown == Shown::One(i),
+        });
+    }
+    items
+}
+
+/// The banner over the Display and Monitor tabs, for the first display shown that needs one.
 pub fn banner(st: &State) -> Banner {
-    if st.safe_mode {
-        return Banner {
-            visible: true,
-            severity: Severity::Info,
-            title: s("Safe mode"),
-            message: s("ThinkVision Control closed while reading the monitor's details last time, so it's using the saved copy and the hidden-settings finder is off."),
-            action: s("Read them now"),
+    let info = |title: &str, message: &str, action: &str| Banner {
+        visible: true,
+        severity: Severity::Info,
+        title: s(title),
+        message: s(message),
+        action: s(action),
+        busy: false,
+    };
+    let shown:Vec<&Display> = st.shown_displays().into_iter().map(|i| &st.displays[i]).collect();
+    if shown.is_empty() {
+        return if st.scanned {
+            info("No display found","Connect one and it shows up here by itself.", "Check again")
+        } else {
+            Banner::default()
         };
     }
-    if st.asleep {
-        return Banner {
-            visible: true,
-            severity: Severity::Info,
-            title: s("Your monitor is asleep"),
-            message: s("Changes wait until it wakes up or you unlock this PC."),
-            action: s(""),
-        };
+    if shown.iter().any(|d| d.safe_mode) {
+        return info(
+            "Safe mode",
+            "ThinkVision Control closed while reading the monitor's details last time, so it's using the saved copy and the hidden-settings finder is off.",
+            "Read them now",
+        );
     }
-    if st.retrying && st.status != MonitorStatus::Connected {
-        return Banner { visible: true, severity: Severity::Info, title: s("Looking for your monitor…"), ..Default::default() };
+    if shown.iter().all(|d| d.asleep) {
+        let title = if shown.len() == 1 { "Your display is asleep" } else { "Your displays are asleep" };
+        return info(title, "Changes wait until they wake up or you unlock this PC.".replace("they wake", if shown.len() == 1 { "it wakes" } else { "they wake" }).as_str(), "");
     }
-    let (status, failure) = st.shown_status;
-    let (severity, title, message, action): (Severity, String, &str, &str) = match (status, failure) {
-        (None, _) | (Some(MonitorStatus::Connected), _) => return Banner::default(),
-        (Some(MonitorStatus::Connecting), _) => (Severity::Info, "Looking for your monitor…".into(), "", ""),
-        (_, Some(LinkFailure::PermissionDenied)) => (
-            Severity::Warning,
-            "This app isn't allowed to use the monitor controls".into(),
+    let Some((d, failure)) = shown.iter().find_map(|d| match d.shown_status {
+        Some((MonitorStatus::NotResponding, _)) if d.needs_attention() => Some((d, None)),
+        Some((MonitorStatus::NotFound, Some(f))) if d.needs_attention() => Some((d, Some(f))),
+        _ => None,
+    }) else {
+        return Banner::default();
+    };
+    let name = &d.info.name;
+    let (title, message, action) = match failure {
+        Some(LinkFailure::PermissionDenied) => (
+            "This app isn't allowed to use the monitor controls".to_string(),
             "Your system blocks access to the monitor's DDC/CI bus. See Settings → System setup.",
             "Try again",
         ),
-        (_, Some(LinkFailure::ModuleMissing)) => (
-            Severity::Warning,
+        Some(LinkFailure::ModuleMissing) => (
             "Monitor controls aren't turned on in your system".into(),
             "The i2c-dev kernel module isn't loaded, so the monitor can't be reached. See Settings → System setup.",
             "Try again",
         ),
-        (_, Some(LinkFailure::UnsupportedPort)) => (
-            Severity::Warning,
-            "This port can't control the monitor".into(),
-            "Connect the monitor to a USB-C or Thunderbolt port. See Settings → System setup.",
+        Some(LinkFailure::UnsupportedPort) => (
+            format!("This connection can't control {name}"),
+            if cfg!(target_os = "macos") {
+                "Connect the monitor to a USB-C or Thunderbolt port. See Settings → System setup."
+            } else {
+                "A dock, adapter or KVM may be blocking DDC/CI. Try a direct cable or another port."
+            },
             "Try again",
         ),
-        (Some(MonitorStatus::NotResponding), _) => (
-            Severity::Error,
-            "Your monitor isn't responding".into(),
-            "DDC/CI might be off. Hold the monitor's Exit key for 10 seconds, then try again. If this started after a graphics driver update, the previous driver may help.",
-            "Try again",
-        ),
-        (Some(MonitorStatus::NotFound), _) => (
-            Severity::Info,
-            format!("{} isn't connected", st.profile.display_name),
-            "Connect it and we'll find it automatically.",
-            "Check again",
+        _ => (
+            format!("Turn on DDC/CI on your {name}"),
+            "It's connected but doesn't answer, so DDC/CI is probably off. Only the monitor's own buttons can turn it on:\n\
+             1. Open the menu with the buttons on the monitor.\n\
+             2. Find DDC/CI, often under Management, Setup or Other.\n\
+             3. Set it to On. The controls here turn on by themselves.\n\
+             Already on? A dock, adapter or KVM may be blocking it. Try a direct cable.",
+            "Check now",
         ),
     };
-    Banner { visible: true, severity, title: s(title), message: s(message), action: s(action) }
+    let title = if d.retried { format!("Still no answer from {name}") } else { title };
+    // The steps stay readable while it checks.
+    let action = if d.retrying { "Checking…" } else { action };
+    Banner { visible: true, severity: Severity::Warning, title: s(title), message: s(message), action: s(action), busy: d.retrying }
 }
 
-fn range_row(st: &State, code: u8, label: &str, glyph: &str) -> RangeRow {
-    let reading = st.values.get(&code);
+// -------------------------------------------------------------------------------------------------------------
+// Rows
+
+/// The second line of one display's row: what went wrong with the last change, else how it is connected.
+fn kid_sub(st: &State, d: &Display, code: u8) -> (SharedString, bool) {
+    if let Some(note) = d.notes.get(&code).filter(|_| d.ready()) {
+        return (s(note), true);
+    }
+    let (kind, text) = condition(st, d);
+    (s(text), kind == 1)
+}
+
+/// The second line of a setting that one of several displays has.
+fn only_sub(st: &State, d: &Display, code: u8) -> (SharedString, bool) {
+    let (sub, warn) = kid_sub(st, d, code);
+    if warn { (sub, warn) } else { (s(format!("Only on {}", d.info.name)), false) }
+}
+
+fn range_row(d: &Display, display: i32, code: u8, label: &str, glyph: &str) -> RangeRow {
+    let reading = d.reading(code);
     RangeRow {
         code: code as i32,
+        display,
         label: s(label),
         glyph: s(glyph),
         value: reading.map_or(0.0, |r| r.current as f32),
         maximum: reading.map_or(100.0, |r| r.max.max(1) as f32),
         enabled: reading.is_some(),
-        revision: st.revision(code),
+        revision: d.revision(code),
+        ..Default::default()
     }
 }
 
-fn preset_summary(st: &State, p: &tvc_core::store::Preset) -> String {
-    let mode = p
-        .colour_mode
-        .and_then(|m| st.def(COLOUR_MODE).map(|d| label(d, m as u16)))
-        .map(|l| format!(", {l}"))
-        .unwrap_or_default();
-    format!("Brightness {}, contrast {}{mode}", p.brightness, p.contrast)
-}
-
-/// Where `code` is listed in the embedded profile's `controls` (tvc-core exposes no order); unknown codes after.
-fn profile_rank(code: u8) -> (usize, u8) {
-    const PROFILE: &str = include_str!("../../tvc-core/src/profile/p32p20.json");
-    let controls = PROFILE.find("\"controls\"").map_or("", |i| &PROFILE[i..]);
-    let needle = format!("\"code\": \"0x{code:02X}\"");
-    let rank = controls.match_indices("\"code\": \"0x").position(|(i, _)| controls[i..].starts_with(&needle));
-    (rank.unwrap_or(usize::MAX), code)
-}
-
-fn monitor_groups(st: &State) -> Vec<ControlGroup> {
-    let Some(rc) = st.controls.as_ref() else { return vec![] };
-    let mut groups: Vec<(&str, Vec<ControlRow>)> =
-        vec![("Picture", vec![]), ("Ports", vec![]), ("On-screen menu", vec![]), ("More settings", vec![]), ("Reset and restore", vec![])];
-    // Known codes in profile order, the rest by code.
-    let mut defs: Vec<&ControlDefinition> = rc.controls.values().collect();
-    defs.sort_by_cached_key(|d| profile_rank(d.code));
-    for def in defs {
-        if !def.is_visible() || DISPLAY_CODES.contains(&def.code) || def.kind == ControlKind::Range {
+/// Brightness and contrast: one slider, or the shared one and under it one per display.
+fn range_rows(st: &State) -> Vec<RangeRow> {
+    let mut rows = vec![];
+    for (code, label, glyph) in [(BRIGHTNESS, "Brightness", glyph::SUN), (CONTRAST, "Contrast", glyph::CONTRAST)] {
+        if st.shown() != Shown::All {
+            let (d, i) = one(st);
+            if d.def(code).is_some() {
+                rows.push(range_row(d, i, code, label, glyph));
+            }
             continue;
         }
-        let slot = match (def.kind, def.group) {
-            (ControlKind::Action, _) | (_, Some(Group::Reset)) => 4,
-            (_, Some(Group::Picture)) => 0,
-            (_, Some(Group::Ports)) => 1,
-            (_, Some(Group::Osd)) => 2,
-            _ if def.section == Section::Hidden => continue,
-            _ => 3,
-        };
-        let opts = options(st, def);
-        let (kind, button) = match def.kind {
-            ControlKind::Action => (UiKind::Action, "Reset"),
-            _ if is_toggle(def, &opts) => (UiKind::Toggle, ""),
-            _ => (UiKind::Choice, ""),
-        };
-        let current = st.value(def.code);
-        let index = match kind {
-            UiKind::Toggle => current.map_or(-1, |v| v as i32),
-            _ => current.and_then(|v| opts.iter().position(|(o, _)| *o == v)).map_or(-1, |i| i as i32),
-        };
-        let description = st.notes.get(&def.code).cloned().or_else(|| def.description.clone()).unwrap_or_default();
-        groups[slot].1.push(ControlRow {
-            code: def.code as i32,
-            kind,
-            label: s(&def.name),
-            description: s(description),
-            glyph: s(glyph::named(def.icon.as_deref())),
-            options: strings(opts.into_iter().map(|(_, l)| l)),
-            index,
-            button: s(button),
-            enabled: true,
-            revision: st.revision(def.code),
+        let members: Vec<usize> = st.shown_displays().into_iter().filter(|i| st.displays[*i].def(code).is_some()).collect();
+        if let [] | [_] = members[..] {
+            for i in members {
+                let (sub, warn) = only_sub(st, &st.displays[i], code);
+                rows.push(RangeRow { sub, warn, ..range_row(&st.displays[i], i as i32, code, label, glyph) });
+            }
+            continue;
+        }
+        let levels: Vec<i32> = members.iter().filter_map(|i| st.displays[*i].percent(code)).collect();
+        let ready = !levels.is_empty();
+        let expanded = st.expanded.contains(label);
+        rows.push(RangeRow {
+            code: code as i32,
+            display: EVERY,
+            label: s(label),
+            glyph: s(glyph),
+            sub: s(if levels.iter().any(|l| *l != levels[0]) { "Keeps the difference" } else { "" }),
+            expandable: true,
+            expanded,
+            value: if ready { st.group(code).position() as f32 } else { 0.0 },
+            maximum: 100.0,
+            enabled: ready,
+            revision: members.iter().map(|i| st.displays[*i].revision(code)).sum(),
+            ..Default::default()
         });
+        if expanded {
+            for i in members {
+                let d = &st.displays[i];
+                let (sub, warn) = kid_sub(st, d, code);
+                rows.push(RangeRow { kid: true, sub, warn, ..range_row(d, i as i32, code, &d.info.name, "") });
+            }
+        }
     }
-    groups
-        .into_iter()
-        .filter(|(_, rows)| !rows.is_empty())
-        .map(|(title, rows)| ControlGroup { title: s(title), rows: ModelRc::new(VecModel::from(rows)) })
+    rows
+}
+
+/// The display shown when it isn't "All displays", or the placeholder, with its index for the rows.
+fn one(st: &State) -> (&Display, i32) {
+    match st.shown() {
+        Shown::One(i) => (&st.displays[i], i as i32),
+        _ => (&st.placeholder, NONE),
+    }
+}
+
+/// A setting as one display has it: its options, and the current one.
+struct Member<'a> {
+    display: usize,
+    def: &'a ControlDefinition,
+    options: Vec<(u16, String)>,
+    current: Option<u16>,
+}
+
+/// What the row for every display offers: the options all of them have.
+pub struct Shared {
+    pub options: Vec<String>,
+    pub index: i32,
+    toggle: bool,
+}
+
+/// A change to send: (display, code, value).
+pub type Change = (usize, u8, u16);
+
+fn shared(members: &[Member]) -> Shared {
+    let Some((first, rest)) = members.split_first() else { return Shared { options: vec![], index: -1, toggle: false } };
+    let common = |l: &String| rest.iter().all(|m| m.options.iter().any(|(_, o)| o == l));
+    let mut options: Vec<String> = first.options.iter().map(|(_, l)| l.clone()).filter(common).collect();
+    let current = |m: &Member| m.options.iter().find(|(v, _)| Some(*v) == m.current).map(|(_, l)| l.clone());
+    let same = current(first).filter(|l| rest.iter().all(|m| current(m).as_ref() == Some(l)));
+    let index = same.and_then(|l| options.iter().position(|o| *o == l));
+    if options.is_empty() {
+        return Shared { options, index: -1, toggle: false };
+    }
+    let toggle = index.is_some() && members.iter().all(|m| is_toggle(m.def, &m.options));
+    if index.is_none() {
+        options.insert(0, DIFFERENT.into());
+    }
+    Shared { index: index.unwrap_or(0) as i32, options, toggle }
+}
+
+/// The displays that can take a change to the setting `key` now. Colour modes are matched by look ("Warm"), because no
+/// two models share a list.
+fn members<'a>(st: &'a State, key: &str) -> Vec<Member<'a>> {
+    let mut found = vec![];
+    for i in st.shown_displays() {
+        let d = &st.displays[i];
+        if !d.ready() {
+            continue;
+        }
+        let Some(def) = (if key == COLOUR { d.def(COLOUR_MODE) } else { settings(d).find(|def| def.name == key) }) else { continue };
+        let mut opts = options(d, def);
+        if key == COLOUR {
+            let advertised = |code: u8| opts.iter().any(|(v, _)| *v == u16::from(code));
+            opts = d.profile.looks.iter().filter(|(_, c)| advertised(*c)).map(|(l, c)| (u16::from(*c), l.clone())).collect();
+        }
+        found.push(Member { display: i, def, options: opts, current: d.value(def.code) });
+    }
+    found
+}
+
+/// What choosing `index` in the row for every display changes; nothing for "Different".
+pub fn shared_changes(st: &State, key: &str, index: usize) -> Vec<Change> {
+    let members = members(st, key);
+    let shared = shared(&members);
+    // A switch reports its value (0/1), a list its option.
+    let label = if shared.toggle { Some(if index == 0 { "Off" } else { "On" }) } else { shared.options.get(index).map(String::as_str) };
+    members
+        .iter()
+        .filter_map(|m| Some((m.display, m.def.code, m.options.iter().find(|(_, l)| Some(l.as_str()) == label)?.0)))
         .collect()
 }
 
-pub fn render(app: &App, st: &State) {
-    let (status_glyph, status_text) = status_line(st);
-    app.set_model_name(s(&st.profile.display_name));
-    app.set_status_glyph(s(status_glyph));
-    app.set_status_text(s(status_text));
-    app.set_connected(st.status == MonitorStatus::Connected);
-    app.set_banner(banner(st));
+/// One display's control for a setting, or its row under the one for every display.
+fn control_row(d: &Display, display: i32, def: &ControlDefinition) -> ControlRow {
+    let opts = options(d, def);
+    let kind = match def.kind {
+        ControlKind::Action => UiKind::Action,
+        _ if is_toggle(def, &opts) => UiKind::Toggle,
+        _ => UiKind::Choice,
+    };
+    let current = d.value(def.code);
+    let blank = !d.ready() && kind == UiKind::Choice;
+    let index = match kind {
+        _ if blank => 0,
+        UiKind::Toggle => current.map_or(-1, |v| v as i32),
+        _ => current.and_then(|v| opts.iter().position(|(o, _)| *o == v)).map_or(-1, |i| i as i32),
+    };
+    let note = d.notes.get(&def.code);
+    ControlRow {
+        code: def.code as i32,
+        display,
+        kind,
+        key: s(&def.name),
+        label: s(&def.name),
+        sub: s(note.or(def.description.as_ref()).map_or("", String::as_str)),
+        warn: note.is_some(),
+        glyph: s(glyph::named(def.icon.as_deref())),
+        options: if blank { strings([NO_VALUE.to_string()]) } else { strings(opts.into_iter().map(|(_, l)| l)) },
+        index,
+        button: s(if kind == UiKind::Action { "Reset" } else { "" }),
+        enabled: d.ready(),
+        revision: d.revision(def.code),
+        ..Default::default()
+    }
+}
 
-    // Display tab
-    let inputs = inputs(st);
-    // The Display tab's input buttons only while 0x60 is a visible control.
-    let input_visible = st.def(INPUT).is_some_and(ControlDefinition::is_visible);
-    sync(
-        app.get_inputs(),
-        inputs
-            .iter()
-            .filter(|_| input_visible)
-            .map(|(code, l)| InputItem { code: *code as i32, label: s(l), this_pc: *code == st.settings.this_machine_input as u16 })
-            .collect(),
-        |m| app.set_inputs(m),
-    );
-    app.set_active_input(st.value(INPUT).map_or(-1, |v| v as i32));
-    let mut ranges = vec![];
-    if st.def(BRIGHTNESS).is_some() {
-        ranges.push(range_row(st, BRIGHTNESS, "Brightness", glyph::SUN));
+/// The row for every display, and one per display when it is open.
+fn control_rows(st: &State, key: &str, having: &[(usize, &ControlDefinition)]) -> Vec<ControlRow> {
+    let def = having[0].1;
+    let expanded = st.expanded.contains(key);
+    let members = members(st, key);
+    let shared = shared(&members);
+    let action = def.kind == ControlKind::Action;
+    let (kind, options, index) = match () {
+        _ if action => (UiKind::None, vec![], -1),
+        _ if members.is_empty() => (UiKind::Choice, vec![NO_VALUE.to_string()], 0),
+        _ if shared.options.is_empty() => (UiKind::None, vec![], -1),
+        _ if shared.toggle => (UiKind::Toggle, vec![], if shared.options[shared.index as usize] == "On" { 1 } else { 0 }),
+        _ => (UiKind::Choice, shared.options, shared.index),
+    };
+    let sub = match kind {
+        UiKind::None if action => "Open to reset one display",
+        UiKind::None => "Open to set each display",
+        _ if key == COLOUR => "",
+        _ => def.description.as_deref().unwrap_or(""),
+    };
+    let mut rows = vec![ControlRow {
+        code: def.code as i32,
+        display: EVERY,
+        kind,
+        key: s(key),
+        label: s(key),
+        sub: s(sub),
+        glyph: s(glyph::named(def.icon.as_deref())),
+        expandable: true,
+        expanded,
+        options: strings(options),
+        index,
+        enabled: !members.is_empty(),
+        revision: having.iter().map(|(i, d)| st.displays[*i].revision(d.code)).sum(),
+        ..Default::default()
+    }];
+    if expanded {
+        for (i, def) in having {
+            let d = &st.displays[*i];
+            let (sub, warn) = kid_sub(st, d, def.code);
+            rows.push(ControlRow { kid: true, key: s(key), label: s(&d.info.name), sub, warn, ..control_row(d, *i as i32, def) });
+        }
     }
-    if st.def(CONTRAST).is_some() {
-        ranges.push(range_row(st, CONTRAST, "Contrast", glyph::CONTRAST));
+    rows
+}
+
+fn colour_rows(st: &State) -> Vec<ControlRow> {
+    if st.shown() != Shown::All {
+        let (d, i) = one(st);
+        let row = |def| ControlRow { key: s(COLOUR), label: s(COLOUR), sub: s(""), ..control_row(d, i, def) };
+        return d.def(COLOUR_MODE).filter(|d| d.is_visible()).map(row).into_iter().collect();
     }
-    sync(app.get_main_ranges(), ranges, |m| app.set_main_ranges(m));
-    app.set_range_note(s(&st.range_note));
+    let having: Vec<_> = st.shown_displays().into_iter().filter_map(|i| Some((i, st.displays[i].def(COLOUR_MODE)?))).collect();
+    match having[..] {
+        [] => vec![],
+        [(i, def)] => {
+            let (sub, warn) = only_sub(st, &st.displays[i], COLOUR_MODE);
+            vec![ControlRow { key: s(COLOUR), label: s(COLOUR), sub, warn, ..control_row(&st.displays[i], i as i32, def) }]
+        }
+        _ => control_rows(st, COLOUR, &having),
+    }
+}
+
+/// Every display's input, for "All displays": one button brings them all to this PC.
+fn input_rows(st: &State) -> Vec<ControlRow> {
+    if st.shown() != Shown::All {
+        return vec![];
+    }
+    let having: Vec<usize> =
+        st.shown_displays().into_iter().filter(|i| st.displays[*i].def(INPUT).is_some_and(ControlDefinition::is_visible)).collect();
+    let choice = |i: usize| {
+        let d = &st.displays[i];
+        let current = d.value(INPUT).and_then(|v| u8::try_from(v).ok());
+        ControlRow { display: i as i32, ..input_choice(st, d, current, d.ready(), "Input", true) }
+    };
+    match having[..] {
+        [] => return vec![],
+        [i] => {
+            let (sub, warn) = only_sub(st, &st.displays[i], INPUT);
+            return vec![ControlRow { label: s("Input"), sub, warn, glyph: s(glyph::named(Some("input"))), ..choice(i) }];
+        }
+        _ => {}
+    }
+    let ready: Vec<&Display> = having.iter().map(|i| &st.displays[*i]).filter(|d| d.ready()).collect();
+    let here = ready.iter().all(|d| d.value(INPUT) == st.this_pc(d).map(u16::from));
+    let expanded = st.expanded.contains("Input");
+    let mut rows = vec![ControlRow {
+        code: INPUT as i32,
+        display: EVERY,
+        kind: UiKind::Action,
+        key: s("Input"),
+        label: s("Input"),
+        sub: s(match (ready.is_empty(), here) {
+            (true, _) => "",
+            (_, true) => "All showing this PC",
+            _ => "Some show another device",
+        }),
+        glyph: s(glyph::named(Some("input"))),
+        expandable: true,
+        expanded,
+        button: s("All to this PC"),
+        enabled: !ready.is_empty() && !here,
+        ..Default::default()
+    }];
+    if expanded {
+        for i in having {
+            let (sub, warn) = kid_sub(st, &st.displays[i], INPUT);
+            rows.push(ControlRow { kid: true, sub, warn, ..choice(i) });
+        }
+    }
+    rows
+}
+
+/// A list of the display's inputs. `mark` says which one is this PC's.
+fn input_choice(st: &State, d: &Display, current: Option<u8>, enabled: bool, key: &str, mark: bool) -> ControlRow {
+    let inputs = inputs(d);
+    let here = st.this_pc(d).filter(|_| mark);
+    let text = |i: &InputOption| if Some(i.code) == here { format!("{} (this PC)", i.label) } else { i.label.clone() };
+    ControlRow {
+        code: INPUT as i32,
+        kind: UiKind::Choice,
+        key: s(key),
+        label: s(&d.info.name),
+        options: if enabled { strings(inputs.iter().map(text)) } else { strings([NO_VALUE.to_string()]) },
+        index: if enabled { current.and_then(|c| inputs.iter().position(|i| i.code == c)).map_or(-1, |i| i as i32) } else { 0 },
+        enabled,
+        revision: d.revision(INPUT),
+        ..Default::default()
+    }
+}
+
+/// The Monitor tab's settings of one display, in its profile's order (codes named in the finder last).
+fn settings(d: &Display) -> impl Iterator<Item = &ControlDefinition> {
+    let order = &d.profile.control_order;
+    let mut defs: Vec<&ControlDefinition> = d
+        .controls
+        .controls
+        .values()
+        .filter(|def| def.is_visible() && !DISPLAY_CODES.contains(&def.code) && def.kind != ControlKind::Range)
+        .collect();
+    defs.sort_by_key(|def| (order.iter().position(|c| *c == def.code).unwrap_or(usize::MAX), def.code));
+    defs.into_iter()
+}
+
+fn monitor_groups(st: &State) -> Vec<(&'static str, Vec<ControlRow>)> {
+    const TITLES: [&str; 7] =
+        ["Picture", "Ports", "On-screen menu", "More settings", "Reset and restore", "Suggested settings", "Tools"];
+    let mut groups: Vec<(&str, Vec<ControlRow>)> = TITLES
+        .into_iter()
+        .map(|title| (title, vec![]))
+        .collect();
+    let slot = |def: &ControlDefinition| match (def.kind, def.group) {
+        (ControlKind::Action, _) | (_, Some(Group::Reset)) => 4,
+        (_, Some(Group::Picture)) => 0,
+        (_, Some(Group::Ports)) => 1,
+        (_, Some(Group::Osd)) => 2,
+        _ => 3,
+    };
+    // The tab is about monitors: the laptop screen has none of this, and next to it a single monitor stands alone.
+    let shown: Vec<usize> = st.shown_displays().into_iter().filter(|i| !st.displays[*i].info.built_in).collect();
+    if shown.len() < 2 {
+        let (d, i) = shown.first().map_or_else(|| one(st), |i| (&st.displays[*i], *i as i32));
+        if d.info.built_in {
+            return vec![];
+        }
+        for def in settings(d) {
+            groups[slot(def)].1.push(control_row(d, i, def));
+        }
+        groups[4].1.push(tool_row(d, i, RESTORE));
+        groups[5].1.extend(suggested_rows(d, i, false));
+        groups[6].1.push(tool_row(d, i, FINDER));
+    } else {
+        // The same setting on several displays is one row, matched by name.
+        let mut names: Vec<(&str, Vec<(usize, &ControlDefinition)>)> = vec![];
+        for i in &shown {
+            for def in settings(&st.displays[*i]) {
+                match names.iter_mut().find(|(n, _)| *n == def.name) {
+                    Some((_, having)) => having.push((*i, def)),
+                    None => names.push((&def.name, vec![(*i, def)])),
+                }
+            }
+        }
+        for (name, having) in names {
+            let rows = &mut groups[slot(having[0].1)].1;
+            if let [(i, def)] = having[..] {
+                let d = &st.displays[i];
+                let row = control_row(d, i as i32, def);
+                let only = format!("Only on {}", d.info.name);
+                rows.push(if row.warn { row } else { ControlRow { sub: s(only), ..row } });
+            } else {
+                rows.extend(control_rows(st, name, &having));
+            }
+        }
+        for i in &shown {
+            groups[5].1.extend(suggested_rows(&st.displays[*i], *i as i32, true));
+        }
+        for (slot, code) in [(4, RESTORE), (6, FINDER)] {
+            let bar = tool_row(&st.placeholder, EVERY, code);
+            let expanded = st.expanded.contains(bar.key.as_str());
+            let sub = s(if code == RESTORE { "Open to restore one display" } else { "Open to choose a display" });
+            groups[slot].1.push(ControlRow { kind: UiKind::None, expandable: true, expanded, enabled: true, sub, ..bar.clone() });
+            for i in shown.iter().filter(|_| expanded) {
+                let d = &st.displays[*i];
+                let (state, warn) = kid_sub(st, d, 0);
+                let row = tool_row(d, *i as i32, code);
+                let sub = if code == RESTORE && d.ready() { row.sub.clone() } else { state };
+                groups[slot].1.push(ControlRow { kid: true, label: s(&d.info.name), sub, warn, ..row });
+            }
+        }
+    }
+    groups.retain(|(_, rows)| !rows.is_empty());
+    groups
+}
+
+/// What other monitors of the brand have on the same codes, to try; and a way back once some are in use.
+fn suggested_rows(d: &Display, display: i32, several: bool) -> Vec<ControlRow> {
+    let on = |text: &str| s(if several { format!("{} · {text}", d.info.name) } else { text.into() });
+    let row = |code, key: &str, label: &str, sub, glyph, button: &str| ControlRow {
+        code,
+        display,
+        kind: UiKind::Action,
+        key: s(key),
+        label: s(label),
+        sub,
+        glyph: s(glyph),
+        button: s(button),
+        enabled: d.ready(),
+        ..Default::default()
+    };
+    let defs = || d.controls.controls.values().filter(|def| def.suggested_by.is_some());
+    let mut rows: Vec<ControlRow> = defs()
+        .filter(|def| def.safety == SafetyClass::Suggested)
+        .map(|def| {
+            let sub = on(def.description.as_deref().unwrap_or_default());
+            row(def.code.into(), &def.name, &def.name, sub, glyph::named(def.icon.as_deref()), "Try…")
+        })
+        .collect();
+    let used: Vec<&str> = defs().filter(|def| def.is_visible()).map(|def| def.name.as_str()).collect();
+    if !used.is_empty() {
+        let label = "Stop using suggested settings";
+        rows.push(row(DROP, label, label, on(&used.join(", ")), glyph::named(Some("reset")), "Stop"));
+    }
+    rows
+}
+
+/// The per-display actions that aren't monitor codes.
+fn tool_row(d: &Display, display: i32, code: i32) -> ControlRow {
+    let (key, sub, glyph, button) = if code == RESTORE {
+        let sub = match &d.backup {
+            Some(time) => format!("Saved {time}, before the last reset"),
+            None => "No backup yet. One is saved before each reset".into(),
+        };
+        ("Restore backup", sub, glyph::named(Some("reset")), "Restore…")
+    } else {
+        ("Find hidden settings", "Look for settings your monitor supports but doesn't list".into(), glyph::SEARCH, "Open")
+    };
+    ControlRow {
+        code,
+        display,
+        kind: UiKind::Action,
+        key: s(key),
+        label: s(key),
+        sub: s(sub),
+        glyph: s(glyph),
+        button: s(button),
+        enabled: d.ready() && (code != RESTORE || d.backup.is_some()),
+        ..Default::default()
+    }
+}
+
+fn sync_groups(app: &App, groups: Vec<(&'static str, Vec<ControlRow>)>) {
+    let current = app.get_monitor_groups();
+    if current.row_count() == groups.len() && current.iter().zip(&groups).all(|(c, (title, _))| c.title == *title) {
+        for (i, (_, rows)) in groups.into_iter().enumerate() {
+            let Some(group) = current.row_data(i) else { continue };
+            let title = group.title.clone();
+            sync(group.rows, rows, |rows| current.set_row_data(i, ControlGroup { title, rows }));
+        }
+        return;
+    }
+    let groups = groups.into_iter().map(|(title, rows)| ControlGroup { title: s(title), rows: ModelRc::new(VecModel::from(rows)) });
+    app.set_monitor_groups(ModelRc::new(VecModel::from(groups.collect::<Vec<_>>())));
+}
+
+fn preset_summary(d: &Display, p: &tvc_core::store::Preset) -> String {
+    let mode = p
+        .colour_mode
+        .and_then(|m| d.def(COLOUR_MODE).map(|def| label(def, m as u16)))
+        .map(|l| format!(", {l}"))
+        .unwrap_or_default();
+    let contrast = d.def(CONTRAST).map(|_| format!(", contrast {}", p.contrast)).unwrap_or_default();
+    format!("Brightness {}{contrast}{mode}", p.brightness)
+}
+
+fn render_presets(app: &App, st: &State) {
+    let shown = st.shown_displays();
+    let summary = |night: bool| match st.shown() {
+        Shown::Nothing => NO_VALUE.to_string(),
+        Shown::All => "Each display's own values".into(),
+        Shown::One(i) => {
+            let saved = st.display_settings(&st.displays[i]);
+            preset_summary(&st.displays[i], if night { &saved.night } else { &saved.day })
+        }
+    };
     sync(
         app.get_presets(),
         vec![
-            PresetRow { name: s(&st.settings.day.name), glyph: s(glyph::SUN), summary: s(preset_summary(st, &st.settings.day)) },
-            PresetRow { name: s(&st.settings.night.name), glyph: s(glyph::MOON), summary: s(preset_summary(st, &st.settings.night)) },
+            PresetRow { name: s("Day"), glyph: s(glyph::SUN), summary: s(summary(false)) },
+            PresetRow { name: s("Night"), glyph: s(glyph::MOON), summary: s(summary(true)) },
         ],
         |m| app.set_presets(m),
     );
-    let modes = colour_modes(st);
-    let mode = st.value(COLOUR_MODE);
-    app.set_colour_mode_index(mode.and_then(|m| modes.iter().position(|(v, _)| *v == m)).map_or(-1, |i| i as i32));
-    app.set_colour_revision(st.revision(COLOUR_MODE));
-    sync(app.get_colour_modes(), modes.into_iter().map(|(_, l)| s(l)).collect(), |m| app.set_colour_modes(m));
-    let custom = mode == Some(st.profile.custom_colour_mode as u16);
+    app.set_preset_edit_index(i32::from(st.editing_night));
+    app.set_preset_edit_hint(s(match st.shown() {
+        Shown::Nothing => "For each display on its own".to_string(),
+        Shown::All => "Set each display so they look equally bright".into(),
+        Shown::One(i) => format!("For {} only", st.displays[i].info.name),
+    }));
+    let edits = shown
+        .into_iter()
+        .map(|i| {
+            let d = &st.displays[i];
+            let saved = st.display_settings(d);
+            let p = if st.editing_night { saved.night } else { saved.day };
+            let max = |code| d.reading(code).map_or(100.0, |r| r.max.max(1) as f32);
+            let (kind, text) = condition(st, d);
+            PresetEdit {
+                display: i as i32,
+                name: s(&d.info.name),
+                warning: s(if kind == 1 { text } else { String::new() }),
+                enabled: d.ready(),
+                brightness: p.brightness as f32,
+                brightness_max: max(BRIGHTNESS),
+                has_contrast: d.def(CONTRAST).is_some(),
+                contrast: p.contrast as f32,
+                contrast_max: max(CONTRAST),
+                revision: 0,
+            }
+        })
+        .collect();
+    sync(app.get_preset_edits(), edits, |m| app.set_preset_edits(m));
+}
+
+pub fn render(app: &App, st: &State) {
+    let all = st.shown() == Shown::All;
+    let (d, _) = one(st);
+    let ready = st.shown_displays().iter().any(|i| st.displays[*i].ready());
+
+    let (header_glyph, name, kind, status) = header(st);
+    app.set_header_glyph(s(header_glyph));
+    app.set_model_name(s(name));
+    app.set_status_kind(kind);
+    app.set_status_glyph(s(match kind {
+        0 => glyph::CONNECTED,
+        1 => glyph::WARNING,
+        _ if status == "Asleep" => glyph::MOON,
+        _ if st.scanned && st.shown() == Shown::Nothing => glyph::NOT_FOUND,
+        _ => glyph::CONNECTING,
+    }));
+    app.set_status_text(s(status));
+    let picker = picker(st);
+    app.set_can_pick(st.scanned && !picker.is_empty());
+    sync(app.get_displays(), picker, |m| app.set_displays(m));
+    app.set_connected(ready);
+    app.set_banner(banner(st));
+
+    // Display tab
+    sync(app.get_main_ranges(), range_rows(st), |m| app.set_main_ranges(m));
+    let mut notes: Vec<&str> = [BRIGHTNESS, CONTRAST].iter().filter(|_| !all).filter_map(|c| d.notes.get(c)).map(String::as_str).collect();
+    let laptop = !all && d.info.built_in;
+    if laptop && d.ready() {
+        notes.push("Laptop screens only offer brightness.");
+    }
+    app.set_range_note(s(notes.join("\n")));
+    render_presets(app, st);
+    app.set_single(!all);
+    let input_visible = !all && d.def(INPUT).is_some_and(ControlDefinition::is_visible);
+    let here = st.this_pc(d).filter(|_| d.ready());
+    sync(
+        app.get_inputs(),
+        inputs(d)
+            .iter()
+            .filter(|_| input_visible)
+            .map(|i| InputItem { code: i.code as i32, label: s(&i.label), this_pc: Some(i.code) == here })
+            .collect(),
+        |m| app.set_inputs(m),
+    );
+    app.set_active_input(d.value(INPUT).map_or(-1, |v| v as i32));
+    sync(app.get_input_rows(), input_rows(st), |m| app.set_input_rows(m));
+    sync(app.get_colour_rows(), colour_rows(st), |m| app.set_colour_rows(m));
+    let gains: Vec<RangeRow> = GAINS
+        .iter()
+        .zip(["Red", "Green", "Blue"])
+        .filter(|(c, _)| !all && d.def(**c).is_some())
+        .map(|(c, l)| range_row(d, one(st).1, *c, l, ""))
+        .collect();
+    let custom = d.value(COLOUR_MODE) == Some(d.profile.custom_colour_mode as u16);
+    app.set_custom_colour_shown(!gains.is_empty());
     app.set_custom_colour_available(custom);
-    let custom_label = st.def(COLOUR_MODE).map(|d| label(d, st.profile.custom_colour_mode as u16)).unwrap_or_default();
+    let custom_label = d.def(COLOUR_MODE).map(|def| label(def, d.profile.custom_colour_mode as u16)).unwrap_or_default();
     app.set_custom_colour_hint(s(if custom {
         "Red, green and blue gain".to_string()
     } else {
         format!("Available in {custom_label} colour mode")
     }));
-    let gains: Vec<RangeRow> = GAINS
-        .iter()
-        .zip(["Red", "Green", "Blue"])
-        .filter(|(c, _)| st.def(**c).is_some())
-        .map(|(c, l)| range_row(st, *c, l, ""))
-        .collect();
     sync(app.get_custom_colour(), gains, |m| app.set_custom_colour(m));
 
     // Monitor tab
-    sync(app.get_monitor_groups(), monitor_groups(st), |m| app.set_monitor_groups(m));
-    app.set_restore_text(s(&st.restore_text));
+    app.set_monitor_tab(!laptop);
+    sync_groups(app, monitor_groups(st));
 
     // Settings tab
     sync(
@@ -365,10 +947,23 @@ pub fn render(app: &App, st: &State) {
     let what = if st.settings.background_mode { "Starts in the background" } else { "Opens the window" };
     app.set_start_description(s(format!("{what}{when}")));
     app.set_start_with_os(st.settings.start_with_windows);
-    sync(app.get_input_labels(), inputs.iter().map(|(_, l)| s(l)).collect(), |m| app.set_input_labels(m));
-    app.set_this_pc_index(
-        inputs.iter().position(|(c, _)| *c == st.settings.this_machine_input as u16).map_or(-1, |i| i as i32),
-    );
+    let this_pc = st
+        .present()
+        .into_iter()
+        .filter(|i| !st.displays[*i].info.built_in)
+        .map(|i| {
+            let d = &st.displays[i];
+            let sub = s(st.connection(d));
+            ControlRow { display: i as i32, sub, ..input_choice(st, d, st.this_pc(d), true, "This PC's input", false) }
+        })
+        .collect();
+    sync(app.get_this_pc_rows(), this_pc, |m| app.set_this_pc_rows(m));
+    app.set_shortcut_targets(strings(TARGETS.iter().map(|(_, l)| l.to_string())));
+    app.set_shortcut_target(TARGETS.iter().position(|(t, _)| *t == st.settings.shortcut_target).unwrap_or(0) as i32);
+    let has_laptop = st.present().iter().any(|i| st.displays[*i].info.built_in);
+    app.set_can_follow_laptop(crate::platform::brightness_keys::SUPPORTED || has_laptop && tvc_ddc::CAN_WATCH_BUILT_IN);
+    app.set_follow_laptop(st.settings.follow_laptop);
+    app.set_auto_target(i32::from(st.settings.auto_target != Target::All));
     app.set_shortcuts_description(s(if !st.hotkeys_available {
         "This desktop doesn't let apps register global shortcuts. See System setup above."
     } else if st.settings.background_mode {
@@ -378,12 +973,19 @@ pub fn render(app: &App, st: &State) {
     }));
     sync(app.get_hotkeys(), hotkey_rows(st), |m| app.set_hotkeys(m));
     app.set_version(s(env!("CARGO_PKG_VERSION")));
-    let fw = st.firmware().map(|f| format!(" · Firmware {f}")).unwrap_or_default();
-    app.set_profile_text(s(format!("Monitor profile: {}{fw} · Built with Slint", st.profile.display_name)));
+    app.set_profile_text(s("Built with Slint"));
 
     render_auto(app, st);
     render_finder(app, st);
 }
+
+/// "Shortcuts control". Only Windows says which display the pointer is on.
+pub const TARGETS: &[(Target, &str)] = &[
+    (Target::Chosen, "Display chosen in the app"),
+    (Target::All, "All displays"),
+    #[cfg(windows)]
+    (Target::Pointer, "Display under the pointer"),
+];
 
 fn hotkey_rows(st: &State) -> Vec<HotkeyRow> {
     use tvc_core::hotkey::Action;
@@ -424,6 +1026,9 @@ pub fn keycaps(gesture: &str) -> Vec<String> {
 
 fn render_finder(app: &App, st: &State) {
     let f = &st.finder;
+    let display = st.finder_display.map(|i| &st.displays[i]);
+    app.set_finder_connected(display.is_some_and(Display::ready));
+    app.set_finder_display(s(display.filter(|_| st.present().len() > 1).map_or("", |d| &d.info.name)));
     app.set_finder_busy(f.busy);
     app.set_finder_status(match (&f.status, f.busy) {
         (_, true) => Banner { visible: true, severity: Severity::Info, title: s("Reading the monitor…"), ..Default::default() },
@@ -440,7 +1045,7 @@ fn render_finder(app: &App, st: &State) {
         f.changes
             .iter()
             .map(|c| {
-                let name = st.def(c.code).map(|d| d.name.clone()).unwrap_or_else(|| format!("Unknown 0x{:02X}", c.code));
+                let name = display.and_then(|d| d.def(c.code)).map(|d| d.name.clone()).unwrap_or_else(|| format!("Unknown 0x{:02X}", c.code));
                 FinderChange { code: c.code as i32, text: s(format!("0x{:02X} ({name}): {} → {}", c.code, c.before, c.after)) }
             })
             .collect(),
@@ -506,4 +1111,144 @@ fn civil_date(days: i64) -> (i32, u32, u32) {
     let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
     let year = (yoe + era * 400 + i64::from(month <= 2)) as i32;
     (year, month, day)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::tests::{hp, laptop, lenovo, state};
+
+    /// A laptop screen next to one monitor: both on the shared slider, and the monitor's settings stay the monitor's.
+    #[test]
+    fn a_laptop_screen_only_joins_brightness() {
+        let mut st = state(vec![hp(), laptop()]);
+        st.settings.selected = "all".into();
+        let rows = range_rows(&st);
+        assert_eq!(rows.iter().map(|r| (r.code as u8, r.display, r.kid)).collect::<Vec<_>>(),
+            [(BRIGHTNESS, EVERY, false), (BRIGHTNESS, 0, true), (BRIGHTNESS, 1, true), (CONTRAST, 0, false)]);
+        assert_eq!(rows[0].sub, "Keeps the difference"); // 90 and 93
+        assert_eq!(rows[3].sub, "Only on HP E243");
+        assert_eq!((input_rows(&st).len(), colour_rows(&st).len()), (1, 1));
+        let settings: Vec<ControlRow> = monitor_groups(&st).into_iter().flat_map(|(_, rows)| rows).collect();
+        assert!(settings.iter().all(|r| r.display == 0));
+
+        st.settings.selected = "auodf87".into();
+        assert_eq!(range_rows(&st).len(), 1);
+        assert!(monitor_groups(&st).is_empty() && colour_rows(&st).is_empty() && inputs(&st.displays[1]).is_empty());
+    }
+
+    /// A laptop without brightness control says so, and isn't told to turn on DDC/CI.
+    #[test]
+    fn an_unavailable_laptop_screen_gives_its_reason() {
+        let mut st = state(vec![laptop()]);
+        st.displays[0].status = MonitorStatus::NotFound;
+        st.displays[0].failure = Some(LinkFailure::UnsupportedPort);
+        st.displays[0].shown_status = Some((MonitorStatus::NotFound, Some(LinkFailure::UnsupportedPort)));
+        assert!(header(&st).3.contains("doesn't let apps"));
+        assert!(!banner(&st).visible);
+        assert!(!range_rows(&st)[0].enabled);
+    }
+
+    /// Restoring asks first, and there is nothing to press without a backup.
+    #[test]
+    fn restore_needs_a_backup() {
+        let mut hp = hp();
+        assert!(!tool_row(&hp, 0, RESTORE).enabled);
+        hp.backup = Some("2026-12-23 14:05".into());
+        let row = tool_row(&hp, 0, RESTORE);
+        assert!(row.enabled && row.sub.contains("2026-12-23 14:05"));
+    }
+
+    /// One list for several displays must send each its own code for the same name.
+    #[test]
+    fn a_shared_colour_sends_each_display_its_own_code() {
+        let st = state(vec![hp(), lenovo()]);
+        let row = &colour_rows(&st)[0];
+        let labels: Vec<String> = row.options.iter().map(|o| o.to_string()).collect();
+        assert_eq!(labels, ["Neutral", "Cool", "Custom"].map(String::from).iter().fold(vec!["Warm".to_string()], |mut v, l| { v.push(l.clone()); v }));
+        assert_eq!(labels[row.index as usize], "Neutral");
+        assert_eq!(shared_changes(&st, COLOUR, 2), [(0, COLOUR_MODE, 0x08), (1, COLOUR_MODE, 0x05)]);
+    }
+
+    /// Displays that disagree show "Different", and picking that entry must not write anything.
+    #[test]
+    fn different_values_write_nothing_until_a_real_choice() {
+        let mut st = state(vec![hp(), lenovo()]);
+        st.displays[0].set_value(COLOUR_MODE, tvc_core::link::VcpReading { current: 0x08, max: 11 });
+        let row = &colour_rows(&st)[0];
+        assert_eq!((row.index, row.options.row_data(0).unwrap().as_str()), (0, DIFFERENT));
+        assert!(shared_changes(&st, COLOUR, 0).is_empty());
+        assert_eq!(shared_changes(&st, COLOUR, 1), [(0, COLOUR_MODE, 0x04), (1, COLOUR_MODE, 0x0E)]);
+    }
+
+    /// A display with DDC/CI off keeps its rows (disabled, saying why) and is left out of shared changes.
+    #[test]
+    fn a_silent_display_is_shown_but_not_written() {
+        let mut st = state(vec![hp(), lenovo()]);
+        st.displays[0].status = MonitorStatus::NotResponding;
+        st.displays[0].shown_status = Some((MonitorStatus::NotResponding, None));
+        let rows = range_rows(&st);
+        assert_eq!(rows.iter().filter(|r| r.kid).count(), 2);
+        assert!(rows[0].enabled && !rows[1].enabled && rows[1].warn && rows[2].enabled);
+        assert_eq!(rows[1].sub, "HDMI · DDC/CI looks off");
+        assert_eq!(shared_changes(&st, COLOUR, 0), [(1, COLOUR_MODE, 0x0E)]);
+        assert!(banner(&st).title.contains("HP E243"));
+        assert_eq!(header(&st).3, "2 connected · 1 needs DDC/CI turned on");
+    }
+
+    /// With nothing connected every control is still there, disabled and without a value.
+    #[test]
+    fn the_placeholder_shows_disabled_controls() {
+        let st = state(vec![]);
+        let ranges = range_rows(&st);
+        assert_eq!(ranges.len(), 2);
+        assert!(ranges.iter().all(|r| !r.enabled));
+        let settings: Vec<ControlRow> = monitor_groups(&st).into_iter().flat_map(|(_, rows)| rows).collect();
+        assert!(settings.len() > 4 && settings.iter().all(|r| !r.enabled));
+        assert!(inputs(&st.placeholder).iter().map(|i| i.label.as_str()).eq(["HDMI", "DisplayPort"]));
+    }
+
+    /// A setting only one display has is that display's own row; a factory reset is never one click for several.
+    #[test]
+    fn monitor_settings_merge_by_name() {
+        let st = state(vec![hp(), lenovo()]);
+        let rows: Vec<ControlRow> = monitor_groups(&st).into_iter().flat_map(|(_, rows)| rows).collect();
+        let reset = rows.iter().find(|r| r.key == "Factory reset").unwrap();
+        assert!(reset.kind == UiKind::None && reset.expandable);
+        let only: Vec<&ControlRow> = rows.iter().filter(|r| r.sub.starts_with("Only on ")).collect();
+        assert!(only.iter().any(|r| r.display == 1 && r.sub == "Only on P32p-20" && !r.expandable));
+    }
+
+    /// The HP E243 reports a picture mode missing from its own list; the box must not be empty.
+    #[test]
+    fn an_unlisted_current_value_is_shown() {
+        let mut hp = hp();
+        hp.set_value(0xDC, tvc_core::link::VcpReading { current: 0, max: 11 });
+        let row = control_row(&hp, 0, hp.def(0xDC).unwrap());
+        assert_eq!(row.options.row_data(row.index as usize).unwrap(), "Text");
+    }
+
+    /// A suggestion is offered apart from the real settings, and once in use there is a way back.
+    #[test]
+    fn suggested_settings_have_their_own_group() {
+        let rows = |st: &State| -> Vec<(&'static str, String, i32)> {
+            let all = monitor_groups(st).into_iter();
+            all.flat_map(|(t, rows)| rows.into_iter().map(move |r| (t, r.label.to_string(), r.code))).collect()
+        };
+        let mut st = state(vec![hp()]);
+        assert!(rows(&st).contains(&("Suggested settings", "Dynamic Contrast".into(), 0xEA)));
+        assert!(!rows(&st).iter().any(|r| r.2 == DROP));
+
+        let controls = std::sync::Arc::make_mut(&mut st.displays[0].controls);
+        controls.controls.get_mut(&0xEA).unwrap().safety = SafetyClass::Normal;
+        assert!(rows(&st).contains(&("Picture", "Dynamic Contrast".into(), 0xEA)));
+        assert!(rows(&st).iter().any(|r| r.0 == "Suggested settings" && r.2 == DROP));
+    }
+
+    /// An input the profile doesn't know is still offered, or a display could lose one.
+    #[test]
+    fn every_advertised_input_is_offered() {
+        let labels: Vec<String> = inputs(&hp()).into_iter().map(|i| i.label).collect();
+        assert_eq!(labels, ["HDMI", "DisplayPort", "VGA"]);
+    }
 }

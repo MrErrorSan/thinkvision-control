@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use crate::link::{LinkError, LinkFailure, MonitorLink, VcpReading};
+use crate::link::{LinkError, LinkFailure, MonitorLink, VcpReading, PANEL_CAPABILITIES};
 
 pub const P32P20_CAPABILITIES: &str = concat!(
     "(prot(monitor)type(LCD)model(ThinkVision P32p-20)cmds(01 02 03 07 0C E3 F3)vcp(02 04(4C 42 31 2E 32) 05 08 10 12 ",
@@ -15,8 +15,18 @@ pub const P32P20_CAPABILITIES: &str = concat!(
     "mswhql(1)asset_eep(40)mccs_ver(2.2))",
 );
 
+/// The HP E243, as read from the real monitor over HDMI on 2026-12-23.
+pub const E243_CAPABILITIES: &str = concat!(
+    "(prot(monitor)type(LCD)model(E243)cmds(01 02 03 07 0C E3 F3)vcp(02 04 05 08 0B 0C 10 12 14(04 05 08 0B) 16 18 1A ",
+    "2E(00 01 02 03) 52 60(01 0F 11) 6C 6E 70 86(02 05) 87(01 02 03 04 05 06 07) AA(01 02 03 04) AC AE B2 B6 C0 C6 C8 C9 ",
+    "CA(01 02) CC(01 02 03 04 05 06 08 0A 0D 14) D6(01 02 03 04 05) DA(00 02) DC(02 04 06 07 08 09 0B) DF E6(00 01) ",
+    "E7(00 01) E9(00 01) EA(00 01) EB(01 02 03 04 05) EE(01 02 03) EF(01 02 03 04 05) F0 FA(00 01) FB FC FD ",
+    "FE(00 01 02 04)) mswhql(1)asset_eep(40)mccs_ver(2.2))",
+);
+
 #[derive(Debug)]
 pub struct FakeState {
+    pub capabilities: String,
     pub values: BTreeMap<u8, VcpReading>,
     pub writes: Vec<(u8, u16)>,
     /// Every read attempt, by code (retries included).
@@ -41,6 +51,7 @@ impl Default for FakeState {
     fn default() -> Self {
         let r = |current, max| VcpReading { current, max };
         Self {
+            capabilities: P32P20_CAPABILITIES.to_string(),
             values: BTreeMap::from([
                 (0x10, r(0, 100)), (0x12, r(70, 100)), (0x14, r(6, 14)), (0x16, r(100, 100)), (0x18, r(100, 100)),
                 (0x1A, r(100, 100)), (0x60, r(0x11, 49)), (0x86, r(2, 5)), (0xCC, r(2, 13)), (0xD6, r(1, 5)),
@@ -69,6 +80,32 @@ pub struct FakeLink {
 impl FakeLink {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// An HP E243: brightness 90, contrast 80, on HDMI.
+    pub fn e243() -> Self {
+        let link = Self::new();
+        {
+            let mut s = link.state();
+            s.capabilities = E243_CAPABILITIES.to_string();
+            let r = |current, max| VcpReading { current, max };
+            s.values = BTreeMap::from([
+                (0x10, r(90, 100)), (0x12, r(80, 100)), (0x14, r(5, 11)), (0x16, r(255, 255)), (0x18, r(255, 255)),
+                (0x1A, r(255, 255)), (0x60, r(0x11, 0x11)), (0xCC, r(2, 20)), (0xDC, r(4, 11)), (0xEA, r(0, 1)),
+            ]);
+        }
+        link
+    }
+
+    /// A laptop's own panel at 93 %.
+    pub fn panel() -> Self {
+        let link = Self::new();
+        {
+            let mut s = link.state();
+            s.capabilities = PANEL_CAPABILITIES.to_string();
+            s.values = BTreeMap::from([(0x10, VcpReading { current: 93, max: 100 })]);
+        }
+        link
     }
 
     pub fn state(&self) -> MutexGuard<'_, FakeState> {
@@ -104,7 +141,7 @@ impl MonitorLink for FakeLink {
         if s.dead || !s.connected {
             return Err(LinkError::Transient("no reply".into()));
         }
-        Ok(P32P20_CAPABILITIES.to_string())
+        Ok(s.capabilities.clone())
     }
 
     fn read(&mut self, code: u8) -> Result<VcpReading, LinkError> {

@@ -1,22 +1,21 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! ThinkVision Control. Command line: see `tvc_core::cli::help()` (`--help`). Developer flags: `--dark` /
-//! `--light`, and in debug builds only `--demo` (a simulated monitor, data in the temp folder).
+//! `--light`, and in debug builds only `--demo` (simulated displays, data in the temp folder; see `demo`).
 slint::include_modules!();
 
 mod clipboard;
 mod controller;
+#[cfg(debug_assertions)]
+mod demo;
 mod localtime;
 mod osd;
 mod platform;
+mod state;
 mod tray;
 mod view;
 
 use slint::winit_030::winit::window::{Theme, WindowAttributes};
 use tvc_core::cli::{self, CliCommand};
-use tvc_core::engine::{Command, Engine};
-use tvc_core::link::{MonitorLink, MonitorMatch};
-use tvc_core::profile::ProfileStore;
-use tvc_core::crash::Marker;
 use tvc_core::{clock, log};
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -25,7 +24,11 @@ fn main() -> Result<(), slint::PlatformError> {
     let scheme = if has("--dark") { 1 } else if has("--light") { 2 } else { 0 };
     select_backend(scheme)?;
 
-    let demo = cfg!(debug_assertions) && has("--demo");
+    #[cfg(debug_assertions)]
+    let simulated = args.iter().find_map(|a| a.strip_prefix("--demo")).map(|scene| demo::backend(scene.trim_start_matches('=')));
+    #[cfg(not(debug_assertions))]
+    let simulated = None;
+    let demo = simulated.is_some();
     let data_dir = if demo { std::env::temp_dir().join("thinkvision-control-demo") } else { platform::data_dir() };
     let parsed = cli::parse(&args);
     if parsed.command != CliCommand::Show {
@@ -33,6 +36,13 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     if parsed.command == CliCommand::Help {
         println!("{}", cli::help());
+        return Ok(());
+    }
+
+    tvc_core::display::remember_in(&data_dir);
+    let backend = simulated.unwrap_or_else(controller::Backend::real);
+    if parsed.command == CliCommand::List {
+        list_displays(&(backend.list)(), parsed.json);
         return Ok(());
     }
 
@@ -51,28 +61,7 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     };
 
-    let profiles = ProfileStore::new(&data_dir);
-    let profile = profiles.profile().clone();
-    let link: Box<dyn MonitorLink> = if demo {
-        Box::new(tvc_core::fake::FakeLink::new())
-    } else {
-        tvc_ddc::open(MonitorMatch { edid_id: profile.edid_id.clone(), description_hint: Some(profile.short_name.clone()) })
-    };
-    // a marker left by a crash during a risky monitor operation starts this run in safe mode.
-    let marker = Marker::new(&data_dir);
-    let safe_mode = marker.left_over().inspect(|op| log::write(&format!("Safe mode: crashed during {op}"))).is_some();
-    marker.clear();
-    let engine = Engine::spawn(
-        link,
-        profiles,
-        data_dir.clone(),
-        profile.timing.clone(),
-        safe_mode,
-        Box::new(|event| {
-            let _ = slint::invoke_from_event_loop(move || controller::with(|c| c.on_event(event)));
-        }),
-    );
-    let app = controller::Controller::new(engine, profile, data_dir, scheme, demo);
+    let app = controller::Controller::new(backend, data_dir, scheme, demo);
     controller::install(app.clone());
 
     if let Some(listener) = listener {
@@ -81,10 +70,9 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
-    app.send(Command::Connect);
-    if parsed.command != CliCommand::Show && !demo {
+    if parsed.command != CliCommand::Show {
         // A verb with no resident copy: connect once, run it, show the OSD, exit.
-        app.start_headless(parsed.command, parsed.json);
+        app.start_headless(parsed);
     } else {
         // Also starts the retry burst and the display/power event watcher.
         app.start_resident(!(parsed.startup && app.background_mode()));
@@ -95,15 +83,39 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let controller = controller::uninstall();
     let exit_code = controller.as_ref().map_or(0, |c| c.exit_code());
-    if let Some(engine) = controller.and_then(|c| c.into_engine()) {
-        engine.shutdown();
+    if let Some(c) = controller {
+        c.shut_down();
     }
-    // An orderly exit, even one that cut a capability read short, is not a crash.
-    marker.clear();
     if exit_code != 0 {
         std::process::exit(exit_code);
     }
     Ok(())
+}
+
+/// `--list`: name, connection and whether the app can control it.
+fn list_displays(displays: &[tvc_core::display::DisplayInfo], json: bool) {
+    let rows = displays.iter().map(|d| {
+        if json {
+            let connection = d.connection.label();
+            format!(
+                "{{\"name\":{},\"id\":{},\"connection\":{},\"builtIn\":{}}}",
+                controller::json_str(&d.name),
+                controller::json_str(&d.id),
+                controller::json_str(connection),
+                d.built_in
+            )
+        } else if d.built_in {
+            format!("{} (built-in)", d.name)
+        } else {
+            [d.name.as_str(), d.connection.label()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ")
+        }
+    });
+    let rows: Vec<String> = rows.collect();
+    match (json, rows.is_empty()) {
+        (true, _) => println!("[{}]", rows.join(",")),
+        (false, true) => println!("No display found"),
+        (false, false) => println!("{}", rows.join("\n")),
+    }
 }
 
 /// One winit hook for every window: the forced theme (developer flag) and the OSD's no-activate attributes.

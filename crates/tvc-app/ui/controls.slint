@@ -1,7 +1,7 @@
 // Building blocks: cards, rows, the input selector, tabs, banner, keycaps, dialog.
 import { Slider, Switch, Button, ComboBox } from "std-widgets.slint";
 import { Theme, Glyphs, Icon } from "theme.slint";
-import { Severity, Banner, InputItem, Dialog } from "types.slint";
+import { Severity, Banner, InputItem, Dialog, RangeRow, ControlRow, ControlKind, DisplayItem } from "types.slint";
 
 export component SectionHeader inherits VerticalLayout {
     in property <string> text;
@@ -14,6 +14,22 @@ export component SectionHeader inherits VerticalLayout {
         font-weight: 600;
         color: Theme.text;
         accessible-role: none;
+    }
+}
+
+// Makes a pressable element work from the keyboard: Tab reaches it, a ring shows it, Space or Enter presses it.
+export component KeyPress inherits FocusScope {
+    in property <length> radius: 4px;
+    callback pressed();
+    focus-on-click: false;
+    key-pressed(e) => {
+        if e.text == " " || e.text == Key.Return { root.pressed(); return accept; }
+        reject
+    }
+    Rectangle {
+        border-radius: root.radius;
+        border-width: root.has-focus ? 2px : 0px;
+        border-color: Theme.text;
     }
 }
 
@@ -31,12 +47,12 @@ export component Card inherits CardFrame {
     in property <string> description;
     in property <bool> enabled: true;
 
-    min-height: 60px;
+    min-height: max(60px, line.min-height);
     accessible-role: groupbox;
     accessible-label: root.title;
     accessible-description: root.description;
 
-    HorizontalLayout {
+    line := HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;
         padding-top: 10px;
@@ -78,58 +94,113 @@ export component Card inherits CardFrame {
     }
 }
 
-// Glyph, label, slider and value on one line. `changed` fires while dragging, `released` once at the end.
-export component SliderRow inherits HorizontalLayout {
-    in property <string> glyph;
+// The arrow at the end of a row that opens.
+export component ExpandButton inherits Rectangle {
+    in property <bool> expanded;
     in property <string> label;
-    in property <float> value;
-    in property <int> revision;
-    in property <float> maximum: 100;
-    in property <bool> enabled: true;
-    in property <bool> known: true;     // false = the value text reads "—" (unknown or disconnected)
+    callback clicked();
+    width: 28px;
+    height: 28px;
+    border-radius: 4px;
+    background: ta.pressed ? Theme.subtle-pressed : ta.has-hover ? Theme.subtle-hover : transparent;
+    accessible-role: button;
+    accessible-label: "Show " + root.label + " for each display";
+    accessible-expandable: true;
+    accessible-expanded: root.expanded;
+    accessible-action-default => { root.clicked(); }
+    accessible-action-expand => { root.clicked(); }
+    KeyPress { pressed => { root.clicked(); } }
+    Icon { text: root.expanded ? Glyphs.chevron-up : Glyphs.chevron-down; font-size: 13px; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Name over a second line, for one display's row.
+component RowText inherits VerticalLayout {
+    in property <string> label;
+    in property <string> sub;
+    in property <bool> warn;
+    in property <bool> enabled;
+    alignment: center;
+    min-width: 0px;
+    Text {
+        text: root.label;
+        font-size: 14px;
+        color: root.enabled ? Theme.text : Theme.text-disabled;
+        overflow: elide;
+    }
+    if root.sub != "": Text {
+        text: root.sub;
+        font-size: 12px;
+        color: root.warn ? Theme.warning-fg : root.enabled ? Theme.text-secondary : Theme.text-disabled;
+        wrap: word-wrap;
+    }
+}
+
+// Glyph, label, slider and value on one line. `changed` fires while dragging, `released` once at the end.
+export component SliderRow inherits Rectangle {
+    in property <RangeRow> data;
+    in property <bool> compact;
+    in property <float> value: data.value;
+    in property <int> revision: data.revision;
+    // One row of several for different displays: every track starts and ends at the same place.
+    property <bool> several: root.data.kid || root.data.expandable || root.data.sub != "";
     callback changed(float);
     callback released(float);
+    callback toggle();
 
     init => { slider.value = root.value; }
     changed value => { slider.value = root.value; }
     changed revision => { slider.value = root.value; }
 
-    padding-left: 16px;
-    padding-right: 16px;
-    height: 52px;
-    spacing: 12px;
+    height: max(root.data.sub != "" ? 60px : 52px, line.min-height);
+    background: root.data.kid ? Theme.card-bg-secondary : transparent;
 
-    Icon {
-        text: root.glyph;
-        font-size: 20px;
-        width: 22px;
-        color: root.enabled ? Theme.text : Theme.text-disabled;
-    }
-    Text {
-        text: root.label;
-        width: 96px;
-        font-size: 14px;
-        vertical-alignment: center;
-        overflow: elide;
-        color: root.enabled ? Theme.text : Theme.text-disabled;
-    }
-    slider := Slider {
-        horizontal-stretch: 1;
-        minimum: 0;
-        maximum: root.maximum;
-        step: 1;
-        enabled: root.enabled;
-        accessible-label: root.label;
-        changed(v) => { root.changed(Math.round(v)); }
-        released(v) => { root.released(Math.round(v)); }
-    }
-    Text {
-        width: 32px;
-        text: root.known ? Math.round(slider.value) : "—";
-        horizontal-alignment: right;
-        vertical-alignment: center;
-        font-size: 14px;
-        color: root.enabled ? Theme.text : Theme.text-disabled;
+    line := HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+
+        if !root.data.kid: Icon {
+            text: root.data.glyph;
+            font-size: 20px;
+            width: 22px;
+            color: root.data.enabled ? Theme.text : Theme.text-disabled;
+        }
+        RowText {
+            // A kid has no icon; its name takes that room too (22px and the 12px gap).
+            width: !root.several ? 72px : (root.compact ? 78px : 116px) + (root.data.kid ? 34px : 0px);
+            label: root.data.label;
+            sub: root.data.sub;
+            warn: root.data.warn;
+            enabled: root.data.enabled || root.data.kid;
+        }
+        slider := Slider {
+            horizontal-stretch: 1;
+            minimum: 0;
+            maximum: root.data.maximum;
+            step: 1;
+            enabled: root.data.enabled;
+            accessible-label: root.data.label;
+            changed(v) => { root.changed(Math.round(v)); }
+            released(v) => { root.released(Math.round(v)); }
+        }
+        Text {
+            width: 32px;
+            text: root.data.enabled ? Math.round(slider.value) : "–";
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            font-size: 14px;
+            color: root.data.enabled ? Theme.text : Theme.text-disabled;
+        }
+        if root.data.expandable: VerticalLayout {
+            alignment: center;
+            ExpandButton {
+                expanded: root.data.expanded;
+                label: root.data.label;
+                clicked => { root.toggle(); }
+            }
+        }
+        if root.several && !root.data.expandable: Rectangle { width: 28px; }
     }
 }
 
@@ -162,6 +233,11 @@ export component TileButton inherits Rectangle {
     accessible-checked: root.selected;
     accessible-action-default => { if root.enabled { root.clicked(); } }
 
+    KeyPress {
+        radius: Theme.radius;
+        enabled: root.enabled;
+        pressed => { root.clicked(); }
+    }
     ta := TouchArea {
         enabled: root.enabled;
         clicked => { root.clicked(); }
@@ -214,7 +290,7 @@ export component InputSelector inherits HorizontalLayout {
     for item in root.inputs: TileButton {
         horizontal-stretch: 1;
         label: item.label;
-        caption: item.this-pc && !root.compact ? "This PC" : (root.compact ? "" : " ");
+        caption: item.this-pc && !root.compact ? "This PC" : (root.compact || !root.enabled ? "" : " ");
         selected: item.code == root.active;
         enabled: root.enabled;
         clicked => { root.select(item.code); }
@@ -240,6 +316,7 @@ export component Tab inherits Rectangle {
         height: 32px;
         border-radius: 4px;
         background: ta.pressed ? Theme.subtle-pressed : ta.has-hover ? Theme.subtle-hover : transparent;
+        KeyPress { pressed => { root.clicked(); } }
     }
     t := Text {
         text: root.label;
@@ -310,6 +387,7 @@ export component InfoBar inherits Rectangle {
             alignment: center;
             Button {
                 text: root.data.action;
+                enabled: !root.data.busy;
                 clicked => { root.action(); }
             }
         }
@@ -383,6 +461,10 @@ export component ExpanderCard inherits CardFrame {
             accessible-expandable: true;
             accessible-expanded: root.expanded;
             accessible-action-expand => { root.expanded = !root.expanded; }
+            KeyPress {
+                radius: Theme.radius;
+                pressed => { root.expanded = !root.expanded; }
+            }
             ta := TouchArea { clicked => { root.expanded = !root.expanded; } }
 
             HorizontalLayout {
@@ -511,4 +593,157 @@ export component SyncCombo inherits ComboBox {
     init => { self.current-index = root.index; }
     changed index => { self.current-index = root.index; }
     changed revision => { self.current-index = root.index; }
+}
+
+// One setting: name on the left; a list, switch or button on the right; an arrow when it opens per display.
+export component ControlLine inherits Rectangle {
+    in property <ControlRow> data;
+    callback changed(int);
+    callback action();
+    callback toggle();
+
+    background: root.data.kid ? Theme.card-bg-secondary : transparent;
+    min-height: max(60px, line.min-height);
+    accessible-role: groupbox;
+    accessible-label: root.data.kid ? root.data.key + ", " + root.data.label : root.data.label;
+    accessible-description: root.data.sub;
+
+    line := HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 14px;
+        if !root.data.kid && root.data.glyph != "": Icon {
+            text: root.data.glyph;
+            font-size: 22px;
+            width: 22px;
+            color: root.data.enabled ? Theme.text : Theme.text-disabled;
+        }
+        RowText {
+            horizontal-stretch: 1;
+            label: root.data.label;
+            sub: root.data.sub;
+            warn: root.data.warn;
+            enabled: root.data.enabled || root.data.kid;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            if root.data.kind == ControlKind.choice: SyncCombo {
+                model: root.data.options;
+                index: root.data.index;
+                revision: root.data.revision;
+                enabled: root.data.enabled;
+                accessible-label: root.data.kid ? root.data.key + ", " + root.data.label : root.data.label;
+                selected => { root.changed(self.current-index); }
+            }
+            if root.data.kind == ControlKind.toggle: LabelledSwitch {
+                checked: root.data.index == 1;
+                revision: root.data.revision;
+                name: root.data.kid ? root.data.key + ", " + root.data.label : root.data.label;
+                enabled: root.data.enabled;
+                toggled(on) => { root.changed(on ? 1 : 0); }
+            }
+            if root.data.kind == ControlKind.action: Button {
+                text: root.data.button;
+                enabled: root.data.enabled;
+                accessible-label: root.data.kid ? root.data.key + ", " + root.data.label : root.data.label;
+                clicked => { root.action(); }
+            }
+        }
+        if root.data.expandable: VerticalLayout {
+            alignment: center;
+            ExpandButton {
+                expanded: root.data.expanded;
+                label: root.data.label;
+                clicked => { root.toggle(); }
+            }
+        }
+    }
+}
+
+// The display picker, drawn over the page under the header.
+export component DisplayPicker inherits Rectangle {
+    in property <[DisplayItem]> displays;
+    callback pick(int);
+    callback close();
+    property <int> current: 0;
+
+    TouchArea { clicked => { root.close(); } }
+    init => { keys.focus(); }
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape || e.text == Key.Tab { root.close(); return accept; }
+            if e.text == Key.DownArrow { root.current = min(root.current + 1, root.displays.length - 1); return accept; }
+            if e.text == Key.UpArrow { root.current = max(root.current - 1, 0); return accept; }
+            if e.text == Key.Return || e.text == " " {
+                root.pick(root.displays[root.current].display);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    CardFrame {
+        x: 12px;
+        y: 72px;
+        width: parent.width - 24px;
+        height: entries.preferred-height;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000066;
+        accessible-role: list;
+        accessible-label: "Displays";
+        TouchArea { }
+        entries := VerticalLayout {
+            padding: 4px;
+            for d[i] in root.displays: Rectangle {
+                height: 56px;
+                border-radius: 5px;
+                background: d.selected || (i == root.current && keys.has-focus) || ta.has-hover ? Theme.subtle-hover : transparent;
+                accessible-role: list-item;
+                accessible-label: d.name + ", " + d.detail;
+                accessible-item-selected: d.selected;
+                accessible-action-default => { root.pick(d.display); }
+                init => { if d.selected { root.current = i; } }
+                if d.selected: Rectangle {
+                    x: 0px;
+                    width: 3px;
+                    height: 24px;
+                    border-radius: 1.5px;
+                    background: Theme.accent;
+                }
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    spacing: 14px;
+                    Icon {
+                        text: d.glyph;
+                        font-size: 22px;
+                        width: 22px;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: d.name;
+                            font-size: 14px;
+                            overflow: elide;
+                            color: Theme.text;
+                        }
+                        Text {
+                            text: d.detail;
+                            font-size: 12px;
+                            overflow: elide;
+                            color: d.state == 1 ? Theme.warning-fg : Theme.text-secondary;
+                        }
+                    }
+                }
+                ta := TouchArea {
+                    clicked => { root.pick(d.display); }
+                }
+            }
+        }
+    }
 }

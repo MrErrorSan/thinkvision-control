@@ -1,0 +1,32 @@
+{
+  "brand": "Dell",
+  "makers": ["DEL"],
+  "customColourMode": "0x0C",
+  "looks": { "Warm": "0x0B", "Neutral": "0x05", "Cool": "0x08", "Custom": "0x0C" },
+  "inputs": [
+    { "code": "0x10", "label": "Mini DisplayPort", "kind": "dp" },
+    { "code": "0x13", "label": "DisplayPort 2", "kind": "dp" },
+    { "code": "0x14", "label": "Mini DisplayPort 2", "kind": "dp" },
+    { "code": "0x15", "label": "HDMI 3", "kind": "hdmi" },
+    { "code": "0x16", "label": "HDMI 4", "kind": "hdmi" },
+    { "code": "0x17", "label": "DisplayPort 3", "kind": "dp" },
+    { "code": "0x18", "label": "Mini DisplayPort 3", "kind": "dp" },
+    { "code": "0x19", "label": "Thunderbolt", "kind": "usbc" },
+    { "code": "0x1A", "label": "Thunderbolt 2", "kind": "usbc" },
+    { "code": "0x1C", "label": "USB-C 2", "kind": "usbc" },
+    { "code": "0x1D", "label": "USB-C 3", "kind": "usbc" },
+    { "code": "0x1E", "label": "USB-C 4", "kind": "usbc" }
+  ],
+  "controls": [
+    { "code": "0x14", "values": {
+      "0x01": "sRGB", "0x02": "Native", "0x03": "4000 K", "0x04": "5000 K", "0x05": "6500 K", "0x06": "7500 K",
+      "0x07": "8200 K", "0x08": "9300 K", "0x09": "10000 K", "0x0A": "11500 K", "0x0B": "Warm (5700 K)",
+      "0x0C": "Custom", "0x0D": "Custom 2" } },
+    { "code": "0xDC", "values": {
+      "0x00": "Standard", "0x02": "Multimedia", "0x03": "Movie", "0x04": "Nature", "0x05": "Game", "0x06": "Sport" } },
+    { "code": "0x69", "name": "Sound mode", "values": {
+      "0x20": "Standard", "0x21": "Voice", "0x22": "Movie", "0x23": "Game", "0x24": "Music", "0x2F": "Custom" } },
+    { "code": "0xE4", "name": "Uniformity compensation", "group": "picture", "values": {
+      "0x00": "Off", "0x01": "On", "0x02": "Low" } }
+  ]
+}

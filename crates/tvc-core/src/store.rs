@@ -10,6 +10,8 @@ use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::hotkey::Action;
+use crate::link::VcpReading;
+use crate::profile::P32P20;
 use crate::schedule::AutoMode;
 use crate::{hex, parse_hex};
 
@@ -22,11 +24,35 @@ pub struct Preset {
     pub colour_mode: Option<u8>,
 }
 
+/// What the app remembers about one display.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DisplaySettings {
+    pub day: Preset,
+    pub night: Preset,
+    /// The input this PC is on; None = work it out from the connection.
+    pub this_pc_input: Option<u8>,
+}
+
+/// Which displays a shortcut or the schedule acts on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// The display (or "All displays") chosen in the window.
+    Chosen,
+    All,
+    /// The display under the mouse pointer.
+    Pointer,
+}
+
+/// `Settings::selected` for "All displays".
+pub const ALL_DISPLAYS: &str = "all";
+
 /// Not `Eq`: [`AutoMode::Sun`] holds floats.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     /// Gesture text per action; "" = not set. Always has all 11 actions.
     pub hotkeys: BTreeMap<Action, String>,
+    /// `day`, `night` and `this_machine_input` are from before several displays: they belong to the P32p-20 and
+    /// seed its entry in `displays`.
     pub day: Preset,
     pub night: Preset,
     pub this_machine_input: u8,
@@ -40,6 +66,14 @@ pub struct Settings {
     /// The last location typed (latitude, longitude), kept like `auto_times`. Saved from `auto_day_night` when
     /// that is `Sun`.
     pub auto_location: Option<(f64, f64)>,
+    /// By display id.
+    pub displays: BTreeMap<String, DisplaySettings>,
+    /// The display id chosen in the window, [`ALL_DISPLAYS`], or "" before the first choice.
+    pub selected: String,
+    pub shortcut_target: Target,
+    pub auto_target: Target,
+    /// The laptop's brightness keys move the monitors too. Off unless the user turns it on.
+    pub follow_laptop: bool,
 }
 
 /// Day 07:00, Night 19:00.
@@ -51,15 +85,86 @@ impl Default for Settings {
         Self {
             hotkeys: Action::ALL.into_iter().map(|a| (a, a.default_gesture().to_string())).collect(),
             day: Preset { name: "Day".into(), brightness: 60, contrast: 70, colour_mode: None },
-            night: Preset { name: "Night".into(), brightness: 0, contrast: 70, colour_mode: None },
+            night: Preset { name: "Night".into(), brightness: FIRST_NIGHT, contrast: 70, colour_mode: None },
             this_machine_input: 0x11,
             start_with_windows: false,
             background_mode: false,
             auto_day_night: AutoMode::Off,
             auto_times: DEFAULT_AUTO_TIMES,
             auto_location: None,
+            displays: BTreeMap::new(),
+            selected: String::new(),
+            shortcut_target: Target::Chosen,
+            auto_target: Target::All,
+            follow_laptop: false,
         }
     }
+}
+
+/// Night on a display the app hasn't seen before, in percent: clearly dimmer, never black.
+const FIRST_NIGHT: u32 = 30;
+
+impl Settings {
+    /// Day and Night for a display seen for the first time: Day is how it looks now (brightness and contrast as read),
+    /// Night the same but dimmer. None once it has its own, or on a P32p-20 whose user set them in an older version.
+    pub fn first_values(&self, id: &str, edid_id: &str, brightness: Option<VcpReading>, contrast: Option<VcpReading>)
+        -> Option<DisplaySettings> {
+        let first = Settings::default();
+        let old = edid_id.eq_ignore_ascii_case(P32P20) && (&self.day, &self.night) != (&first.day, &first.night);
+        if old || self.displays.contains_key(id) {
+            return None;
+        }
+        let mut settings = self.display(id, edid_id);
+        if let Some(r) = brightness {
+            let percent = |p: u32| u32::from(r.max) * p / 100;
+            settings.night.brightness = percent(FIRST_NIGHT);
+            // Dimmer than Night already: not what the user wants by day.
+            settings.day.brightness = Some(u32::from(r.current)).filter(|v| *v > percent(FIRST_NIGHT)).unwrap_or(percent(first.day.brightness));
+        }
+        if let Some(r) = contrast {
+            settings.day.contrast = r.current.into();
+            settings.night.contrast = r.current.into();
+        }
+        Some(settings)
+    }
+
+    /// The settings for a display; its own once saved, else the starting values for its model.
+    pub fn display(&self, id: &str, edid_id: &str) -> DisplaySettings {
+        if let Some(saved) = self.displays.get(id) {
+            return saved.clone();
+        }
+        let first = Settings::default();
+        if edid_id.eq_ignore_ascii_case(P32P20) {
+            let input = (self.this_machine_input != first.this_machine_input).then_some(self.this_machine_input);
+            DisplaySettings { day: self.day.clone(), night: self.night.clone(), this_pc_input: input }
+        } else {
+            DisplaySettings { day: first.day, night: first.night, this_pc_input: None }
+        }
+    }
+}
+
+/// The folder for one display's files. The first time a P32p-20 gets one, copies of the files from before several
+/// displays go in; no other model ever gets them.
+pub fn display_dir(data_dir: &Path, id: &str, edid_id: &str) -> PathBuf {
+    let dir = data_dir.join("displays").join(id);
+    if dir.exists() || !edid_id.eq_ignore_ascii_case(P32P20) {
+        return dir;
+    }
+    let copy = || -> io::Result<()> {
+        std::fs::create_dir_all(&dir)?;
+        for entry in std::fs::read_dir(data_dir)? {
+            let entry = entry?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name == "capabilities.txt" || name == "profile.user.json" || backup_key(&name).is_some() {
+                std::fs::copy(entry.path(), dir.join(&name))?;
+            }
+        }
+        Ok(())
+    };
+    if let Err(e) = copy() {
+        crate::log::write(&format!("Moving the saved monitor files failed: {e}"));
+    }
+    dir
 }
 
 /// `settings.json` in a directory. Missing → defaults; corrupt → defaults and the file is renamed `settings.json.bak`.
@@ -103,6 +208,11 @@ impl SettingsStore {
             auto_day_night: file.auto_day_night.mode,
             auto_times: file.auto_day_night.times,
             auto_location: file.auto_day_night.location,
+            displays: file.displays,
+            selected: file.selected_display,
+            shortcut_target: file.shortcut_target,
+            auto_target: file.auto_target,
+            follow_laptop: file.follow_laptop,
         }
     }
 
@@ -117,6 +227,15 @@ impl SettingsStore {
             start_with_windows: settings.start_with_windows,
             background_mode: settings.background_mode,
             auto_day_night: AutoFileOut::from(settings),
+            displays: settings.displays.iter().map(|(id, d)| (id.as_str(), DisplayFile {
+                day: PresetFile::from(&d.day),
+                night: PresetFile::from(&d.night),
+                this_pc_input: d.this_pc_input.map(HexByte),
+            })).collect(),
+            selected_display: &settings.selected,
+            shortcut_target: target_name(settings.shortcut_target),
+            auto_target: target_name(settings.auto_target),
+            follow_laptop: settings.follow_laptop,
         };
         let path = self.dir.join("settings.json");
         let temp = self.dir.join("settings.json.tmp");
@@ -142,6 +261,70 @@ struct SettingsFile {
     /// New in 0.0.5 (0.0.4 ignores it). Missing or malformed → Off; never makes the file corrupt.
     #[serde(default, deserialize_with = "auto_lenient")]
     auto_day_night: AutoLoaded,
+    /// This and the four below are new with several displays; anything malformed falls back to its default.
+    #[serde(default, deserialize_with = "displays_lenient")]
+    displays: BTreeMap<String, DisplaySettings>,
+    #[serde(default, deserialize_with = "text_lenient")]
+    selected_display: String,
+    #[serde(default = "target_chosen", deserialize_with = "shortcut_target_lenient")]
+    shortcut_target: Target,
+    #[serde(default = "target_all", deserialize_with = "auto_target_lenient")]
+    auto_target: Target,
+    #[serde(default, deserialize_with = "on_lenient")]
+    follow_laptop: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct DisplayFile {
+    day: PresetFile,
+    night: PresetFile,
+    #[serde(default)]
+    this_pc_input: Option<HexByte>,
+}
+
+fn displays_lenient<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<String, DisplaySettings>, D::Error> {
+    let serde_json::Value::Object(map) = serde_json::Value::deserialize(d)? else { return Ok(BTreeMap::new()) };
+    Ok(map.into_iter().filter_map(|(id, value)| {
+        let f: DisplayFile = serde_json::from_value(value).ok()?;
+        Some((id, DisplaySettings { day: f.day.into(), night: f.night.into(), this_pc_input: f.this_pc_input.map(|b| b.0) }))
+    }).collect())
+}
+
+fn text_lenient<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(serde_json::Value::deserialize(d)?.as_str().unwrap_or_default().to_string())
+}
+
+fn on_lenient<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    Ok(serde_json::Value::deserialize(d)?.as_bool().unwrap_or_default())
+}
+
+fn target_name(target: Target) -> &'static str {
+    match target {
+        Target::Chosen => "Chosen",
+        Target::All => "All",
+        Target::Pointer => "Pointer",
+    }
+}
+
+fn target_named(name: &str) -> Option<Target> {
+    [Target::Chosen, Target::All, Target::Pointer].into_iter().find(|t| target_name(*t) == name)
+}
+
+fn target_chosen() -> Target {
+    Target::Chosen
+}
+
+fn target_all() -> Target {
+    Target::All
+}
+
+fn shortcut_target_lenient<'de, D: Deserializer<'de>>(d: D) -> Result<Target, D::Error> {
+    Ok(target_named(&text_lenient(d)?).unwrap_or(Target::Chosen))
+}
+
+fn auto_target_lenient<'de, D: Deserializer<'de>>(d: D) -> Result<Target, D::Error> {
+    Ok(target_named(&text_lenient(d)?).unwrap_or(Target::All))
 }
 
 #[derive(Serialize)]
@@ -154,6 +337,11 @@ struct SettingsFileOut<'a> {
     start_with_windows: bool,
     background_mode: bool,
     auto_day_night: AutoFileOut,
+    displays: BTreeMap<&'a str, DisplayFile>,
+    selected_display: &'a str,
+    shortcut_target: &'static str,
+    auto_target: &'static str,
+    follow_laptop: bool,
 }
 
 fn default_input() -> HexByte {
@@ -300,7 +488,7 @@ impl<'de> Deserialize<'de> for HexByte {
     }
 }
 
-/// `capabilities.txt`: the last capability string the monitor reported, so controls render offline.
+/// `capabilities.txt` in a display's folder: the last capability string the monitor reported, so controls render offline.
 #[derive(Clone, Debug)]
 pub struct CapabilitiesCache {
     dir: PathBuf,
@@ -352,16 +540,24 @@ impl BackupStore {
 
     /// The newest backup by stamp, then suffix; `Ok(None)` when there is none.
     pub fn load_latest(&self) -> io::Result<Option<BTreeMap<u8, u16>>> {
-        let Ok(entries) = std::fs::read_dir(&self.dir) else { return Ok(None) };
-        let latest = entries
+        let Some((_, name)) = self.latest() else { return Ok(None) };
+        read_backup(&self.dir.join(name)).map(Some)
+    }
+
+    /// When the newest backup was saved, as "2026-12-23 14:05".
+    pub fn latest_time(&self) -> Option<String> {
+        let ((stamp, _), _) = self.latest()?;
+        Some(format!("{}-{}-{} {}:{}", &stamp[..4], &stamp[4..6], &stamp[6..8], &stamp[9..11], &stamp[11..13]))
+    }
+
+    fn latest(&self) -> Option<((String, u32), String)> {
+        std::fs::read_dir(&self.dir)
+            .ok()?
             .filter_map(|e| {
                 let name = e.ok()?.file_name().into_string().ok()?;
-                let key = backup_key(&name)?;
-                Some((key, name))
+                Some((backup_key(&name)?, name))
             })
-            .max_by(|a, b| a.0.cmp(&b.0));
-        let Some((_, name)) = latest else { return Ok(None) };
-        read_backup(&self.dir.join(name)).map(Some)
+            .max_by(|a, b| a.0.cmp(&b.0))
     }
 }
 

@@ -3,7 +3,9 @@
 #[cfg(target_os = "linux")]
 mod i2c;
 #[cfg(target_os = "linux")]
-pub(crate) use i2c::I2cLink;
+pub(crate) use i2c::{find, I2cLink};
+
+use tvc_core::display::Connection;
 
 /// Adapter-name prefixes (`/sys/bus/i2c/devices/i2c-N/name`) that are never a display's DDC lines, as ddcutil matches
 /// them. Probing these would write an address byte to unrelated chips (SPD EEPROMs sit at 0x50 on SMBus).
@@ -13,6 +15,24 @@ const IGNORABLE_ADAPTER_PREFIXES: [&str; 8] =
 /// True for adapter names that are never a display's DDC bus (SMBus controllers and the like).
 pub fn is_ignorable_adapter(adapter_name: &str) -> bool {
     IGNORABLE_ADAPTER_PREFIXES.iter().any(|p| adapter_name.starts_with(p))
+}
+
+/// A DRM connector folder (`card1-HDMI-A-1`) → how the display is plugged in, and whether it is a built-in panel.
+/// None for anything that isn't a connector.
+pub fn connector(folder: &str) -> Option<(Connection, bool)> {
+    let (card, name) = folder.split_once('-')?;
+    if !card.starts_with("card") {
+        return None;
+    }
+    Some(match name {
+        n if n.starts_with("HDMI") => (Connection::Hdmi, false),
+        n if n.starts_with("DP") => (Connection::DisplayPort, false),
+        n if n.starts_with("DVI") => (Connection::Dvi, false),
+        n if n.starts_with("VGA") => (Connection::Vga, false),
+        n if n.starts_with("eDP") || n.starts_with("LVDS") || n.starts_with("DSI") => (Connection::Unknown, true),
+        n if n.starts_with("Writeback") => return None,
+        _ => (Connection::Unknown, false),
+    })
 }
 
 /// Orders the buses to probe: those named by a `/sys/class/drm/*/ddc` link first, then the rest; each group sorted by
@@ -49,6 +69,15 @@ mod tests {
             &["i2c-7", "i2c-3", "i2c-99"],
         );
         assert_eq!(buses, ["/dev/i2c-3", "/dev/i2c-7", "/dev/i2c-1", "/dev/i2c-2", "/dev/i2c-10"]);
+    }
+
+    #[test]
+    fn connectors_say_how_a_display_is_plugged_in() {
+        assert_eq!(connector("card1-HDMI-A-1"), Some((Connection::Hdmi, false)));
+        assert_eq!(connector("card0-DP-2"), Some((Connection::DisplayPort, false)));
+        assert_eq!(connector("card0-eDP-1"), Some((Connection::Unknown, true)));
+        assert_eq!(connector("card0"), None);
+        assert_eq!(connector("renderD128"), None);
     }
 
     #[test]

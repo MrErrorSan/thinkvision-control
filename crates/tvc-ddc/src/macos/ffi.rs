@@ -35,6 +35,7 @@ extern "C" {
     pub(crate) fn CGGetOnlineDisplayList(max: u32, displays: *mut u32, count: *mut u32) -> i32;
     pub(crate) fn CGDisplayVendorNumber(display: u32) -> u32;
     pub(crate) fn CGDisplayModelNumber(display: u32) -> u32;
+    pub(crate) fn CGDisplaySerialNumber(display: u32) -> u32;
     pub(crate) fn CGDisplayIsBuiltin(display: u32) -> i32;
 }
 

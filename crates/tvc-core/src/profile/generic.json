@@ -1,0 +1,70 @@
+{
+  "edidId": "",
+  "inputs": [
+    { "code": "0x11", "label": "HDMI", "kind": "hdmi" },
+    { "code": "0x12", "label": "HDMI 2", "kind": "hdmi" },
+    { "code": "0x0F", "label": "DisplayPort", "kind": "dp" },
+    { "code": "0x10", "label": "DisplayPort 2", "kind": "dp" },
+    { "code": "0x1B", "label": "USB-C", "kind": "usbc" },
+    { "code": "0x03", "label": "DVI", "kind": "dvi" },
+    { "code": "0x04", "label": "DVI 2", "kind": "dvi" },
+    { "code": "0x01", "label": "VGA", "kind": "vga" },
+    { "code": "0x02", "label": "VGA 2", "kind": "vga" },
+    { "code": "0x05", "label": "Composite", "kind": "other" },
+    { "code": "0x06", "label": "Composite 2", "kind": "other" },
+    { "code": "0x07", "label": "S-Video", "kind": "other" },
+    { "code": "0x08", "label": "S-Video 2", "kind": "other" },
+    { "code": "0x0C", "label": "Component", "kind": "other" },
+    { "code": "0x0D", "label": "Component 2", "kind": "other" },
+    { "code": "0x0E", "label": "Component 3", "kind": "other" }
+  ],
+  "assumedInputs": ["0x11", "0x0F"],
+  "colourModeOrder": [],
+  "customColourMode": "0x0B",
+  "looks": { "Warm": "0x04", "Neutral": "0x05", "Cool": "0x08", "Custom": "0x0B" },
+  "brightnessLockNote": " — the current colour mode may lock it",
+  "controls": [
+    { "code": "0x10", "name": "Brightness", "kind": "Range", "section": "Main", "safety": "Normal", "icon": "brightness" },
+    { "code": "0x12", "name": "Contrast", "kind": "Range", "section": "Main", "safety": "Normal", "icon": "contrast" },
+    { "code": "0x14", "name": "Colour mode", "kind": "Enum", "section": "Main", "safety": "Normal", "icon": "colour",
+      "values": {
+        "0x01": "sRGB", "0x02": "Native", "0x03": "4000 K", "0x04": "5000 K", "0x05": "6500 K", "0x06": "7500 K",
+        "0x07": "8200 K", "0x08": "9300 K", "0x09": "10000 K", "0x0A": "11500 K", "0x0B": "User", "0x0C": "User 2", "0x0D": "User 3"
+      } },
+    { "code": "0x16", "name": "Red gain", "kind": "Range", "section": "Main", "safety": "Normal", "icon": "colour" },
+    { "code": "0x18", "name": "Green gain", "kind": "Range", "section": "Main", "safety": "Normal", "icon": "colour" },
+    { "code": "0x1A", "name": "Blue gain", "kind": "Range", "section": "Main", "safety": "Normal", "icon": "colour" },
+    { "code": "0x60", "name": "Input", "kind": "Enum", "section": "Main", "safety": "Normal", "icon": "input",
+      "confirmTitle": "Switch to {label}?",
+      "confirmBody": "You may not be able to control the monitor from this PC until you switch back.",
+      "confirmButton": "Switch" },
+    { "code": "0xDC", "name": "Picture mode", "kind": "Enum", "section": "Advanced", "safety": "Normal", "group": "picture",
+      "values": {
+        "0x00": "Standard", "0x01": "Productivity", "0x02": "Mixed", "0x03": "Movie", "0x04": "User", "0x05": "Games",
+        "0x06": "Sports", "0x07": "Professional", "0x08": "Standard, less power", "0x09": "Standard, low power", "0x0A": "Demonstration"
+      },
+      "description": "May also change brightness and colour" },
+    { "code": "0xCC", "name": "Menu language", "kind": "Enum", "section": "Advanced", "safety": "Normal", "group": "osd", "icon": "language",
+      "values": {
+        "0x01": "Chinese (Traditional)", "0x02": "English", "0x03": "French", "0x04": "German", "0x05": "Italian",
+        "0x06": "Japanese", "0x07": "Korean", "0x08": "Portuguese (Portugal)", "0x09": "Russian", "0x0A": "Spanish",
+        "0x0B": "Swedish", "0x0C": "Turkish", "0x0D": "Chinese (Simplified)", "0x0E": "Portuguese (Brazil)", "0x14": "Dutch"
+      },
+      "description": "The language of the monitor's own menus" },
+    { "code": "0x04", "name": "Factory reset", "kind": "Action", "section": "Advanced", "safety": "ConfirmRequired", "group": "reset", "icon": "reset",
+      "confirm": "Reset ALL monitor settings to factory defaults? A backup is saved first.",
+      "description": "Restores every on-screen-menu setting. We save a backup first",
+      "confirmTitle": "Reset monitor to factory settings?",
+      "confirmBody": "This restores every on-screen-menu setting, and it can turn off DDC/CI on some monitors. We save a backup first.",
+      "confirmButton": "Reset" },
+    { "code": "0x05", "name": "Reset brightness and contrast", "kind": "Action", "section": "Advanced", "safety": "ConfirmRequired", "group": "reset", "icon": "reset",
+      "confirm": "Reset brightness and contrast to factory defaults?",
+      "confirmTitle": "Reset brightness and contrast?", "confirmButton": "Reset" },
+    { "code": "0x08", "name": "Reset colour", "kind": "Action", "section": "Advanced", "safety": "ConfirmRequired", "group": "reset", "icon": "reset",
+      "confirm": "Reset colour settings to factory defaults?",
+      "confirmTitle": "Reset colour settings?", "confirmButton": "Reset" },
+    { "code": "0xCA", "name": "OSD enable", "kind": "Enum", "section": "Hidden", "safety": "NeverWrite" },
+    { "code": "0xD6", "name": "Power", "kind": "Enum", "section": "Hidden", "safety": "NeverWrite",
+      "values": { "0x01": "On", "0x04": "Standby", "0x05": "Off" } }
+  ]
+}

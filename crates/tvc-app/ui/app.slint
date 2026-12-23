@@ -1,13 +1,18 @@
 // Everything the window shows and every action it can take. Rust fills this on open and while visible,
 // and listens to the callbacks. Pages read it directly, so no property drilling.
-import { Banner, InputItem, RangeRow, ControlGroup, PresetRow, HotkeyRow, SetupHint, Dialog, FinderChange, FinderValue, ShortcutEditor } from "types.slint";
+import { Banner, InputItem, RangeRow, ControlGroup, PresetRow, PresetEdit, DisplayItem, ControlRow, HotkeyRow, SetupHint, Dialog, FinderChange, FinderValue, ShortcutEditor } from "types.slint";
 
 export global App {
     // Header
     in property <string> model-name: "Monitor";
+    in property <string> header-glyph;
+    in property <[DisplayItem]> displays;        // the picker
+    in property <bool> can-pick;
+    in-out property <bool> picker-open;
     in property <string> status-glyph;
     in property <string> status-text;
-    in property <bool> connected;
+    in property <int> status-kind: 2;            // 0 connected, 1 needs attention, 2 not available
+    in property <bool> connected;               // at least one display shown answers
     in property <Banner> banner;
 
     // Display tab
@@ -16,19 +21,26 @@ export global App {
     in property <[RangeRow]> main-ranges;      // brightness, contrast
     in property <string> range-note;            // e.g. "This colour mode locks brightness"
     in property <[PresetRow]> presets;
-    in property <[string]> colour-modes;
-    in property <int> colour-mode-index: -1;
-    in property <int> colour-revision;
+    in property <[PresetEdit]> preset-edits;
+    in property <string> preset-edit-hint;
+    in-out property <bool> preset-edit-open;
+    in property <int> preset-edit-index;        // 0 = Day, 1 = Night
+    in property <bool> single: true;            // one display shown (or a placeholder), not all
+    in property <[ControlRow]> input-rows;      // all displays
+    in property <[ControlRow]> colour-rows;
+    in property <bool> custom-colour-shown;
     in property <bool> custom-colour-available;
     in property <string> custom-colour-hint;
     in property <[RangeRow]> custom-colour;     // red, green, blue gain
 
     // Monitor tab
+    in property <bool> monitor-tab: true;       // a laptop's own screen has none
     in property <[ControlGroup]> monitor-groups;
-    in property <string> restore-text: "Put back the settings saved before the last reset";
 
     // Finder sub-page (Monitor tab)
     in-out property <bool> finder-open;
+    in property <string> finder-display;
+    in property <bool> finder-connected;
     in property <Banner> finder-status;
     in property <bool> finder-busy;
     in property <string> finder-snapshot-text: "Reads the current value of every code the monitor reports";
@@ -49,8 +61,12 @@ export global App {
     in property <string> start-label: "Start with Windows";
     in property <string> start-description;
     in property <bool> start-with-os;
-    in property <[string]> input-labels;
-    in property <int> this-pc-index: -1;
+    in property <[ControlRow]> this-pc-rows;
+    in property <[string]> shortcut-targets;
+    in property <int> shortcut-target;
+    in property <bool> can-follow-laptop;       // the system reports brightness keys
+    in property <bool> follow-laptop;           // the laptop's or a keyboard's brightness keys move the monitors too
+    in property <int> auto-target;             // 0 = every display, 1 = the chosen one
     in property <string> shortcuts-description;
     in property <[HotkeyRow]> hotkeys;
     // Automatic Day/Night: 0 off, 1 at set times, 2 at sunrise and sunset
@@ -67,26 +83,31 @@ export global App {
     in property <Dialog> dialog;
     in property <string> toast;
 
-    callback select-input(int);                 // input code
-    callback range-changed(int, float);         // code, value (while dragging)
-    callback range-released(int, float);        // code, value (drag end / click)
-    callback colour-mode-selected(int);         // index into colour-modes
-    callback control-changed(int, int);         // code, option index
-    callback control-action(int);               // code
+    // The first argument of the display actions is a display index; -1 = every display shown.
+    callback pick-display(int);
+    callback toggle-expand(string);             // the row's key
+    callback select-input(int);                 // input code, on the one display shown
+    callback range-changed(int, int, float);    // display, code, value (while dragging)
+    callback range-released(int, int, float);   // display, code, value (drag end / click)
+    callback control-changed(int, int, string, int);   // display, code, key, option index
+    callback control-action(int, int);          // display, code
     callback apply-preset(int);
-    callback save-preset(int);
+    callback save-preset(int, int);             // display, preset: from what is on now
+    callback preset-changed(int, int, int, float);     // display, preset, code, value
+    callback edit-preset(int);                  // show Day (0) or Night (1) in the editor
     callback banner-action();
-    callback find-hidden();
     callback set-background(bool);
     callback set-start(bool);
-    callback set-this-pc(int);                  // index into input-labels
+    callback set-follow-laptop(bool);
+    callback set-this-pc(int, int);             // display, option index
+    callback set-shortcut-target(int);
+    callback set-auto-target(int);
     callback edit-hotkey(int);
     callback copy-text(string);
     callback dialog-result(bool);
     callback set-auto-mode(int);
     callback save-auto-times(string, string);       // day, night as HH:MM
     callback save-auto-location(string, string);    // latitude, longitude in degrees
-    callback restore-backup();
 
     callback finder-snapshot();
     callback finder-compare();

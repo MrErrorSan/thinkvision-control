@@ -4,10 +4,12 @@
 pub mod cli;
 pub mod clock;
 pub mod crash;
+pub mod display;
 pub mod engine;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
 pub mod finder;
+pub mod group;
 pub mod hotkey;
 pub mod link;
 pub mod log;

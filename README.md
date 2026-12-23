@@ -5,8 +5,8 @@
 <h1 align="center">ThinkVision Control</h1>
 
 <p align="center">
-  Control your Lenovo ThinkVision P32p-20 from the computer instead of its buttons:<br>
-  brightness, contrast, input, colour modes and the rest of the on-screen menu, over DDC/CI.
+  Control your external monitors from the computer instead of their buttons:<br>
+  brightness, contrast, input, colour modes and more, over DDC/CI. One display or several, any brand.
 </p>
 
 <p align="center">
@@ -23,16 +23,21 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/display.png" width="460" alt="The Display tab: input, brightness and contrast, Day and Night presets and colour mode">
+  <img src="docs/screenshots/display.png" width="460" alt="The Display tab for two monitors and a laptop screen: one brightness slider that opens into one per display, Day and Night, input and colour mode">
 </p>
 
 > Unofficial project, not affiliated with or endorsed by Lenovo.
 
 ## What it does
 
-- **The whole on-screen menu in one small window:** input, brightness and contrast, Day/Night presets and colour on the first tab; Over Drive, Dynamic Contrast, aspect ratio, USB charging, menu language and resets on the second.
+- **Any monitor with DDC/CI:** brightness, contrast, input and colour, plus the picture mode, menu language and resets the monitor says it has. On the ThinkVision P32p-20 also Over Drive, Dynamic Contrast, aspect ratio and USB charging. Other maker-specific settings can be found and named with **Monitor → Find hidden settings**.
+- **Knows Dell, HP, Lenovo, LG and Samsung:** their own names for inputs, colour and picture modes. Extra settings that other monitors of the brand have, such as response time, appear under **Monitor → Suggested settings**. The app doesn't use one until you try it on your monitor.
+- **Several displays:** pick one from the list at the top, or **All displays** to change them together. Every shared control opens to show one per display, and the shared slider keeps the difference between them.
+- **Your laptop's own screen too:** its brightness joins the shared slider, Day/Night and shortcuts.
+- **Brightness keys (Windows):** the brightness keys of your laptop, or of a keyboard that sends the standard USB brightness codes, can change your monitors as well (**Settings → Brightness keys**, off by default). Keyboards whose keys only work through their maker's software can't be heard; use a shortcut instead.
+- **Day and Night values for each display,** because the same number isn't equally bright on two panels.
 - **Keyboard shortcuts** with an on-screen indicator, and a **tray menu**, so you rarely open the window.
-- **Two PCs, one monitor:** "Switch to this PC" always brings the screen back to the computer you're at.
+- **Two PCs, one monitor:** "Switch to this PC" brings the screen back to the computer you're at.
 - **Automatic Day/Night** at set times, or at sunrise and sunset for a place you type.
 - **Careful with your monitor:** resets ask first and save a backup; it never turns the monitor off and never writes settings it doesn't understand; it waits while the monitor sleeps or the PC is locked.
 - **Small:** one 9 MB program, no runtime; about 3 MB of memory in the tray.
@@ -63,13 +68,13 @@ git clone https://github.com/MrErrorSan/thinkvision-control.git && cd thinkvisio
 ./scripts/make-macos-app.sh
 ```
 
-The script installs the app in Applications and starts it in the menu bar. Linux and macOS haven't been tested with the monitor on real hardware yet; [reports](../../issues) are welcome.
+The script installs the app in Applications and starts it in the menu bar. Linux and macOS haven't been tested with a monitor on real hardware yet; [reports](../../issues) are welcome.
 
-**Before you start:** connect the monitor directly (docks, KVMs and DisplayLink usually block DDC/CI), and keep DDC/CI on (it's on by default; holding the monitor's **Exit** key for 10 s toggles it).
+**Before you start:** connect monitors directly (docks, KVMs and DisplayLink usually block DDC/CI), and keep DDC/CI on in each monitor's own menu (it usually is). A laptop's built-in screen needs none of this, but it only offers brightness.
 
 ## Shortcuts
 
-Active while **Settings → Run in background** is on; change them in **Settings → Keyboard shortcuts**.
+Active while **Settings → Run in background** is on; change them in **Settings → Keyboard shortcuts**. They act on the display chosen in the app; **Shortcuts control** there can make that all displays, or (on Windows) the one under the pointer.
 
 | Action | Keys |
 |---|---|
@@ -89,6 +94,8 @@ thinkvision-control --preset night          # or day
 thinkvision-control --input this            # hdmi, dp, usbc, this
 thinkvision-control --step brightness=+10   # or contrast=-5
 thinkvision-control --get all --json        # brightness, contrast, input, colour-mode, all
+thinkvision-control --list                  # the displays attached to this PC
+thinkvision-control --step brightness=-10 --display e243   # part of a name, or all
 thinkvision-control --help                  # everything, including exit codes
 ```
 
@@ -96,9 +103,9 @@ The same as links: `thinkvision://preset/night`, `thinkvision://input/this`, `th
 
 ## Troubleshooting
 
-- **"Isn't connected":** use a direct cable; on a Mac, USB-C or Thunderbolt rather than HDMI.
-- **"Isn't responding":** DDC/CI is probably off. Hold the monitor's **Exit** key for 10 s until it shows "DDC/CI enable".
-- **Brightness won't change:** the sRGB, DCI-P3 and BT.709 colour modes lock it. Switch to Neutral or Custom.
+- **"DDC/CI looks off":** turn DDC/CI on in the monitor's own menu, often under Management, Setup or Other (on the P32p-20, hold the **Exit** key for 10 s). The app can't turn it on for you, but it notices by itself once it's on. If it was already on, try a direct cable.
+- **"This connection can't control it":** try another cable or port; on a Mac, USB-C or Thunderbolt rather than HDMI.
+- **Brightness won't change:** some colour modes lock it (on the P32p-20: sRGB, DCI-P3 and BT.709). Switch to another one.
 - **Linux:** if something is still missing, the **Settings** tab shows exactly what to run, with a Copy button.
 - **Logs:** `%APPDATA%\ThinkVisionControl\log.txt` (Windows), `~/.config/ThinkVisionControl/log.txt` (Linux, macOS).
 
@@ -106,10 +113,10 @@ The same as links: `thinkvision://preset/night`, `thinkvision://input/this`, `th
 
 With [Rust](https://rustup.rs): `cargo run --release -p tvc-app`. Installers: `scripts/make-windows-setup.ps1` (needs [Inno Setup](https://jrsoftware.org/isinfo.php)), `scripts/make-linux-tarball.sh`, `scripts/make-macos-app.sh`. Tests: `cargo test --workspace`.
 
-Only the P32p-20 is supported today. For another model, open an issue with its capabilities string: `cargo run -p tvc-ddc --example probe` prints it without changing anything on the monitor.
+Tested on the ThinkVision P32p-20 and the HP E243. If something is missing or wrong on your model, open an issue with its capabilities string: `cargo run -p tvc-ddc --example probe` prints it without changing anything on the monitor.
 
 ## Licence
 
-GPL-2.0-or-later; see [LICENSE](LICENSE). Built with [Slint](https://slint.dev/) under its GPLv3 option, so the distributed program is GPLv3. Includes the [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) font (© Microsoft, MIT) and uses [global-hotkey](https://github.com/tauri-apps/global-hotkey) (MIT/Apache-2.0). The Linux and macOS monitor code was informed by [MonitorControl](https://github.com/MonitorControl/MonitorControl), [m1ddc](https://github.com/waydabber/m1ddc) and [ddcutil](https://www.ddcutil.com/).
+GPL-2.0-or-later; see [LICENSE](LICENSE). Built with [Slint](https://slint.dev/) under its GPLv3 option, so the distributed program is GPLv3. Includes the [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) font (© Microsoft, MIT), setting names for Dell, HP, Lenovo, LG and Samsung monitors from [hipp](https://github.com/herostrat/hipp) (© Sebastian Englbrecht, MIT), and uses [global-hotkey](https://github.com/tauri-apps/global-hotkey) (MIT/Apache-2.0). The Linux and macOS monitor code was informed by [MonitorControl](https://github.com/MonitorControl/MonitorControl), [m1ddc](https://github.com/waydabber/m1ddc) and [ddcutil](https://www.ddcutil.com/).
 
 Lenovo and ThinkVision are trademarks of Lenovo.

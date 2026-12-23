@@ -2,6 +2,7 @@
 
 mod cli_tests;
 mod crash_tests;
+mod display_tests;
 mod engine_tests;
 mod misc_tests;
 mod profile_tests;
@@ -60,7 +61,7 @@ impl Harness {
     /// The engine on `engine_link` (a `FakeLink` or a wrapper around `fake`), optionally in safe mode.
     pub fn spawn(engine_link: Box<dyn MonitorLink>, fake: &FakeLink, dir: &Path, timing: Timing, safe_mode: bool) -> Self {
         let (tx, events) = mpsc::channel();
-        let handle = Engine::spawn(engine_link, ProfileStore::new(dir), dir.to_path_buf(), timing, safe_mode,
+        let handle = Engine::spawn(engine_link, ProfileStore::new(dir, "LEN62A2", ""), dir.to_path_buf(), timing, safe_mode,
             Box::new(move |e| {
                 let _ = tx.send(e);
             }));

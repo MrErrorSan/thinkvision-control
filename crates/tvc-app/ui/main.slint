@@ -3,11 +3,11 @@ import { Palette, ScrollView } from "std-widgets.slint";
 import "fonts/FluentSystemIcons-Regular.ttf";
 import { Theme, Glyphs, Icon } from "theme.slint";
 import { App } from "app.slint";
-import { Tab, InfoBar, DialogOverlay } from "controls.slint";
+import { Tab, InfoBar, DialogOverlay, DisplayPicker } from "controls.slint";
 import { DisplayPage, MonitorPage, SettingsPage, FinderPage, ShortcutDialog } from "pages.slint";
 
 export { App }
-export { Severity, Banner, InputItem, RangeRow, ControlKind, ControlRow, ControlGroup, PresetRow, HotkeyRow, SetupHint, Dialog, FinderChange, FinderValue, ShortcutEditor } from "types.slint";
+export { Severity, Banner, InputItem, RangeRow, ControlKind, ControlRow, ControlGroup, DisplayItem, PresetRow, PresetEdit, HotkeyRow, SetupHint, Dialog, FinderChange, FinderValue, ShortcutEditor } from "types.slint";
 export { Tray, Osd } from "background.slint";
 
 export component MainWindow inherits Window {
@@ -15,6 +15,9 @@ export component MainWindow inherits Window {
     in property <int> forced-scheme: 0;
     in-out property <int> tab: 0;
     property <bool> compact: root.width < 520px;
+
+    property <bool> monitor-tab: App.monitor-tab;
+    changed monitor-tab => { if !root.monitor-tab && root.tab == 1 { root.tab = 0; } }
 
     changed forced-scheme => {
         if root.forced-scheme == 1 { Palette.color-scheme = ColorScheme.dark; }
@@ -35,49 +38,84 @@ export component MainWindow inherits Window {
     FocusScope {
         key-pressed(e) => {
             if e.modifiers.control && e.text == "1" { root.tab = 0; return accept; }
-            if e.modifiers.control && e.text == "2" { root.tab = 1; return accept; }
+            if e.modifiers.control && e.text == "2" && App.monitor-tab { root.tab = 1; return accept; }
             if e.modifiers.control && e.text == "3" { root.tab = 2; return accept; }
             reject
         }
 
         VerticalLayout {
-            // Header: monitor glyph, name, connection line.
-            HorizontalLayout {
-                padding-left: Theme.gutter;
-                padding-right: Theme.gutter;
-                padding-top: 16px;
-                padding-bottom: 8px;
-                spacing: 14px;
-                Icon {
-                    text: Glyphs.display;
-                    font-size: 38px;
-                    width: 36px;
-                }
-                VerticalLayout {
-                    alignment: center;
-                    horizontal-stretch: 1;
-                    Text {
-                        text: App.model-name;
-                        font-size: 18px;
-                        font-weight: 600;
-                        color: Theme.text;
-                        overflow: elide;
+            // Header: the display (or all of them) and its connection; press it to choose another.
+            Rectangle {
+                height: 76px;
+                Rectangle {
+                    x: 12px;
+                    y: 8px;
+                    width: parent.width - 24px;
+                    height: parent.height - 12px;
+                    border-radius: Theme.radius;
+                    background: !App.can-pick ? transparent : pick.pressed ? Theme.subtle-pressed : pick.has-hover || App.picker-open ? Theme.subtle-hover : transparent;
+                    border-width: pick-keys.has-focus ? 2px : 0px;
+                    border-color: Theme.text;
+                    accessible-role: button;
+                    accessible-label: App.model-name + ", " + App.status-text;
+                    accessible-description: App.can-pick ? "Choose a display" : "";
+                    accessible-expandable: App.can-pick;
+                    accessible-expanded: App.picker-open;
+                    accessible-action-default => { if App.can-pick { App.picker-open = true; } }
+                    accessible-action-expand => { if App.can-pick { App.picker-open = true; } }
+                    pick-keys := FocusScope {
+                        enabled: App.can-pick;
+                        focus-on-click: false;
+                        key-pressed(e) => {
+                            if e.text == " " || e.text == Key.Return || e.text == Key.DownArrow { App.picker-open = true; return accept; }
+                            reject
+                        }
+                    }
+                    pick := TouchArea {
+                        enabled: App.can-pick;
+                        clicked => { App.picker-open = true; }
                     }
                     HorizontalLayout {
-                        spacing: 6px;
-                        alignment: start;
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 14px;
                         Icon {
-                            text: App.status-glyph;
-                            font-size: 13px;
-                            width: 13px;
-                            color: App.connected ? Theme.success-fg : Theme.text-secondary;
+                            text: App.header-glyph;
+                            font-size: 38px;
+                            width: 36px;
                         }
-                        Text {
-                            text: App.status-text;
-                            font-size: 13px;
-                            color: Theme.text-secondary;
-                            overflow: elide;
-                            accessible-role: text;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                Text {
+                                    text: App.model-name;
+                                    font-size: 18px;
+                                    font-weight: 600;
+                                    color: Theme.text;
+                                    overflow: elide;
+                                }
+                                if App.can-pick: Icon { text: Glyphs.chevron-down; font-size: 13px; width: 13px; }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                Icon {
+                                    text: App.status-glyph;
+                                    font-size: 13px;
+                                    width: 13px;
+                                    color: App.status-kind == 0 ? Theme.success-fg : App.status-kind == 1 ? Theme.warning-fg : Theme.text-secondary;
+                                }
+                                Text {
+                                    text: App.status-text;
+                                    font-size: 13px;
+                                    color: Theme.text-secondary;
+                                    overflow: elide;
+                                    accessible-role: text;
+                                }
+                            }
                         }
                     }
                 }
@@ -91,7 +129,7 @@ export component MainWindow inherits Window {
                     alignment: start;
                     accessible-role: tab-list;
                     Tab { label: "Display"; selected: root.tab == 0; clicked => { root.tab = 0; } }
-                    Tab { label: "Monitor"; selected: root.tab == 1; clicked => { root.tab = 1; } }
+                    if App.monitor-tab: Tab { label: "Monitor"; selected: root.tab == 1; clicked => { root.tab = 1; } }
                     Tab { label: "Settings"; selected: root.tab == 2; clicked => { root.tab = 2; } }
                 }
                 Rectangle {
@@ -152,6 +190,12 @@ export component MainWindow inherits Window {
             horizontal-alignment: center;
             vertical-alignment: center;
         }
+    }
+
+    if App.picker-open: DisplayPicker {
+        displays: App.displays;
+        pick(d) => { App.picker-open = false; App.pick-display(d); }
+        close => { App.picker-open = false; }
     }
 
     if App.editor.visible: ShortcutDialog { }

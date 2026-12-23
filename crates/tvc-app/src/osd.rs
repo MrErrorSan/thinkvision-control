@@ -40,6 +40,10 @@ pub struct OsdHost {
 }
 
 impl OsdHost {
+    pub fn is_shown(&self) -> bool {
+        self.shown
+    }
+
     /// Shows or updates the OSD; it hides 1.2 s after the last call.
     pub fn show(this: &std::rc::Rc<std::cell::RefCell<Self>>, content: Content) {
         let mut host = this.borrow_mut();

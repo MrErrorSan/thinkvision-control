@@ -36,21 +36,27 @@ pub enum CliCommand {
     Step { code: u8, delta: i32 },
     /// Read and print; always runs its own read-only connection (a forwarded command can't return output).
     Get(GetTarget),
+    /// Print the displays attached to this PC; never talks to a monitor.
+    List,
     /// Print [`help`].
     Help,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Parsed {
     pub command: CliCommand,
     /// `--startup`: start in the tray without a window.
     pub startup: bool,
     /// `--json`: print results as JSON.
     pub json: bool,
+    /// `--display <name>`: which display the verb acts on; None = the one chosen in the app, "" = the name was left
+    /// out, which is an error.
+    pub display: Option<String>,
 }
 
 pub fn parse<S: AsRef<str>>(args: &[S]) -> Parsed {
     let mut command = None;
+    let mut display = None;
     let (mut startup, mut json, mut help) = (false, false, false);
     let mut i = 0;
     while i < args.len() {
@@ -74,7 +80,8 @@ pub fn parse<S: AsRef<str>>(args: &[S]) -> Parsed {
             "startup" => startup = true,
             "json" => json = true,
             "help" => help = true,
-            "preset" | "input" | "step" | "get" => {
+            "list" => command = command.or(Some(CliCommand::List)),
+            "preset" | "input" | "step" | "get" | "display" => {
                 let value = match inline {
                     Some(v) => Some(v),
                     None if i < args.len() && !args[i].as_ref().starts_with("--") => {
@@ -83,7 +90,9 @@ pub fn parse<S: AsRef<str>>(args: &[S]) -> Parsed {
                     }
                     None => None,
                 };
-                if command.is_none() {
+                if name == "display" {
+                    display = Some(value.unwrap_or_default().trim().to_string()); // "" = the name is missing
+                } else if command.is_none() {
                     command =
                         Some(value.and_then(|v| parse_verb(&name, &v.trim().to_lowercase())).unwrap_or(CliCommand::Show));
                 }
@@ -92,7 +101,7 @@ pub fn parse<S: AsRef<str>>(args: &[S]) -> Parsed {
         }
     }
     let command = if help { CliCommand::Help } else { command.unwrap_or(CliCommand::Show) };
-    Parsed { command, startup, json }
+    Parsed { command, startup, json, display }
 }
 
 /// A `thinkvision:` link, case-insensitive, with or without `//` and a trailing `/`:
@@ -131,6 +140,7 @@ pub fn format(command: &CliCommand) -> Option<Vec<String>> {
         }
         CliCommand::Step { .. } => None,
         CliCommand::Get(target) => TARGETS.iter().find(|(_, t)| *t == target).and_then(|(n, _)| args("--get", n.to_string())),
+        CliCommand::List => Some(vec!["--list".into()]),
         CliCommand::Help => Some(vec!["--help".into()]),
     }
 }
@@ -155,7 +165,7 @@ pub fn help() -> &'static str {
     "\
 ThinkVision Control
 
-Usage: thinkvision-control [verb] [--json] [--startup]
+Usage: thinkvision-control [verb] [--display <name>|all] [--json] [--startup]
 
 Verbs (the first one counts):
   --preset day|night                 Apply the Day or Night preset
@@ -163,10 +173,14 @@ Verbs (the first one counts):
   --step brightness|contrast=+N|-N   Change brightness or contrast by N (up to 100)
   --get brightness|contrast|input|colour-mode|all
                                      Print current values (always reads the monitor itself)
+  --list                             Print the displays attached to this PC
   --help, -h, /?                     Show this text
   (none)                             Open the window
 
 Flags:
+  --display <name>|all
+              Which display (part of its name is enough if only one matches); without it, the
+              one chosen in the app. A laptop's own screen has only brightness
   --json      Print the result as JSON
   --startup   Start in the tray without a window
 

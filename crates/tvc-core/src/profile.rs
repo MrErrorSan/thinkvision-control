@@ -1,5 +1,10 @@
-//! The monitor profile: the embedded P32p-20 definitions (`profile/p32p20.json`, schema v2) merged with the user
-//! overlay `profile.user.json` (0.0.4's camelCase format; the overlay wins per code).
+//! Monitor profiles, in layers. `profile/generic.json` has the standard MCCS controls and does most of the work. A brand
+//! (`profile/brands/*.json`) holds only what differs, and may have variants for a family or model. A model we tested
+//! ourselves (`profile/p32p20.json`) stands alone instead. The user overlay `profile.user.json` (0.0.4's camelCase
+//! format) wins per code.
+//!
+//! A brand's names count only while its table has every value the monitor lists: otherwise the monitor uses the code in
+//! another way. Its private codes are `Suggested`: never written until the user says so (`accept`).
 
 use std::collections::BTreeMap;
 use std::io;
@@ -9,11 +14,29 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::display::DisplayInfo;
 use crate::engine::Timing;
 use crate::mccs::MonitorCapabilities;
 use crate::{hex, parse_hex};
 
-const EMBEDDED: &str = include_str!("profile/p32p20.json");
+/// Models with their own definitions, by EDID id.
+const MODELS: [(&str, &str); 1] = [(P32P20, include_str!("profile/p32p20.json"))];
+const GENERIC: &str = include_str!("profile/generic.json");
+/// From https://github.com/herostrat/hipp (MIT, see brands/LICENSE-hipp.txt), checked with scripts/check-profiles.py.
+pub(crate) const BRANDS: [&str; 5] = [
+    include_str!("profile/brands/dell.json"),
+    include_str!("profile/brands/hp.json"),
+    include_str!("profile/brands/lenovo.json"),
+    include_str!("profile/brands/lg.json"),
+    include_str!("profile/brands/samsung.json"),
+];
+const INPUT: u8 = 0x60;
+/// A laptop's own panel, whatever the model.
+const PANEL: &str = include_str!("profile/panel.json");
+/// The one model versions before several displays supported; their files belong to it.
+pub const P32P20: &str = "LEN62A2";
+/// Shared colour names, in menu order.
+const LOOKS: [&str; 4] = ["Warm", "Neutral", "Cool", "Custom"];
 const OVERLAY_FILE: &str = "profile.user.json";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -37,6 +60,8 @@ pub enum SafetyClass {
     ConfirmRequired,
     NeverWrite,
     ReadOnlyUntilNamed,
+    /// Known from other monitors of the brand; not written until the user accepts it for this one.
+    Suggested,
 }
 
 /// Monitor-tab group of an Advanced control. `None` on a definition = "More settings".
@@ -68,6 +93,8 @@ pub struct ControlDefinition {
     pub confirm_title: Option<String>,
     pub confirm_body: Option<String>,
     pub confirm_button: Option<String>,
+    /// The brand whose other monitors this came from; kept once accepted.
+    pub suggested_by: Option<String>,
 }
 
 impl ControlDefinition {
@@ -87,14 +114,26 @@ impl ControlDefinition {
             confirm_title: None,
             confirm_body: None,
             confirm_button: None,
+            suggested_by: None,
         }
+    }
+
+    /// Whether the labels cover every value the monitor lists. False means the code does something else there.
+    fn fits(&self, listed: Option<&Vec<u8>>) -> bool {
+        self.kind != ControlKind::Enum || listed.is_none_or(|l| l.iter().all(|v| self.value_labels.contains_key(v)))
     }
 
     /// Shown as a card: not Hidden and writable once named.
     pub fn is_visible(&self) -> bool {
         self.section != Section::Hidden
-            && !matches!(self.safety, SafetyClass::NeverWrite | SafetyClass::ReadOnlyUntilNamed)
+            && !matches!(self.safety, SafetyClass::NeverWrite | SafetyClass::ReadOnlyUntilNamed | SafetyClass::Suggested)
     }
+}
+
+/// The display name of a model with its own definitions.
+pub fn known_name(edid_id: &str) -> Option<String> {
+    let (_, text) = MODELS.iter().find(|(id, _)| id.eq_ignore_ascii_case(edid_id))?;
+    serde_json::from_str::<ProfileFile>(text).ok()?.display_name
 }
 
 /// One input button, in display order.
@@ -102,7 +141,7 @@ impl ControlDefinition {
 pub struct InputOption {
     pub code: u8,
     pub label: String,
-    /// "hdmi", "dp" or "usbc".
+    /// "hdmi", "dp", "usbc", "dvi", "vga" or "other".
     pub kind: String,
 }
 
@@ -117,6 +156,10 @@ pub struct Profile {
     pub colour_mode_order: Vec<u8>,
     /// The colour mode that enables the RGB gains.
     pub custom_colour_mode: u8,
+    /// Colour modes that mean the same on every monitor ("Neutral" → 0x05), for changing several at once.
+    pub looks: Vec<(String, u8)>,
+    /// The codes in the profile's own order.
+    pub control_order: Vec<u8>,
     /// Appended to "Your monitor kept brightness at {n}".
     pub brightness_lock_note: String,
     pub timing: Timing,
@@ -127,13 +170,59 @@ pub struct Profile {
 pub struct ProfileStore {
     dir: PathBuf,
     profile: Arc<Profile>,
-    embedded: Arc<BTreeMap<u8, ControlDefinition>>,
+    /// Each code's definitions from the most general layer to the most specific.
+    embedded: Arc<BTreeMap<u8, Vec<ControlDefinition>>>,
+    /// Inputs to show before the monitor has said which it has.
+    assumed_inputs: Vec<u8>,
 }
 
 impl ProfileStore {
-    pub fn new(user_dir: impl Into<PathBuf>) -> Self {
-        let file: ProfileFile = serde_json::from_str(EMBEDDED).expect("embedded profile is valid");
-        let embedded = file.controls.iter().filter_map(to_definition).map(|d| (d.code, d)).collect();
+    /// The definitions for the model `edid_id`, called `name` unless the model's own profile names it.
+    pub fn new(user_dir: impl Into<PathBuf>, edid_id: &str, name: &str) -> Self {
+        match MODELS.iter().find(|(id, _)| id.eq_ignore_ascii_case(edid_id)) {
+            Some((_, text)) => Self::embedded(text, vec![], user_dir.into(), edid_id, name),
+            None => Self::embedded(GENERIC, brand_layers(edid_id, name), user_dir.into(), edid_id, name),
+        }
+    }
+
+    /// The definitions for an attached display; a laptop's own panel has only brightness.
+    pub fn for_display(user_dir: impl Into<PathBuf>, info: &DisplayInfo) -> Self {
+        if info.built_in {
+            Self::embedded(PANEL, vec![], user_dir.into(), &info.edid_id, &info.name)
+        } else {
+            Self::new(user_dir, &info.edid_id, &info.name)
+        }
+    }
+
+    fn embedded(text: &str, layers: Vec<(String, Layer)>, dir: PathBuf, edid_id: &str, name: &str) -> Self {
+        let mut file: ProfileFile = serde_json::from_str(text).expect("embedded profile is valid");
+        let codes = |list: Option<Vec<String>>| -> Vec<u8> { list.unwrap_or_default().iter().filter_map(|c| parse_hex(c)).collect() };
+        let mut control_order: Vec<u8> = file.controls.iter().filter_map(|c| parse_hex(&c.code)).collect();
+        let assumed_inputs = codes(file.assumed_inputs);
+        let mut embedded: BTreeMap<u8, Vec<ControlDefinition>> =
+            file.controls.iter().filter_map(to_definition).map(|d| (d.code, vec![d])).collect();
+        let mut inputs: Vec<InputOption> = file.inputs.unwrap_or_default().iter().filter_map(to_input).collect();
+        for (brand, layer) in layers {
+            for input in layer.inputs.iter().filter_map(to_input) {
+                match inputs.iter_mut().find(|i| i.code == input.code) {
+                    Some(known) => *known = input,
+                    None => inputs.push(input),
+                }
+            }
+            for change in layer.controls {
+                let Some(code) = parse_hex(&change.code) else { continue };
+                let known = embedded.entry(code).or_default();
+                known.push(change.apply(known.last(), code, &brand));
+                if !control_order.contains(&code) {
+                    control_order.push(code);
+                }
+            }
+            file.looks = layer.looks.or(file.looks);
+            file.custom_colour_mode = layer.custom_colour_mode.or(file.custom_colour_mode);
+        }
+        for def in embedded.get_mut(&INPUT).into_iter().flatten() {
+            def.value_labels = inputs.iter().map(|i| (i.code, i.label.clone())).collect();
+        }
         let timing = file.quirks.and_then(|q| q.timing).map(|t| Timing {
             gap: Duration::from_millis(t.gap_ms),
             settle: Duration::from_millis(t.settle_ms),
@@ -142,18 +231,18 @@ impl ProfileStore {
             ..Timing::default()
         });
         let profile = Profile {
-            edid_id: file.edid_id,
-            display_name: file.display_name.unwrap_or_default(),
-            short_name: file.short_name.unwrap_or_default(),
-            inputs: file.inputs.unwrap_or_default().into_iter()
-                .filter_map(|i| Some(InputOption { code: parse_hex(&i.code)?, label: i.label, kind: i.kind }))
-                .collect(),
-            colour_mode_order: file.colour_mode_order.unwrap_or_default().iter().filter_map(|c| parse_hex(c)).collect(),
+            edid_id: edid_id.to_string(),
+            display_name: file.display_name.unwrap_or_else(|| name.to_string()),
+            short_name: file.short_name.unwrap_or_else(|| name.to_string()),
+            inputs,
+            colour_mode_order: codes(file.colour_mode_order),
             custom_colour_mode: file.custom_colour_mode.as_deref().and_then(parse_hex).unwrap_or(0x12),
+            looks: LOOKS.iter().filter_map(|l| Some((l.to_string(), parse_hex(file.looks.as_ref()?.get(*l)?)?))).collect(),
+            control_order,
             brightness_lock_note: file.brightness_lock_note.unwrap_or_default(),
             timing: timing.unwrap_or_default(),
         };
-        Self { dir: user_dir.into(), profile: Arc::new(profile), embedded: Arc::new(embedded) }
+        Self { dir, profile: Arc::new(profile), embedded: Arc::new(embedded), assumed_inputs }
     }
 
     pub fn profile(&self) -> &Arc<Profile> {
@@ -162,7 +251,7 @@ impl ProfileStore {
 
     /// A definition for every code in `caps`. Unknown codes become "Unknown 0xNN", Enum, Hidden, ReadOnlyUntilNamed.
     pub fn resolve(&self, caps: &MonitorCapabilities) -> BTreeMap<u8, ControlDefinition> {
-        let known = self.known();
+        let known = self.known(Some(caps));
         caps.vcp.keys().map(|&code| {
             let def = known.get(&code).cloned().unwrap_or_else(|| ControlDefinition::new(
                 code, format!("Unknown {}", hex(code)), ControlKind::Enum, Section::Hidden,
@@ -174,9 +263,10 @@ impl ProfileStore {
     /// Capabilities implied by the merged profile, for rendering before the monitor ever answered:
     /// Range is continuous, Enum allows its labelled values, Action allows 1.
     pub fn synthesize_capabilities(&self) -> MonitorCapabilities {
-        let vcp = self.known().into_values().map(|d| {
+        let vcp = self.known(None).into_values().filter(|d| d.safety != SafetyClass::Suggested).map(|d| {
             let values = match d.kind {
                 ControlKind::Range => None,
+                ControlKind::Enum if d.code == 0x60 && !self.assumed_inputs.is_empty() => Some(self.assumed_inputs.clone()),
                 ControlKind::Enum => Some(d.value_labels.keys().copied().collect()),
                 ControlKind::Action => Some(vec![1]),
             };
@@ -188,13 +278,33 @@ impl ProfileStore {
     /// Adds or replaces one definition in the user overlay. Codes the embedded profile marks NeverWrite
     /// (0xCA, 0xD6) can't be overridden.
     pub fn save_overlay(&self, def: &ControlDefinition) -> io::Result<()> {
-        if self.embedded.get(&def.code).is_some_and(|d| d.safety == SafetyClass::NeverWrite) {
+        if self.never_writes(def.code) {
             return Err(io::Error::new(io::ErrorKind::PermissionDenied, format!("{} can't be changed.", hex(def.code))));
         }
         let mut controls: Vec<ControlDefinition> =
             self.load_overlay().into_iter().filter(|d| d.code != def.code).collect();
         controls.push(def.clone());
         controls.sort_by_key(|d| d.code);
+        self.write_overlay(&controls)
+    }
+
+    /// Makes a suggested setting usable on this monitor, until `drop_suggestions`.
+    pub fn accept(&self, def: &ControlDefinition) -> io::Result<()> {
+        self.save_overlay(&ControlDefinition { safety: SafetyClass::Normal, ..def.clone() })
+    }
+
+    /// Back to not using any suggested setting. What the user named stays.
+    pub fn drop_suggestions(&self) -> io::Result<()> {
+        let mut controls = self.load_overlay();
+        controls.retain(|d| d.suggested_by.is_none());
+        self.write_overlay(&controls)
+    }
+
+    fn never_writes(&self, code: u8) -> bool {
+        self.embedded.get(&code).is_some_and(|l| l.iter().any(|d| d.safety == SafetyClass::NeverWrite))
+    }
+
+    fn write_overlay(&self, controls: &[ControlDefinition]) -> io::Result<()> {
         let file = ProfileFile {
             edid_id: self.profile.edid_id.clone(),
             controls: controls.iter().map(to_entry).collect(),
@@ -204,14 +314,19 @@ impl ProfileStore {
         std::fs::write(self.dir.join(OVERLAY_FILE), serde_json::to_string_pretty(&file).map_err(io::Error::other)?)
     }
 
-    /// Embedded definitions with the overlay applied. An overlay entry inherits the v2 presentation fields it lacks.
-    fn known(&self) -> BTreeMap<u8, ControlDefinition> {
-        let mut known = (*self.embedded).clone();
+    /// Embedded definitions with the overlay applied: for each code the most specific one that fits what the monitor
+    /// lists. An overlay entry inherits the v2 presentation fields it lacks.
+    fn known(&self, caps: Option<&MonitorCapabilities>) -> BTreeMap<u8, ControlDefinition> {
+        let mut known: BTreeMap<u8, ControlDefinition> = self.embedded.iter().filter_map(|(code, layers)| {
+            let listed = caps.and_then(|c| c.vcp.get(code)?.as_ref());
+            let general = layers.first().filter(|d| d.safety != SafetyClass::Suggested);
+            Some((*code, layers.iter().rev().find(|d| d.fits(listed)).or(general)?.clone()))
+        }).collect();
         for mut def in self.load_overlay() {
-            if let Some(base) = self.embedded.get(&def.code) {
-                if base.safety == SafetyClass::NeverWrite {
-                    continue;
-                }
+            if self.never_writes(def.code) {
+                continue;
+            }
+            if let Some(base) = known.get(&def.code) {
                 def.group = def.group.or(base.group);
                 def.description = def.description.or_else(|| base.description.clone());
                 def.icon = def.icon.or_else(|| base.icon.clone());
@@ -232,6 +347,46 @@ impl ProfileStore {
     }
 }
 
+/// The brand's layers for a monitor, the most specific last.
+fn brand_layers(edid_id: &str, name: &str) -> Vec<(String, Layer)> {
+    let maker = edid_id.get(..3).unwrap_or_default();
+    let name = name.to_lowercase();
+    BRANDS.iter()
+        .map(|text| serde_json::from_str::<BrandFile>(text).expect("embedded brand is valid"))
+        .filter(|b| b.makers.iter().any(|m| m.eq_ignore_ascii_case(maker)))
+        .flat_map(|b| {
+            let variants = b.variants.into_iter()
+                .filter(|v| v.names.iter().any(|n| name.contains(&n.to_lowercase()))
+                    || v.models.iter().any(|m| m.eq_ignore_ascii_case(edid_id)))
+                .map(|v| v.layer);
+            std::iter::once(b.layer).chain(variants).map(|l| (b.brand.clone(), l)).collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+fn to_input(i: &InputEntry) -> Option<InputOption> {
+    Some(InputOption { code: parse_hex(&i.code)?, label: i.label.clone(), kind: i.kind.clone() })
+}
+
+impl ControlChange {
+    /// This change on top of the layer below. A code no lower layer has is a private one of the brand.
+    fn apply(self, base: Option<&ControlDefinition>, code: u8, brand: &str) -> ControlDefinition {
+        let mut def = base.cloned().unwrap_or_else(|| ControlDefinition {
+            description: Some(format!("Other {brand} monitors have this. Not confirmed on yours")),
+            suggested_by: Some(brand.to_string()),
+            ..ControlDefinition::new(code, "", ControlKind::Enum, Section::Advanced, SafetyClass::Suggested, BTreeMap::new())
+        });
+        if let Some(values) = self.values {
+            def.value_labels = values.into_iter().filter_map(|(k, v)| Some((parse_hex(&k)?, v))).collect();
+        }
+        def.name = self.name.unwrap_or(def.name);
+        def.group = self.group.or(def.group);
+        def.icon = self.icon.or(def.icon);
+        def.description = self.description.or(def.description).filter(|d| !d.is_empty());
+        def
+    }
+}
+
 fn to_definition(e: &ControlEntry) -> Option<ControlDefinition> {
     let mut labels = BTreeMap::new();
     for (k, v) in e.values.iter().flatten() {
@@ -245,6 +400,7 @@ fn to_definition(e: &ControlEntry) -> Option<ControlDefinition> {
         confirm_title: e.confirm_title.clone(),
         confirm_body: e.confirm_body.clone(),
         confirm_button: e.confirm_button.clone(),
+        suggested_by: e.suggested_by.clone(),
         ..ControlDefinition::new(parse_hex(&e.code)?, e.name.clone(), e.kind, e.section, e.safety, labels)
     })
 }
@@ -264,7 +420,52 @@ fn to_entry(d: &ControlDefinition) -> ControlEntry {
         confirm_title: d.confirm_title.clone(),
         confirm_body: d.confirm_body.clone(),
         confirm_button: d.confirm_button.clone(),
+        suggested_by: d.suggested_by.clone(),
     }
+}
+
+/// A brand's differences from the global profile. Later variants win over earlier ones.
+#[derive(Deserialize)]
+struct BrandFile {
+    brand: String,
+    /// The makers' three letters in an EDID id.
+    makers: Vec<String>,
+    #[serde(flatten)]
+    layer: Layer,
+    #[serde(default)]
+    variants: Vec<Variant>,
+}
+
+/// A family (part of the name) or exact models (EDID ids).
+#[derive(Deserialize)]
+struct Variant {
+    #[serde(default)]
+    names: Vec<String>,
+    #[serde(default)]
+    models: Vec<String>,
+    #[serde(flatten)]
+    layer: Layer,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Layer {
+    inputs: Vec<InputEntry>,
+    custom_colour_mode: Option<String>,
+    looks: Option<BTreeMap<String, String>>,
+    controls: Vec<ControlChange>,
+}
+
+/// `values` replaces the whole table of the layer below; the other fields replace theirs when given.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ControlChange {
+    code: String,
+    name: Option<String>,
+    values: Option<BTreeMap<String, String>>,
+    group: Option<Group>,
+    description: Option<String>,
+    icon: Option<String>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -281,6 +482,10 @@ struct ProfileFile {
     colour_mode_order: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     custom_colour_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    looks: Option<BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    assumed_inputs: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     brightness_lock_note: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -312,6 +517,8 @@ struct ControlEntry {
     confirm_body: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     confirm_button: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    suggested_by: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]

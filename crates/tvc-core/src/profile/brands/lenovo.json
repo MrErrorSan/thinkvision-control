@@ -1,0 +1,28 @@
+{
+  "brand": "Lenovo",
+  "makers": ["LEN"],
+  "inputs": [
+    { "code": "0x13", "label": "HDMI 3", "kind": "hdmi" },
+    { "code": "0x14", "label": "HDMI 4", "kind": "hdmi" },
+    { "code": "0x21", "label": "DisplayPort 3", "kind": "dp" },
+    { "code": "0x22", "label": "DisplayPort 4", "kind": "dp" },
+    { "code": "0x31", "label": "USB-C", "kind": "usbc" },
+    { "code": "0x32", "label": "USB-C 2", "kind": "usbc" },
+    { "code": "0x33", "label": "USB-C 3", "kind": "usbc" }
+  ],
+  "controls": [
+    { "code": "0xDC", "values": {
+      "0x00": "Panel native", "0x01": "Image creation", "0x03": "Digital cinema", "0x05": "Video creation",
+      "0x06": "Low blue light", "0x07": "Web browsing", "0x08": "Gaming", "0x09": "Professional image" } },
+    { "code": "0x86", "name": "Aspect ratio", "group": "picture", "icon": "aspect", "values": {
+      "0x01": "No scaling", "0x02": "Full screen", "0x05": "Original aspect ratio", "0x0B": "4:3", "0x0F": "16:9", "0x10": "16:10" } },
+    { "code": "0xE0", "name": "Over Drive", "group": "picture", "icon": "overdrive", "values": {
+      "0x00": "Off", "0x01": "Normal", "0x02": "Extreme", "0x03": "Level 1", "0x04": "Level 2", "0x05": "Level 3",
+      "0x06": "Level 4", "0x07": "Level 5" } },
+    { "code": "0xEA", "name": "Dynamic Contrast", "group": "picture", "icon": "dyn-contrast", "values": {
+      "0x00": "Off", "0x01": "On" } },
+    { "code": "0xF9", "name": "Game mode", "group": "picture", "values": {
+      "0x00": "Off", "0x01": "FPS 1", "0x02": "FPS 2", "0x03": "Racing", "0x04": "RTS", "0x05": "Game 1", "0x06": "Game 2",
+      "0x07": "MOBA", "0x08": "Action", "0x09": "RPG", "0x0A": "Standard" } }
+  ]
+}

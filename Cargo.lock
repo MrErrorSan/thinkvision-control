@@ -4528,6 +4528,7 @@ version = "0.0.8"
 dependencies = [
  "libc",
  "tvc-core",
+ "windows",
  "windows-sys 0.61.2",
 ]
 

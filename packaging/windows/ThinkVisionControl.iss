@@ -48,6 +48,7 @@ Name: desktopicon; Description: "Create a desktop shortcut"; GroupDescription: "
 Source: "..\..\target\release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\..\crates\tvc-app\ui\fonts\LICENSE-FluentSystemIcons.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\crates\tvc-core\src\profile\brands\LICENSE-hipp.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
 ; Leftovers of the portable 0.0.1 and 0.0.2 exe, which Windows never listed under Apps: the Start menu shortcut it made

@@ -1,4 +1,5 @@
-//! DDC/CI over the kernel's i2c-dev nodes. Finds the target by EDID (manufacturer + product code) at 0x50, then talks
+//! DDC/CI over the kernel's i2c-dev nodes. Displays come from `/sys/class/drm`; the bus is the one whose
+//! EDID at 0x50 is the connector's. Then it talks
 //! MCCS at 0x37 with plain write/read. Each write–sleep–read sequence holds an advisory `flock` on the device file (what
 //! ddcutil 2.x locks too), so cooperating DDC clients don't interleave on the bus.
 
@@ -9,9 +10,10 @@ use std::path::Path;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use tvc_core::link::{LinkError, LinkFailure, MonitorLink, MonitorMatch, VcpReading};
+use tvc_core::display::Found;
+use tvc_core::link::{LinkError, LinkFailure, MonitorLink, VcpReading};
 
-use super::{bus_name, candidate_buses, is_ignorable_adapter};
+use super::{bus_name, candidate_buses, connector, is_ignorable_adapter};
 use crate::{ascii, edid, not_connected, packet};
 
 const REPLY_DELAY: Duration = Duration::from_millis(50); // spec minimum is 40 ms between request and reply
@@ -32,7 +34,8 @@ const I2C_SLAVE_FORCE: u32 = 0x0706;
 
 /// The i2c-dev link: one open device node while connected.
 pub(crate) struct I2cLink {
-    target: MonitorMatch,
+    /// The display's id.
+    target: String,
     held: Option<Bus>,
 }
 
@@ -42,7 +45,7 @@ struct Bus {
 }
 
 impl I2cLink {
-    pub(crate) fn new(target: MonitorMatch) -> Self {
+    pub(crate) fn new(target: String) -> Self {
         I2cLink { target, held: None }
     }
 
@@ -60,9 +63,12 @@ impl I2cLink {
 impl MonitorLink for I2cLink {
     fn connect(&mut self) -> Result<(), LinkFailure> {
         self.held = None;
-        let Some((pnp, product)) = self.target.pnp_and_product() else {
+        let Some(display) = crate::find_by_id(&self.target).filter(|d| !d.built_in) else {
             return Err(LinkFailure::NotFound);
         };
+        let connector = Path::new(&display.path);
+        let Some(wanted) = connector_edid(connector) else { return Err(LinkFailure::NotFound) };
+        let own = connector_bus(connector);
 
         let nodes = device_nodes();
         if nodes.is_empty() {
@@ -79,10 +85,15 @@ impl MonitorLink for I2cLink {
         let mut matches = Vec::new();
         for bus in candidate_buses(&probe, &linked) {
             match read_edid(&bus) {
-                Ok(Some(data)) if edid::matches(&data, pnp, product) => matches.push(bus),
+                Ok(Some(data)) if data[..] == wanted[..EDID_LEN] => matches.push(bus),
                 Err(e) if is_permission(e) => permission_denied = true,
                 _ => {}
             }
+        }
+
+        // Two identical monitors can have the same EDID: the connector's own bus tells them apart.
+        if let Some(own) = own.and_then(|own| matches.iter().find(|b| bus_name(b) == own).cloned()) {
+            matches = vec![own];
         }
 
         // Behind an MST hub the same EDID can show up on more than one bus while only one carries DDC/CI:
@@ -358,6 +369,44 @@ fn read_edid(device: &str) -> Result<Option<Vec<u8>>, i32> {
 }
 
 // ----- discovery -----
+
+/// The connected displays, from the DRM connectors. Needs no access to the I²C buses.
+pub(crate) fn find() -> Vec<Found> {
+    let Ok(entries) = fs::read_dir("/sys/class/drm") else { return Vec::new() };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let (connection, built_in) = connector(entry.file_name().to_str()?)?;
+            let path = entry.path();
+            if fs::read_to_string(path.join("status")).ok()?.trim() != "connected" {
+                return None;
+            }
+            let data = connector_edid(&path)?;
+            Some(Found {
+                edid_id: edid::model_id(&data)?,
+                serial: edid::serial(&data),
+                name: edid::name(&data).unwrap_or_default(),
+                connection,
+                built_in,
+                path: path.to_str()?.to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// The EDID the kernel read from a connector; None when it has none.
+fn connector_edid(connector: &Path) -> Option<Vec<u8>> {
+    fs::read(connector.join("edid")).ok().filter(|data| data.len() >= EDID_LEN)
+}
+
+/// The connector's own bus (`i2c-N`): its `ddc` link, or the DisplayPort AUX bus below it.
+fn connector_bus(connector: &Path) -> Option<String> {
+    let link = fs::read_link(connector.join("ddc")).ok().and_then(|t| t.file_name()?.to_str().map(str::to_owned));
+    link.filter(|name| name.starts_with("i2c-")).or_else(|| {
+        let names = fs::read_dir(connector).ok()?.flatten().filter_map(|e| e.file_name().into_string().ok());
+        names.into_iter().find(|name| name.starts_with("i2c-"))
+    })
+}
 
 /// All `/dev/i2c-*` nodes; none means the i2c-dev module isn't loaded.
 fn device_nodes() -> Vec<String> {

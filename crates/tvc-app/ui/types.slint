@@ -10,6 +10,7 @@ export struct Banner {
     title: string,
     message: string,
     action: string,   // button text; empty = no button
+    busy: bool,       // the button's work is running
 }
 
 // One input button. `this-pc` marks the input this PC is plugged into.
@@ -19,28 +20,44 @@ export struct InputItem {
     this-pc: bool,
 }
 
+// Rows that act on displays share these fields. `display`: a display's index, or -1 = every display shown (the row
+// that opens). `kid`: one display's row under such a row. `sub`: second line, in a warning colour when `warn`.
+
 // A continuous control (brightness, contrast, RGB gains).
 export struct RangeRow {
     code: int,
+    display: int,
     label: string,
     glyph: string,
+    sub: string,
+    warn: bool,
+    kid: bool,
+    expandable: bool,
+    expanded: bool,
     value: float,
     maximum: float,
     enabled: bool,
     revision: int,      // bump to push `value` into a slider the user has moved
 }
 
-export enum ControlKind { toggle, choice, action }
+// none = only opens to show the displays
+export enum ControlKind { toggle, choice, action, none }
 
-// One card on the Monitor tab, rendered from the profile.
+// A setting with a switch, a list or a button; rendered from the profile.
 export struct ControlRow {
     code: int,
+    display: int,
     kind: ControlKind,
+    key: string,        // the setting's name, the same on every display
     label: string,
-    description: string,
+    sub: string,
+    warn: bool,
     glyph: string,
-    options: [string],  // choice: value labels in profile order; toggle: [off, on]
-    index: int,         // selected option, -1 = unknown
+    kid: bool,
+    expandable: bool,
+    expanded: bool,
+    options: [string],  // choice: value labels
+    index: int,         // selected option, -1 = unknown; toggle: 0/1
     button: string,     // action: button text
     enabled: bool,
     revision: int,      // bump to push `index` back (e.g. the monitor refused a change)
@@ -51,10 +68,34 @@ export struct ControlGroup {
     rows: [ControlRow],
 }
 
+// One entry of the display picker. `state`: 0 connected, 1 needs attention, 2 not available.
+export struct DisplayItem {
+    display: int,
+    name: string,
+    detail: string,
+    glyph: string,
+    state: int,
+    selected: bool,
+}
+
 export struct PresetRow {
     name: string,
     glyph: string,
-    summary: string,    // "Brightness 80 · Contrast 70 · Neutral"
+    summary: string,    // "Brightness 80, contrast 70, Neutral"
+}
+
+// One display's Day or Night values.
+export struct PresetEdit {
+    display: int,
+    name: string,
+    warning: string,
+    enabled: bool,
+    brightness: float,
+    brightness-max: float,
+    has-contrast: bool,
+    contrast: float,
+    contrast-max: float,
+    revision: int,
 }
 
 export struct HotkeyRow {

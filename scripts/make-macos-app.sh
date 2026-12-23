@@ -40,7 +40,7 @@ rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 cp "$EXE_PATH" "$APP_DIR/Contents/MacOS/"
 cp "$ICON_SRC" "$APP_DIR/Contents/Resources/$ICON_NAME"
-cp LICENSE crates/tvc-app/ui/fonts/LICENSE-FluentSystemIcons.txt "$APP_DIR/Contents/Resources/"
+cp LICENSE crates/tvc-app/ui/fonts/LICENSE-FluentSystemIcons.txt crates/tvc-core/src/profile/brands/LICENSE-hipp.txt "$APP_DIR/Contents/Resources/"
 chmod +x "$APP_DIR/Contents/MacOS/$EXE_NAME"
 
 # LSUIElement = menu-bar app: no Dock icon and no app menu, from the first frame of launch.

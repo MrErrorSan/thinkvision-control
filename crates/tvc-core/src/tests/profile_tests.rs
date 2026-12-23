@@ -48,10 +48,18 @@ fn missing_vcp_section_or_bad_syntax_is_an_error() {
     assert!(mccs::parse("(a(b(vcp(10))))").is_err());
 }
 
+/// Newer HP monitors list codes inside codes. One list the app can't read must not cost the monitor its other controls.
+#[test]
+fn an_unreadable_list_only_loses_its_own_code() {
+    let caps = mccs::parse("(prot(monitor)vcp(10 12 60(0F 11) DC(00(01 02) 04) E9(1 2) CC(02 03)))").unwrap();
+    assert_eq!(caps.vcp.keys().copied().collect::<Vec<_>>(), [0x10, 0x12, 0x60, 0xCC]);
+    assert_eq!(mccs::parse("(vcp(vcp(10 60(01 11))))").unwrap().vcp[&0x60], Some(vec![0x01, 0x11]));
+}
+
 #[test]
 fn resolves_known_and_unknown_codes() {
     let dir = TempDir::new();
-    let controls = ProfileStore::new(dir.path()).resolve(&caps());
+    let controls = ProfileStore::new(dir.path(), "LEN62A2", "").resolve(&caps());
 
     let labels = &controls[&0x14].value_labels;
     for (code, label) in [(0x01, "DCI-P3"), (0x05, "Bluish"), (0x06, "Neutral"), (0x08, "Low Blue Light"), (0x0B, "sRGB"),
@@ -74,7 +82,7 @@ fn resolves_known_and_unknown_codes() {
 #[test]
 fn power_is_hidden_and_never_written() {
     let dir = TempDir::new();
-    let d6 = &ProfileStore::new(dir.path()).resolve(&caps())[&0xD6];
+    let d6 = &ProfileStore::new(dir.path(), "LEN62A2", "").resolve(&caps())[&0xD6];
     assert_eq!((d6.name.as_str(), d6.section, d6.safety), ("Power", Section::Hidden, SafetyClass::NeverWrite));
     assert!(!d6.is_visible());
 }
@@ -82,7 +90,7 @@ fn power_is_hidden_and_never_written() {
 #[test]
 fn profile_v2_fields() {
     let dir = TempDir::new();
-    let store = ProfileStore::new(dir.path());
+    let store = ProfileStore::new(dir.path(), "LEN62A2", "");
     let p = store.profile();
 
     assert_eq!((p.edid_id.as_str(), p.display_name.as_str(), p.short_name.as_str()), ("LEN62A2", "ThinkVision P32p-20", "P32p-20"));
@@ -111,10 +119,65 @@ fn profile_v2_fields() {
     assert!(embedded.values().filter_map(|d| d.icon.as_deref()).all(|i| glyphs.contains(&i)));
 }
 
+fn resolve(edid_id: &str, name: &str, vcp: &str) -> BTreeMap<u8, ControlDefinition> {
+    let dir = TempDir::new();
+    ProfileStore::new(dir.path(), edid_id, name).resolve(&mccs::parse(&format!("(vcp({vcp}))")).unwrap())
+}
+
+/// Each layer only changes what it names: a brand on top of the global profile, a family on top of the brand.
+#[test]
+fn a_brand_adds_to_the_global_profile() {
+    let dell = resolve("DEL41D9", "DELL U2723QE", "10 60(0F 11 1B 1C) DC(00 02 05) E4(00 01)");
+    assert_eq!(dell[&0x10].name, "Brightness");
+    assert_eq!((dell[&0x60].value_labels[&0x11].as_str(), dell[&0x60].value_labels[&0x1C].as_str()), ("HDMI", "USB-C 2"));
+    assert_eq!((dell[&0xDC].name.as_str(), dell[&0xDC].value_labels[&2].as_str()), ("Picture mode", "Multimedia"));
+    assert_eq!((dell[&0xE4].name.as_str(), dell[&0xE4].safety), ("Uniformity compensation", SafetyClass::Suggested));
+
+    assert_eq!(resolve("SAM7119", "Odyssey G5", "F8")[&0xF8].safety, SafetyClass::Suggested);
+    assert_eq!(resolve("SAM7119", "Other", "F8")[&0xF8].safety, SafetyClass::ReadOnlyUntilNamed);
+    assert_eq!(resolve("SAM02F5", "SyncMaster", "DC(01 05)")[&0xDC].value_labels[&5], "Entertain");
+    // Another maker, and one without a brand file.
+    assert_eq!(resolve("XYZ0001", "X", "DC(00 02)")[&0xDC].value_labels[&2], "Mixed");
+}
+
+/// A value the brand's table doesn't know means the monitor uses the code differently: wrong names are worse than none.
+#[test]
+fn a_brand_table_that_does_not_fit_is_not_used() {
+    let old = resolve("GSM5B55", "LG", "14(05 07 08 0B) F7(00 09)");
+    assert_eq!(old[&0x14].value_labels[&5], "6500 K");
+    assert_eq!(old[&0xF7].safety, SafetyClass::ReadOnlyUntilNamed);
+    let new = resolve("GSM5B55", "LG", "14(03 05 09 0B) F7(00 01 02 03)");
+    assert_eq!(new[&0x14].value_labels[&5], "Medium");
+    assert_eq!(new[&0xF7].safety, SafetyClass::Suggested);
+}
+
+/// The P32p-20 was tested by hand; the general Lenovo names are wrong for it.
+#[test]
+fn a_tested_model_ignores_its_brand() {
+    assert_eq!(resolve("LEN62A2", "P32p-20", "14(01 0F) F9")[&0x14].value_labels[&0x0F], "BT.709");
+    assert_eq!(resolve("LEN62A2", "P32p-20", "F9")[&0xF9].safety, SafetyClass::ReadOnlyUntilNamed);
+    assert_eq!(resolve("LEN0001", "Other", "F9")[&0xF9].safety, SafetyClass::Suggested);
+}
+
+/// A brand file may rename standard settings and suggest private ones, never touch power, resets, locks or service codes.
+#[test]
+fn brand_files_leave_risky_codes_alone() {
+    const NEVER: [&str; 13] = ["0x02", "0x04", "0x05", "0x06", "0x08", "0x0A", "0xB0", "0xC6", "0xCA", "0xD6", "0xE1", "0xFB", "0xFE"];
+    for text in crate::profile::BRANDS {
+        let file: serde_json::Value = serde_json::from_str(text).unwrap();
+        let layers = std::iter::once(&file).chain(file["variants"].as_array().into_iter().flatten());
+        for control in layers.flat_map(|l| l["controls"].as_array().into_iter().flatten()) {
+            let code = control["code"].as_str().unwrap();
+            assert!(!NEVER.contains(&code), "{} {code}", file["brand"]);
+            assert!(control["values"].as_object().unwrap().len() > 1, "{} {code}", file["brand"]);
+        }
+    }
+}
+
 #[test]
 fn synthesized_capabilities_follow_the_profile() {
     let dir = TempDir::new();
-    let caps = ProfileStore::new(dir.path()).synthesize_capabilities();
+    let caps = ProfileStore::new(dir.path(), "LEN62A2", "").synthesize_capabilities();
     assert_eq!(caps.vcp[&0x10], None);
     assert_eq!(caps.vcp[&0x60], Some(vec![0x0F, 0x11, 0x31]));
     assert_eq!(caps.vcp[&0x04], Some(vec![1]));
@@ -124,14 +187,14 @@ fn synthesized_capabilities_follow_the_profile() {
 #[test]
 fn overlay_names_a_vendor_code() {
     let dir = TempDir::new();
-    let store = ProfileStore::new(dir.path());
+    let store = ProfileStore::new(dir.path(), "LEN62A2", "");
     let labels = BTreeMap::from([(0, "Off".to_string()), (1, "Normal".to_string()), (2, "Extreme".to_string())]);
 
     store.save_overlay(&ControlDefinition::new(0xE0, "Over Drive", ControlKind::Enum, Section::Advanced, SafetyClass::Normal, labels))
         .unwrap();
     store.save_overlay(&ControlDefinition::new(0xEB, "Eco", ControlKind::Enum, Section::Advanced, SafetyClass::Normal, BTreeMap::new()))
         .unwrap();
-    let controls = ProfileStore::new(dir.path()).resolve(&caps());
+    let controls = ProfileStore::new(dir.path(), "LEN62A2", "").resolve(&caps());
 
     assert_eq!(controls[&0xE0].name, "Over Drive");
     assert_eq!(controls[&0xE0].safety, SafetyClass::Normal);
@@ -162,7 +225,7 @@ fn old_format_overlay_loads() {
 }"#;
     std::fs::write(dir.path().join("profile.user.json"), overlay).unwrap();
 
-    let controls = ProfileStore::new(dir.path()).resolve(&caps());
+    let controls = ProfileStore::new(dir.path(), "LEN62A2", "").resolve(&caps());
 
     assert_eq!(controls[&0xC8].name, "Game mode");
     assert_eq!(controls[&0xC8].value_labels[&1], "On");
@@ -177,7 +240,7 @@ fn overlay_can_never_make_osd_enable_or_power_writable() {
     { "code": "0xD6", "name": "Power", "kind": "Enum", "section": "Advanced", "safety": "Normal", "values": {} },
     { "code": "0xCA", "name": "OSD", "kind": "Enum", "section": "Advanced", "safety": "Normal", "values": {} } ] }"#;
     std::fs::write(dir.path().join("profile.user.json"), overlay).unwrap();
-    let store = ProfileStore::new(dir.path());
+    let store = ProfileStore::new(dir.path(), "LEN62A2", "");
 
     let controls = store.resolve(&caps());
     assert_eq!(controls[&0xD6].safety, SafetyClass::NeverWrite);
@@ -190,11 +253,11 @@ fn overlay_can_never_make_osd_enable_or_power_writable() {
 fn corrupt_overlay_is_ignored() {
     let dir = TempDir::new();
     std::fs::write(dir.path().join("profile.user.json"), "{ not json").unwrap();
-    assert_eq!(ProfileStore::new(dir.path()).resolve(&caps())[&0x10].name, "Brightness");
+    assert_eq!(ProfileStore::new(dir.path(), "LEN62A2", "").resolve(&caps())[&0x10].name, "Brightness");
 
     let bad_code = r#"{ "edidId": "LEN62A2", "controls": [
     { "code": "0xC8", "name": "Game mode", "kind": "Enum", "section": "Advanced", "safety": "Normal" },
     { "code": "0xZZ", "name": "x", "kind": "Enum", "section": "Main", "safety": "Normal" } ] }"#;
     std::fs::write(dir.path().join("profile.user.json"), bad_code).unwrap();
-    assert_eq!(ProfileStore::new(dir.path()).resolve(&caps())[&0xC8].name, "Unknown 0xC8");
+    assert_eq!(ProfileStore::new(dir.path(), "LEN62A2", "").resolve(&caps())[&0xC8].name, "Unknown 0xC8");
 }

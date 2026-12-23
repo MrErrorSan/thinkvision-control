@@ -1,0 +1,7 @@
+{
+  "edidId": "",
+  "quirks": { "timing": { "gapMs": 0, "settleMs": 100, "retryMs": 100, "attempts": 2 } },
+  "controls": [
+    { "code": "0x10", "name": "Brightness", "kind": "Range", "section": "Main", "safety": "Normal", "icon": "brightness" }
+  ]
+}

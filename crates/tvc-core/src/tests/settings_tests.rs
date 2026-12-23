@@ -18,7 +18,7 @@ fn missing_file_gives_defaults() {
     assert_eq!(s.hotkeys[&Action::ContrastUp], "Ctrl+Alt+Left");
     assert_eq!(s.hotkeys[&Action::ContrastDown], "Ctrl+Alt+Right");
     assert_eq!(s.hotkeys.len(), Action::ALL.len());
-    assert_eq!(s.night, Preset { name: "Night".into(), brightness: 0, contrast: 70, colour_mode: None });
+    assert_eq!(s.night, Preset { name: "Night".into(), brightness: 30,contrast: 70, colour_mode: None });
     assert_eq!(s.day, Preset { name: "Day".into(), brightness: 60, contrast: 70, colour_mode: None });
     assert_eq!(s.this_machine_input, 0x11);
     assert!(!s.background_mode); // new installs exit on close

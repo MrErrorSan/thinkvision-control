@@ -60,8 +60,8 @@ fn first_verb_wins_and_a_malformed_first_verb_shows() {
 #[test]
 fn startup_flag_combines_with_a_command() {
     assert_eq!(parse(&["--startup", "--input", "usb-c"]),
-        Parsed { command: CliCommand::Input(Some(0x31)), startup: true, json: false });
-    assert_eq!(parse(&["--startup"]), Parsed { command: CliCommand::Show, startup: true, json: false });
+        Parsed { command: CliCommand::Input(Some(0x31)), startup: true, json: false, display: None });
+    assert_eq!(parse(&["--startup"]), Parsed { command: CliCommand::Show, startup: true, json: false, display: None });
 }
 
 #[test]
@@ -87,10 +87,10 @@ fn malformed_get_shows_and_first_verb_still_wins() {
 #[test]
 fn json_combines_with_any_verb() {
     assert_eq!(parse(&["--get", "all", "--json"]),
-        Parsed { command: CliCommand::Get(GetTarget::All), startup: false, json: true });
+        Parsed { command: CliCommand::Get(GetTarget::All), startup: false, json: true, display: None });
     assert_eq!(parse(&["--JSON", "--preset=night"]),
-        Parsed { command: CliCommand::Preset { night: true }, startup: false, json: true });
-    assert_eq!(parse(&["--json"]), Parsed { command: CliCommand::Show, startup: false, json: true });
+        Parsed { command: CliCommand::Preset { night: true }, startup: false, json: true, display: None });
+    assert_eq!(parse(&["--json"]), Parsed { command: CliCommand::Show, startup: false, json: true, display: None });
     assert!(!parse(&["--input", "dp"]).json);
 }
 
@@ -147,7 +147,7 @@ fn a_lone_url_argument_is_a_verb() {
     assert_eq!(command(&["THINKVISION:input/this"]), CliCommand::Input(None));
     assert_eq!(command(&["thinkvision://nonsense"]), CliCommand::Show);
     assert_eq!(parse(&["--startup", "thinkvision://get/all", "--json"]),
-        Parsed { command: CliCommand::Get(GetTarget::All), startup: true, json: true });
+        Parsed { command: CliCommand::Get(GetTarget::All), startup: true, json: true, display: None });
 }
 
 #[test]
@@ -161,4 +161,15 @@ fn exit_codes_follow_powertoys() {
     assert_eq!(exit_code(None, true), 8);
     assert_eq!(exit_code(None, false), 1);
     assert_eq!(exit_code(Some(ResultKind::Ok), false), 0);
+}
+
+#[test]
+fn display_flag_and_list() {
+    let p = parse(&["--display", "HP E243", "--step", "brightness=+5"]);
+    assert_eq!((p.command, p.display.as_deref()), (CliCommand::Step { code: 0x10, delta: 5 }, Some("HP E243")));
+    let p = parse(&["--preset=night", "--display=all"]);
+    assert_eq!((p.command, p.display.as_deref()), (CliCommand::Preset { night: true }, Some("all")));
+    // A forgotten name must be an error, not "every display".
+    assert_eq!(parse(&["--preset", "night", "--display"]).display.as_deref(), Some(""));
+    assert_eq!(parse(&["--list", "--json"]).command, CliCommand::List);
 }

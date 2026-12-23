@@ -1,5 +1,5 @@
 //! Per-OS DDC/CI backends behind `tvc_core::link::MonitorLink`: dxva2 on Windows, i2c-dev on Linux, IOAVService on
-//! macOS (Apple Silicon). [`open`] picks the one for the OS this was built for.
+//! macOS (Apple Silicon). [`displays`] lists what is attached and [`open`] talks to one of them.
 //!
 //! The pure parts (packet framing, EDID, Linux bus ordering, macOS service rules) compile everywhere so their tests run
 //! on any OS; only the FFI modules are `cfg`-gated.
@@ -11,11 +11,57 @@ pub mod packet;
 
 #[cfg(windows)]
 mod dxva2;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod panel;
 
-use tvc_core::link::{LinkError, LinkFailure, MonitorLink, MonitorMatch, VcpReading};
+use tvc_core::display::{identify, DisplayInfo};
+use tvc_core::link::{LinkError, LinkFailure, MonitorLink, VcpReading};
 
-/// The DDC link for this OS. Never fails: [`MonitorLink::connect`] reports what's wrong.
-pub fn open(target: MonitorMatch) -> Box<dyn MonitorLink> {
+/// The displays attached now, external ones first. Quick, and never talks DDC/CI.
+pub fn displays() -> Vec<DisplayInfo> {
+    #[cfg(windows)]
+    let found = dxva2::find();
+    #[cfg(target_os = "linux")]
+    let found = linux::find();
+    #[cfg(target_os = "macos")]
+    let found = macos::find();
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    let found = Vec::new();
+    identify(found)
+}
+
+/// The `path` of the display under the mouse pointer, where the OS says (Windows).
+pub fn path_at_pointer() -> Option<String> {
+    #[cfg(windows)]
+    return dxva2::path_at_pointer();
+    #[cfg(not(windows))]
+    None
+}
+
+/// Whether [`watch_built_in`] works on this OS.
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+pub const CAN_WATCH_BUILT_IN: bool = panel::CAN_WATCH;
+
+/// Calls `changed`, on another thread, with the built-in screen's brightness in percent whenever it changes: by the
+/// laptop's keys, in the system's settings, or by this app.
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+pub fn watch_built_in(changed: impl Fn(u16) + Send + 'static) {
+    panel::watch(changed);
+}
+
+/// The attached display with this id. Looked up on every connect, so it is found again on another port.
+#[allow(dead_code)]
+pub(crate) fn find_by_id(id: &str) -> Option<DisplayInfo> {
+    displays().into_iter().find(|d| d.id == id)
+}
+
+/// The link to a display from [`displays`]. Never fails: [`MonitorLink::connect`] reports what's wrong.
+pub fn open(info: &DisplayInfo) -> Box<dyn MonitorLink> {
+    let target = info.id.clone();
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    if info.built_in {
+        return Box::new(panel::PanelLink::new(target));
+    }
     #[cfg(windows)]
     let link = dxva2::Dxva2Link::new(target);
     #[cfg(target_os = "linux")]

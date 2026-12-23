@@ -1,0 +1,20 @@
+{
+  "brand": "HP",
+  "makers": ["HPN", "HWP"],
+  "controls": [
+    { "code": "0x14", "values": {
+      "0x01": "sRGB", "0x02": "Native", "0x03": "4000 K", "0x04": "5000 K", "0x05": "6500 K", "0x06": "7500 K",
+      "0x07": "8200 K", "0x08": "9300 K", "0x09": "10000 K", "0x0A": "11500 K", "0x0B": "User", "0x0C": "User 2", "0x0D": "User 3",
+      "0x0E": "Reading", "0x0F": "Night" } },
+    { "code": "0xDC", "values": {
+      "0x00": "Text", "0x02": "Custom", "0x03": "Movie", "0x04": "Photo", "0x05": "Gaming", "0x06": "HP Enhance+",
+      "0x07": "Low Blue Light", "0x08": "Reading", "0x09": "Night", "0x0A": "Technicolor", "0x0B": "Multimedia",
+      "0x0C": "Warm", "0x0D": "Neutral", "0x0E": "Cool" } },
+    { "code": "0xE5", "name": "Colour gamut", "group": "picture", "values": {
+      "0x00": "Full", "0x01": "sRGB", "0x02": "BT.709", "0x03": "Adobe RGB", "0x04": "Rec. 601", "0x05": "DCI-P3",
+      "0x06": "Custom 1", "0x07": "Custom 2", "0x08": "Custom 3", "0x09": "Custom 4", "0x0A": "Custom 5",
+      "0x0B": "Custom 6", "0x0C": "Custom 7", "0x0E": "DCI-M" } },
+    { "code": "0xEA", "name": "Dynamic Contrast", "group": "picture", "icon": "dyn-contrast", "values": {
+      "0x00": "Off", "0x01": "On" } }
+  ]
+}

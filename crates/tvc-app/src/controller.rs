@@ -1,5 +1,6 @@
 //! The UI-thread side of the app. Owns what the window, tray, hotkeys and OSD show, turns their actions into engine
 //! commands, and routes engine events back by origin: window → card notes and toasts; hotkey, tray, CLI → OSD.
+//! Every display has its own engine; `engines[i]` belongs to `State::displays[i]`.
 //!
 //! Background-mode rules (measured on Slint): the main window is dropped on
 //! close and rebuilt on open; values are pushed into it only while it is shown; the OSD window is kept.
@@ -8,37 +9,51 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use tvc_core::cli::{self as tvc_cli, CliCommand, GetTarget};
+use tvc_core::cli::{self as tvc_cli, CliCommand, GetTarget, Parsed};
+use tvc_core::crash::Marker;
+use tvc_core::display::DisplayInfo;
 use tvc_core::engine::{
-    Command, EngineHandle, Event, FinderEvent, MonitorStatus, Origin, PowerState, ResolvedControls, WriteOutcome, WriteResult,
+    Command, Engine, EngineHandle, Event, FinderEvent, MonitorStatus, Origin, PowerState, WriteOutcome, WriteResult,
 };
+use tvc_core::hotkey::{Action, Gesture};
+use tvc_core::link::{LinkFailure, MonitorLink};
+use tvc_core::log;
+use tvc_core::profile::{ControlDefinition, ControlKind, ProfileStore, SafetyClass, Section};
 use tvc_core::result::ResultKind;
 use tvc_core::schedule::{self, AutoMode, Phase};
-use tvc_core::finder::CodeChange;
-use tvc_core::hotkey::{Action, Gesture};
-use tvc_core::link::{LinkFailure, VcpReading};
-use tvc_core::profile::{ControlDefinition, ControlKind, Profile, SafetyClass, Section};
-use tvc_core::store::{Preset, Settings, SettingsStore};
-use tvc_core::log;
+use tvc_core::store::{display_dir, BackupStore, Preset, SettingsStore, Target, ALL_DISPLAYS};
 
-use crate::osd::{Content, OsdHost};
 use crate::localtime;
+use crate::osd::{Content, OsdHost};
 use crate::platform;
 use crate::platform::monitor_events::SystemEvent;
-use crate::view::{self, glyph, BRIGHTNESS, COLOUR_MODE, CONTRAST, DISPLAY_CODES, INPUT};
+use crate::state::{Display, FinderState, Shown, State};
+use crate::view::{self, glyph, BRIGHTNESS, COLOUR_MODE, CONTRAST, INPUT};
 use crate::{App, Dialog, MainWindow, Severity, ShortcutEditor, Tray};
 
 const POLL_EVERY: Duration = Duration::from_secs(3);
+/// Looks for displays while the window is open, for the times the OS doesn't say one came or went.
+const SCAN_EVERY: Duration = Duration::from_secs(5);
+/// More looks after a display event: a dock can take seconds to bring its displays up.
+const SCAN_AGAIN: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(8)];
 const BANNER_HOLD: Duration = Duration::from_secs(1);
 const KEY_DEBOUNCE: Duration = Duration::from_millis(300);
 const TOAST_FOR: Duration = Duration::from_millis(2500);
 const HOTKEY_STEP: i32 = 5;
+/// What Windows does to a laptop's screen per press.
+const BRIGHTNESS_KEY_STEP: i32 = 10;
+const KEY_REPEAT: Duration = Duration::from_millis(300);
 const AUTO_EVERY: Duration = Duration::from_secs(60);
+/// A laptop brightness change this soon after the app set it is the app's own.
+const OWN_CHANGE: Duration = Duration::from_secs(1);
+/// A command-line run gives up after this.
+const HEADLESS_LIMIT: Duration = Duration::from_secs(10);
 
 thread_local! {
     static APP: RefCell<Option<Rc<Controller>>> = const { RefCell::new(None) };
@@ -59,18 +74,18 @@ pub fn uninstall() -> Option<Rc<Controller>> {
     APP.with(|a| a.borrow_mut().take())
 }
 
-#[derive(Default)]
-pub struct FinderState {
-    pub busy: bool,
-    pub status: Option<(Severity, String)>,
-    pub snapshot_count: Option<usize>,
-    pub changes: Vec<CodeChange>,
-    pub selected: Option<usize>,
-    pub name: String,
-    /// (value, caption, label) rows of the naming form.
-    pub values: Vec<(u16, String, String)>,
-    /// Bumped whenever the naming form is refilled, so the UI resets its text fields.
-    pub form: i32,
+type OpenLink = dyn Fn(&DisplayInfo) -> Box<dyn MonitorLink>;
+
+/// Where displays come from: the OS, or the demo.
+pub struct Backend {
+    pub list: Arc<dyn Fn() -> Vec<DisplayInfo> + Send + Sync>,
+    pub open: Box<OpenLink>,
+}
+
+impl Backend {
+    pub fn real() -> Self {
+        Self { list: Arc::new(tvc_ddc::displays), open: Box::new(tvc_ddc::open) }
+    }
 }
 
 struct EditorState {
@@ -81,63 +96,60 @@ struct EditorState {
     held: (bool, bool, bool, bool),
 }
 
-pub struct State {
-    pub settings: Settings,
-    pub profile: Arc<Profile>,
-    pub controls: Option<Arc<ResolvedControls>>,
-    pub values: BTreeMap<u8, VcpReading>,
-    pub status: MonitorStatus,
-    pub failure: Option<LinkFailure>,
-    /// What the banner shows: non-connected states wait `BANNER_HOLD` so the bar never flashes.
-    pub shown_status: (Option<MonitorStatus>, Option<LinkFailure>),
-    pub range_note: String,
-    pub notes: BTreeMap<u8, String>,
-    pub revisions: BTreeMap<u8, i32>,
-    pub restore_text: String,
-    pub setup_hints: Vec<platform::setup::Hint>,
-    pub hotkeys_available: bool,
-    pub failed_hotkeys: Vec<Action>,
-    pub finder: FinderState,
-    /// Display off, session locked or PC asleep: the engine sends nothing.
-    pub asleep: bool,
-    /// Started after a crash during a risky monitor operation: no writes until the user leaves it.
-    pub safe_mode: bool,
-    /// Last error from the Automatic Day/Night form, shown under it.
-    pub auto_note: String,
-    /// "Try again" was pressed: the banner shows progress until the status changes or 16 s pass.
-    pub retrying: bool,
+struct Running {
+    engine: EngineHandle,
+    marker: Marker,
 }
 
-impl State {
-    pub fn def(&self, code: u8) -> Option<&ControlDefinition> {
-        self.controls.as_ref()?.controls.get(&code)
+/// What the PC is doing; sent to every engine, also to one started later.
+#[derive(Default)]
+struct Power {
+    display_off: bool,
+    locked: bool,
+    suspended: bool,
+}
+
+impl Power {
+    fn note(&mut self, state: PowerState) {
+        match state {
+            PowerState::DisplayOff => self.display_off = true,
+            PowerState::DisplayOn => self.display_off = false,
+            PowerState::Locked => self.locked = true,
+            PowerState::Unlocked => self.locked = false,
+            PowerState::Suspending => self.suspended = true,
+            PowerState::Resumed => self.suspended = false,
+        }
     }
 
-    pub fn value(&self, code: u8) -> Option<u16> {
-        self.values.get(&code).map(|r| r.current)
+    fn states(&self) -> impl Iterator<Item = PowerState> {
+        [(self.display_off, PowerState::DisplayOff), (self.locked, PowerState::Locked), (self.suspended, PowerState::Suspending)]
+            .into_iter()
+            .filter_map(|(on, state)| on.then_some(state))
     }
+}
 
-    pub fn firmware(&self) -> Option<&str> {
-        self.controls.as_ref()?.firmware.as_deref()
-    }
+/// The engines the watcher thread tells about power changes directly: the UI thread may not run again before sleep.
+#[derive(Default)]
+struct Wires {
+    senders: Vec<Sender<Command>>,
+    power: Power,
+}
 
-    pub fn revision(&self, code: u8) -> i32 {
-        self.revisions.get(&code).copied().unwrap_or(0)
-    }
-
-    fn bump(&mut self, code: u8) {
-        *self.revisions.entry(code).or_default() += 1;
-    }
-
-    fn input_label(&self, code: u16) -> String {
-        view::inputs(self).into_iter().find(|(c, _)| *c == code).map(|(_, l)| l).unwrap_or_else(|| format!("0x{code:02X}"))
-    }
+/// One display's part of a command-line result.
+struct Line {
+    display: usize,
+    text: String,
+    json: String,
+    exit: i32,
 }
 
 type Pending = Box<dyn FnOnce(&Rc<Controller>)>;
 
 pub struct Controller {
-    engine: EngineHandle,
+    backend: Backend,
+    engines: RefCell<Vec<Option<Running>>>,
+    wires: Arc<Mutex<Wires>>,
+    data_dir: PathBuf,
     store: SettingsStore,
     st: RefCell<State>,
     window: RefCell<Option<MainWindow>>,
@@ -147,56 +159,60 @@ pub struct Controller {
     confirm: RefCell<Option<Pending>>,
     editor: RefCell<Option<EditorState>>,
     poll: slint::Timer,
+    scan_timer: slint::Timer,
+    scanning: Cell<bool>,
+    /// A look was asked for while one was running: its answer may already be out of date.
+    scan_again: Cell<bool>,
     banner_hold: slint::Timer,
     toast: slint::Timer,
-    debounce: RefCell<HashMap<u8, slint::Timer>>,
+    /// By (row's display, code).
+    debounce: RefCell<HashMap<(i32, u8), slint::Timer>>,
     scheme: i32,
     /// `--demo`: never touch the real autostart entry.
     demo: bool,
     /// A one-shot CLI run with no resident app: exit after the OSD.
     headless: Cell<bool>,
-    /// Verbs that arrived before the first connect attempt finished.
-    pending_cli: RefCell<Vec<CliCommand>>,
+    /// A headless `--get`: change nothing, not even the settings file.
+    read_only: Cell<bool>,
+    /// Verbs waiting for the displays to be found and answer.
+    pending_cli: RefCell<Vec<Parsed>>,
+    /// The headless run's results so far, and how many displays owe one.
+    lines: RefCell<(usize, Vec<Line>)>,
     watcher: RefCell<Option<platform::monitor_events::Watcher>>,
     /// `--json` for command-line output.
     json: Cell<bool>,
     /// Process exit code for a headless run.
     exit_code: Cell<i32>,
     auto_timer: slint::Timer,
-    /// The Day/Night phase last applied by the schedule; a preset is applied only when it changes.
-    auto_phase: Cell<Option<Phase>>,
-    /// The one live capability read per run has been asked for.
-    caps_requested: Cell<bool>,
+    /// The displays the last shortcut, tray or command-line action went to, and whether one of them refused it: the
+    /// OSD sums them up.
+    asked: RefCell<(Vec<usize>, bool)>,
+    laptop: Laptop,
+    /// Runs while a keyboard's brightness key is held.
+    key_repeat: slint::Timer,
+}
+
+/// The laptop screen's brightness, while its keys move the monitors too.
+#[derive(Default)]
+struct Laptop {
+    watching: Cell<bool>,
+    /// The last one heard of, in percent.
+    level: Cell<Option<i32>>,
+    /// When the app itself last changed it: monitors don't follow that.
+    ours: Cell<Option<Instant>>,
 }
 
 impl Controller {
-    pub fn new(engine: EngineHandle, profile: Arc<Profile>, data_dir: PathBuf, scheme: i32, demo: bool) -> Rc<Self> {
+    pub fn new(backend: Backend, data_dir: PathBuf, scheme: i32, demo: bool) -> Rc<Self> {
         let store = SettingsStore::new(&data_dir);
         let settings = store.load();
         Rc::new(Self {
-            engine,
+            backend,
+            engines: RefCell::new(vec![]),
+            wires: Arc::default(),
+            data_dir,
             store,
-            st: RefCell::new(State {
-                settings,
-                profile,
-                controls: None,
-                values: BTreeMap::new(),
-                status: MonitorStatus::Connecting,
-                failure: None,
-                shown_status: (None, None),
-                range_note: String::new(),
-                notes: BTreeMap::new(),
-                revisions: BTreeMap::new(),
-                restore_text: "Put back the settings saved before the last reset".into(),
-                setup_hints: vec![],
-                hotkeys_available: true,
-                failed_hotkeys: vec![],
-                finder: FinderState::default(),
-                asleep: false,
-                safe_mode: false,
-                auto_note: String::new(),
-                retrying: false,
-            }),
+            st: RefCell::new(State::new(settings)),
             window: RefCell::new(None),
             osd: Rc::new(RefCell::new(OsdHost::default())),
             tray: RefCell::new(None),
@@ -204,19 +220,25 @@ impl Controller {
             confirm: RefCell::new(None),
             editor: RefCell::new(None),
             poll: slint::Timer::default(),
+            scan_timer: slint::Timer::default(),
+            scanning: Cell::new(false),
+            scan_again: Cell::new(false),
             banner_hold: slint::Timer::default(),
             toast: slint::Timer::default(),
             debounce: RefCell::new(HashMap::new()),
             scheme,
             demo,
             headless: Cell::new(false),
+            read_only: Cell::new(false),
             pending_cli: RefCell::new(vec![]),
+            lines: RefCell::default(),
             watcher: RefCell::new(None),
             json: Cell::new(false),
             exit_code: Cell::new(0),
             auto_timer: slint::Timer::default(),
-            auto_phase: Cell::new(None),
-            caps_requested: Cell::new(false),
+            asked: RefCell::default(),
+            laptop: Laptop::default(),
+            key_repeat: slint::Timer::default(),
         })
     }
 
@@ -224,16 +246,182 @@ impl Controller {
         self.st.borrow().settings.background_mode
     }
 
-    pub fn send(&self, command: Command) {
-        self.engine.send(command);
-    }
-
     pub fn exit_code(&self) -> i32 {
         self.exit_code.get()
     }
 
-    pub fn into_engine(self: Rc<Self>) -> Option<EngineHandle> {
-        Rc::try_unwrap(self).ok().map(|c| c.engine)
+    /// Stops every engine. An orderly exit, even one that cut a capability read short, is not a crash.
+    pub fn shut_down(self: Rc<Self>) {
+        let engines: Vec<Running> = self.engines.borrow_mut().drain(..).flatten().collect();
+        std::thread::scope(|s| {
+            for running in engines {
+                s.spawn(move || {
+                    running.engine.shutdown();
+                    running.marker.clear();
+                });
+            }
+        });
+    }
+
+    fn send(&self, display: usize, command: Command) {
+        let writes = matches!(
+            command,
+            Command::Set { .. } | Command::Step { .. } | Command::DragTo { .. } | Command::EndDrag { .. } | Command::ApplyPreset { .. }
+        );
+        if writes && self.st.borrow().displays[display].info.built_in {
+            self.laptop.ours.set(Some(Instant::now()));
+        }
+        if let Some(Some(running)) = self.engines.borrow().get(display) {
+            running.engine.send(command);
+        }
+    }
+
+    fn send_all(&self, command: Command) {
+        for running in self.engines.borrow().iter().flatten() {
+            running.engine.send(command.clone());
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Displays
+
+    /// Looks for displays off the UI thread, then [`Self::apply_scan`].
+    fn scan(&self) {
+        if self.scanning.replace(true) {
+            self.scan_again.set(true);
+            return;
+        }
+        let list = self.backend.list.clone();
+        std::thread::spawn(move || {
+            let found = list();
+            let _ = slint::invoke_from_event_loop(move || {
+                with(|c| {
+                    c.scanning.set(false);
+                    if c.scan_again.replace(false) {
+                        c.scan();
+                    }
+                    c.apply_scan(found);
+                })
+            });
+        });
+    }
+
+    fn asleep(&self) -> bool {
+        self.wires.lock().is_ok_and(|w| w.power.states().next().is_some())
+    }
+
+    /// While the displays are off or the PC sleeps, the OS may list none of them: look again on wake instead.
+    fn scan_unless_asleep(&self) {
+        if !self.asleep() {
+            self.scan();
+        }
+    }
+
+    fn apply_scan(self: &Rc<Self>, found: Vec<DisplayInfo>) {
+        let mut start = self.note_displays(found);
+        // Also those a command-line run listed but didn't need, now that the app stays.
+        let engines = self.engines.borrow();
+        let running = |i: usize| engines.get(i).is_some_and(Option::is_some);
+        start.extend(self.st.borrow().present().into_iter().filter(|i| !running(*i) && !start.contains(i)).collect::<Vec<_>>());
+        drop(engines);
+        for i in start {
+            self.start_engine(i);
+            if self.window.borrow().is_some() {
+                self.send(i, Command::KeepTrying(true));
+            }
+        }
+        self.flush_cli();
+        self.update_tray();
+        self.render();
+    }
+
+    /// Updates the list of displays; returns the ones that are new or back.
+    fn note_displays(&self, found: Vec<DisplayInfo>) -> Vec<usize> {
+        let mut st = self.st.borrow_mut();
+        st.scanned = true;
+        for d in st.displays.iter_mut().filter(|d| d.present && found.iter().all(|f| f.id != d.info.id)) {
+            log::write(&format!("{} was unplugged", d.info.name));
+            d.present = false;
+        }
+        let mut changed = vec![];
+        for info in found {
+            match st.displays.iter().position(|d| d.info.id == info.id) {
+                Some(i) if st.displays[i].present && st.displays[i].info.path == info.path => st.displays[i].info = info,
+                Some(i) => {
+                    log::write(&format!("{} is back ({:?})", info.name, info.connection));
+                    st.displays[i].plugged_in_again(info);
+                    changed.push(i);
+                }
+                None => {
+                    log::write(&format!("Found {} ({}, {:?})", info.name, info.edid_id, info.connection));
+                    let display = Display::new(info, &self.data_dir);
+                    st.displays.push(display);
+                    changed.push(st.displays.len() - 1);
+                }
+            }
+        }
+        changed
+    }
+
+    /// Connects display `i`: starts its engine, or wakes the one it had before it was unplugged.
+    fn start_engine(&self, i: usize) {
+        let mut engines = self.engines.borrow_mut();
+        if engines.len() <= i {
+            engines.resize_with(i + 1, || None);
+        }
+        if let Some(running) = &engines[i] {
+            running.engine.send(Command::RecheckAfterEvent);
+            return;
+        }
+        let info = self.st.borrow().displays[i].info.clone();
+        let dir = display_dir(&self.data_dir, &info.id, &info.edid_id);
+        let _ = std::fs::create_dir_all(&dir);
+        // A marker left by a crash during a risky monitor operation starts this display in safe mode.
+        let marker = Marker::new(&dir);
+        let safe_mode = marker.left_over().inspect(|op| log::write(&format!("Safe mode for {}: crashed during {op}", info.name))).is_some();
+        marker.clear();
+        let profiles = ProfileStore::for_display(&dir, &info);
+        let timing = profiles.profile().timing.clone();
+        let sink = Box::new(move |event| {
+            let _ = slint::invoke_from_event_loop(move || with(|c| c.on_event(i, event)));
+        });
+        let engine = Engine::spawn((self.backend.open)(&info), profiles, dir, timing, safe_mode, sink);
+        if let Ok(mut wires) = self.wires.lock() {
+            wires.power.states().for_each(|p| engine.send(Command::Power(p)));
+            wires.senders.push(engine.sender());
+        }
+        engine.send(Command::Connect);
+        if !self.headless.get() {
+            engine.send(Command::RequestReconnect);
+        }
+        engines[i] = Some(Running { engine, marker });
+    }
+
+    fn pick_display(self: &Rc<Self>, display: i32) {
+        {
+            let mut st = self.st.borrow_mut();
+            let id = match st.displays.get(display as usize) {
+                Some(d) => d.info.id.clone(),
+                None if display == view::EVERY => ALL_DISPLAYS.to_string(),
+                None => return,
+            };
+            st.settings.selected = id;
+            st.groups.clear();
+        }
+        self.save_file();
+        self.refresh_shown();
+        self.refresh_setup_hints();
+        self.update_tray();
+        self.auto_tick(); // the schedule may follow the chosen display
+        self.render();
+    }
+
+    /// Re-reads what the Display tab shows, for the displays shown.
+    fn refresh_shown(&self) {
+        let st = self.st.borrow();
+        for i in st.shown_displays() {
+            self.send(i, Command::Refresh(st.displays[i].display_codes()));
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -242,36 +430,44 @@ impl Controller {
     /// A resident start: tray and hotkeys per settings, connect, then the window unless starting to the tray.
     pub fn start_resident(self: &Rc<Self>, show_window: bool) {
         self.headless.set(false);
+        self.read_only.set(false);
         if self.watcher.borrow().is_none() {
             // First resident start (also a headless run turned resident): retry burst and display/power events.
-            self.send(Command::RequestReconnect);
-            let tx = self.engine.sender();
+            self.send_all(Command::RequestReconnect);
+            let wires = self.wires.clone();
             let watcher = platform::monitor_events::watch(move |event| {
-                let command = match event {
-                    SystemEvent::DisplayChanged => Command::RecheckAfterEvent,
-                    SystemEvent::DisplayOff => Command::Power(PowerState::DisplayOff),
-                    SystemEvent::DisplayOn => Command::Power(PowerState::DisplayOn),
-                    SystemEvent::Locked => Command::Power(PowerState::Locked),
-                    SystemEvent::Unlocked => Command::Power(PowerState::Unlocked),
-                    SystemEvent::Suspending => Command::Power(PowerState::Suspending),
-                    SystemEvent::Resumed => Command::Power(PowerState::Resumed),
-                    SystemEvent::ThemeChanged => {
-                        let _ = slint::invoke_from_event_loop(|| with(|c| c.update_tray()));
-                        return;
-                    }
-                    SystemEvent::SessionEnding => {
-                        log::write("Closing: Windows asked (sign-out, shutdown or an installer)");
-                        let _ = slint::invoke_from_event_loop(|| with(|c| c.quit()));
-                        return;
-                    }
+                let power = match event {
+                    SystemEvent::DisplayOff => Some(PowerState::DisplayOff),
+                    SystemEvent::DisplayOn => Some(PowerState::DisplayOn),
+                    SystemEvent::Locked => Some(PowerState::Locked),
+                    SystemEvent::Unlocked => Some(PowerState::Unlocked),
+                    SystemEvent::Suspending => Some(PowerState::Suspending),
+                    SystemEvent::Resumed => Some(PowerState::Resumed),
+                    _ => None,
                 };
-                let _ = tx.send(command);
+                if let Ok(mut wires) = wires.lock() {
+                    let command = match (power, &event) {
+                        (Some(p), _) => {
+                            wires.power.note(p);
+                            Some(Command::Power(p))
+                        }
+                        (None, SystemEvent::DisplayChanged) => Some(Command::RecheckAfterEvent),
+                        _ => None,
+                    };
+                    for tx in &wires.senders {
+                        if let Some(command) = &command {
+                            let _ = tx.send(command.clone());
+                        }
+                    }
+                }
+                let _ = slint::invoke_from_event_loop(move || with(|c| c.on_system_event(event)));
             });
             *self.watcher.borrow_mut() = Some(watcher);
             if !self.demo {
                 platform::url_scheme::register();
             }
         }
+        self.scan();
         self.apply_settings();
         if show_window {
             self.show_window();
@@ -279,85 +475,117 @@ impl Controller {
             platform::efficiency::set_window_visible(false);
         }
         self.arm_banner_hold();
+        self.auto_tick(); // for displays a command-line run connected already
+    }
+
+    fn on_system_event(self: &Rc<Self>, event: SystemEvent) {
+        match event {
+            SystemEvent::ThemeChanged => self.update_tray(),
+            SystemEvent::SessionEnding => {
+                log::write("Closing: Windows asked (sign-out, shutdown or an installer)");
+                self.quit();
+            }
+            SystemEvent::DisplayOff | SystemEvent::Locked | SystemEvent::Suspending => {}
+            SystemEvent::DisplayChanged | SystemEvent::DisplayOn | SystemEvent::Unlocked | SystemEvent::Resumed => {
+                self.scan_unless_asleep();
+                for delay in SCAN_AGAIN {
+                    slint::Timer::single_shot(delay, || with(|c| c.scan_unless_asleep()));
+                }
+            }
+        }
     }
 
     /// One CLI command without a resident app: connect once, run, show the OSD, exit.
-    pub fn start_headless(self: &Rc<Self>, command: CliCommand, json: bool) {
+    pub fn start_headless(self: &Rc<Self>, parsed: Parsed) {
         self.headless.set(true);
-        self.json.set(json);
-        self.pending_cli.borrow_mut().push(command);
+        self.json.set(parsed.json);
+        self.read_only.set(matches!(parsed.command, CliCommand::Get(_)));
+        self.note_displays((self.backend.list)());
+        // A name that fits several displays is refused in `run_cli`.
+        self.cli_targets(&parsed).unwrap_or_default().into_iter().for_each(|i| self.start_engine(i));
+        self.pending_cli.borrow_mut().push(parsed);
         // Safety net: never linger if the monitor never answers.
-        slint::Timer::single_shot(Duration::from_secs(5), || with(|c| c.quit_if_headless()));
+        slint::Timer::single_shot(HEADLESS_LIMIT, || with(|c| c.quit_if_headless()));
+        slint::Timer::single_shot(Duration::ZERO, || with(|c| c.flush_cli()));
     }
 
     fn quit_if_headless(&self) {
         if self.headless.get() {
-            if !self.pending_cli.borrow().is_empty() {
+            let lines = self.lines.borrow();
+            if !self.pending_cli.borrow().is_empty() || lines.1.len() < lines.0 {
                 self.exit_code.set(tvc_cli::exit_code(None, true)); // never got past connecting: timed out
             }
             let _ = slint::quit_event_loop();
         }
     }
 
-    /// Exit code for a headless run that ended without a result: not found or not responding.
-    fn exit_for_status(&self) {
-        let kind = match self.st.borrow().status {
-            MonitorStatus::NotFound => ResultKind::NotFound,
-            _ => ResultKind::NotResponding,
-        };
-        self.exit_code.set(tvc_cli::exit_code(Some(kind), true));
-    }
-
-    /// Prints a command-line line (or JSON object) in headless runs; main attached the console.
-    fn print_result(&self, text: &str, json: String) {
-        if self.headless.get() {
-            println!("{}", if self.json.get() { json } else { text.to_string() });
-        }
-    }
-
-    /// `--get`: prints the values the connect just read. Headless: then exits. Forwarded link: OSD.
-    fn print_get(&self, target: GetTarget) {
-        if self.st.borrow().status != MonitorStatus::Connected {
-            self.exit_for_status();
-            let msg = self.not_connected_text();
-            self.print_result(&msg, format!("{{\"error\":{}}}", json_str(&msg)));
-            self.quit_if_headless();
+    /// One display's result of a headless run. Prints and exits once every display has given its own.
+    fn report(&self, line: Line) {
+        if !self.headless.get() {
             return;
         }
-        let st = self.st.borrow();
-        let wants = |t: GetTarget| target == GetTarget::All || target == t;
-        let mut fields: Vec<(&str, String, String)> = vec![];
-        for (t, code, key) in [(GetTarget::Brightness, BRIGHTNESS, "brightness"), (GetTarget::Contrast, CONTRAST, "contrast")] {
-            if let Some(v) = st.value(code).filter(|_| wants(t)) {
-                fields.push((key, v.to_string(), v.to_string()));
-            }
+        let mut lines = self.lines.borrow_mut();
+        lines.1.push(line);
+        if lines.1.len() < lines.0 {
+            return;
         }
-        if let Some(l) = st.value(INPUT).filter(|_| wants(GetTarget::Input)).map(|v| st.input_label(v)) {
-            fields.push(("input", l.clone(), json_str(&l)));
-        }
-        let mode = st.value(COLOUR_MODE).filter(|_| wants(GetTarget::ColourMode));
-        if let Some(l) = mode.and_then(|v| st.def(COLOUR_MODE).map(|d| view::label(d, v))) {
-            fields.push(("colourMode", l.clone(), json_str(&l)));
-        }
-        drop(st);
-        let text = fields.iter().map(|(k, v, _)| format!("{k}: {v}")).collect::<Vec<_>>().join("\n");
-        let json = format!("{{{}}}", fields.iter().map(|(k, _, j)| format!("\"{k}\":{j}")).collect::<Vec<_>>().join(","));
-        let kind = if fields.is_empty() { ResultKind::Unsupported } else { ResultKind::Ok };
-        self.exit_code.set(tvc_cli::exit_code(Some(kind), true));
-        if self.headless.get() {
-            self.print_result(&text, json);
-            self.quit_if_headless();
+        lines.1.sort_by_key(|l| l.display);
+        let several = lines.1.len() > 1;
+        if self.json.get() {
+            let items: Vec<&str> = lines.1.iter().map(|l| l.json.as_str()).collect();
+            println!("{}", if several { format!("[{}]", items.join(",")) } else { items.concat() });
         } else {
-            OsdHost::show(&self.osd, Content::Message(&text.replace('\n', " · ")));
+            let st = self.st.borrow();
+            let text = |l: &Line| if several { format!("{}: {}", st.displays[l.display].info.name, l.text.replace('\n', ", ")) } else { l.text.clone() };
+            println!("{}", lines.1.iter().map(text).collect::<Vec<_>>().join("\n"));
+        }
+        self.exit_code.set(lines.1.iter().map(|l| l.exit).find(|e| *e != 0).unwrap_or(0));
+        lines.0 = 0;
+        lines.1.clear();
+        self.quit_after_osd();
+    }
+
+    /// `{"display":"HP E243",...}` when several displays answer, the bare fields otherwise.
+    fn json_line(&self, display: usize, fields: String) -> String {
+        if self.lines.borrow().0 > 1 {
+            format!("{{\"display\":{},{fields}}}", json_str(&self.st.borrow().displays[display].info.name))
+        } else {
+            format!("{{{fields}}}")
         }
     }
 
-    fn not_connected_text(&self) -> String {
-        let st = self.st.borrow();
-        if st.status == MonitorStatus::NotResponding {
-            "Your monitor isn't responding".to_string()
-        } else {
-            format!("{} isn't connected", st.profile.display_name)
+    fn report_missing(&self, display: usize) {
+        let (text, status) = {
+            let st = self.st.borrow();
+            (not_connected_text(&st, &[display]), st.displays[display].status)
+        };
+        let kind = if status == MonitorStatus::NotFound { ResultKind::NotFound } else { ResultKind::NotResponding };
+        let json = self.json_line(display, format!("\"error\":{}", json_str(&text)));
+        self.report(Line { display, text, json, exit: tvc_cli::exit_code(Some(kind), true) });
+    }
+
+    /// `--get`: the values the connect just read. Headless: print and exit. Forwarded link: OSD.
+    fn get(&self, targets: Vec<usize>, target: GetTarget) {
+        let mut shown = vec![];
+        for i in targets {
+            if !self.st.borrow().displays[i].ready() {
+                self.report_missing(i);
+                continue;
+            }
+            let fields = get_fields(&self.st.borrow().displays[i], target);
+            let mut text = fields.iter().map(|(k, v, _)| format!("{k}: {v}")).collect::<Vec<_>>().join("\n");
+            let mut json = fields.iter().map(|(k, _, j)| format!("\"{k}\":{j}")).collect::<Vec<_>>().join(",");
+            if fields.is_empty() {
+                text = format!("{} doesn't have this setting", self.st.borrow().displays[i].info.name);
+                json = format!("\"error\":{}", json_str(&text));
+            }
+            let kind = if fields.is_empty() { ResultKind::Unsupported } else { ResultKind::Ok };
+            shown.push(text.replace('\n', " · "));
+            self.report(Line { display: i, text, json: self.json_line(i, json), exit: tvc_cli::exit_code(Some(kind), true) });
+        }
+        if !self.headless.get() {
+            let msg = if shown.is_empty() { not_connected_text(&self.st.borrow(), &[]) } else { shown.join("\n") };
+            OsdHost::show(&self.osd, Content::Message(&msg));
         }
     }
 
@@ -375,51 +603,92 @@ impl Controller {
                     self.show_window();
                 }
             }
-            command => self.run_cli(command),
+            _ => self.run_cli(parsed),
         }
     }
 
-    pub fn run_cli(self: &Rc<Self>, command: CliCommand) {
+    /// The displays a verb is for, or why that isn't clear: never a guess between two.
+    fn cli_targets(&self, parsed: &Parsed) -> Result<Vec<usize>, String> {
         let st = self.st.borrow();
-        if st.status == MonitorStatus::Connecting && command != CliCommand::Show {
-            drop(st);
-            self.pending_cli.borrow_mut().push(command);
+        let Some(name) = &parsed.display else { return Ok(st.shown_displays()) };
+        let names = |list: &[usize]| list.iter().map(|i| st.displays[*i].info.name.as_str()).collect::<Vec<_>>().join(", ");
+        if name.is_empty() {
+            return Err(format!("--display needs a name, or all. Connected: {}", names(&st.present())));
+        }
+        match st.named(name) {
+            found if found.len() > 1 && !name.eq_ignore_ascii_case(ALL_DISPLAYS) => {
+                Err(format!("\"{name}\" fits several displays: {}. Use the whole name.", names(&found)))
+            }
+            found => Ok(found),
+        }
+    }
+
+    /// Runs the verbs that were waiting; one whose displays are still connecting goes back in the queue.
+    fn flush_cli(self: &Rc<Self>) {
+        let waiting = self.pending_cli.take();
+        for parsed in waiting {
+            self.run_cli(parsed);
+        }
+    }
+
+    fn run_cli(self: &Rc<Self>, parsed: Parsed) {
+        if matches!(parsed.command, CliCommand::Show | CliCommand::Help | CliCommand::List) {
+            self.show_window();
             return;
         }
-        let origin = Origin::Cli;
-        let cmd = match command {
-            CliCommand::Show => {
-                drop(st);
-                self.show_window();
-                return;
+        if !self.st.borrow().scanned {
+            self.pending_cli.borrow_mut().push(parsed);
+            return;
+        }
+        let targets = match self.cli_targets(&parsed) {
+            Ok(targets) if targets.is_empty() => {
+                let text = match &parsed.display {
+                    Some(name) if !name.eq_ignore_ascii_case(ALL_DISPLAYS) => format!("No display called \"{name}\" is connected"),
+                    _ => not_connected_text(&self.st.borrow(), &[]),
+                };
+                return self.cli_error(text, ResultKind::NotFound);
             }
-            CliCommand::Preset { night } => {
-                let preset = if night { st.settings.night.clone() } else { st.settings.day.clone() };
-                Command::ApplyPreset { preset, origin }
-            }
-            CliCommand::Input(code) => {
-                let value = code.unwrap_or(st.settings.this_machine_input) as u16;
-                platform::wake::nudge();
-                Command::Set { code: INPUT, value, confirmed: false, origin }
-            }
-            CliCommand::Step { code, delta } => Command::Step { code, delta, origin },
-            CliCommand::Get(target) => {
-                drop(st);
-                self.print_get(target);
-                return;
-            }
-            CliCommand::Help => {
-                drop(st);
-                self.show_window();
-                return;
-            }
+            Ok(targets) => targets,
+            Err(text) => return self.cli_error(text, ResultKind::Refused),
         };
-        let connected = st.status == MonitorStatus::Connected;
-        drop(st);
-        if connected {
-            self.send(cmd);
-        } else {
-            self.osd_not_connected();
+        if targets.iter().any(|i| self.st.borrow().displays[*i].status == MonitorStatus::Connecting) {
+            self.pending_cli.borrow_mut().push(parsed);
+            return;
+        }
+        let code = match parsed.command {
+            CliCommand::Input(_) | CliCommand::Get(GetTarget::Input) => Some(INPUT),
+            CliCommand::Step { code, .. } => Some(code),
+            CliCommand::Get(GetTarget::Contrast) => Some(CONTRAST),
+            CliCommand::Get(GetTarget::ColourMode) => Some(COLOUR_MODE),
+            _ => None,
+        };
+        let targets = code.map_or(targets.clone(), |code| self.st.borrow().having(targets, code));
+        *self.lines.borrow_mut() = (targets.len(), vec![]);
+        match parsed.command {
+            CliCommand::Preset { night } => self.apply_preset(targets, night, Origin::Cli),
+            CliCommand::Input(None) => self.switch_to_me(targets, Origin::Cli),
+            CliCommand::Input(Some(code)) => {
+                // The verb names a connector; each display has its own code for it.
+                let kind = match code {
+                    0x11 => "hdmi",
+                    0x0F => "dp",
+                    _ => "usbc",
+                };
+                self.switch_input(targets, kind, Origin::Cli);
+            }
+            CliCommand::Step { code, delta } => self.act(targets, Origin::Cli, |_, _| Ok(Command::Step { code, delta, origin: Origin::Cli })),
+            CliCommand::Get(target) => self.get(targets, target),
+            CliCommand::Show | CliCommand::Help | CliCommand::List => {}
+        }
+    }
+
+    /// A verb that reached no display.
+    fn cli_error(&self, text: String, kind: ResultKind) {
+        OsdHost::show(&self.osd, Content::Message(&text));
+        if self.headless.get() {
+            println!("{}", if self.json.get() { format!("{{\"error\":{}}}", json_str(&text)) } else { text });
+            self.exit_code.set(tvc_cli::exit_code(Some(kind), true));
+            self.quit_after_osd();
         }
     }
 
@@ -428,10 +697,114 @@ impl Controller {
     }
 
     // ---------------------------------------------------------------------------------------------------------
+    // Shortcuts, tray and command line
+
+    /// `code`: the control the action needs; displays without it are left out.
+    fn shortcut_targets(&self, code: Option<u8>) -> Vec<usize> {
+        let st = self.st.borrow();
+        let pointer = (st.settings.shortcut_target == Target::Pointer).then(tvc_ddc::path_at_pointer).flatten();
+        let targets = st.targets(st.settings.shortcut_target, pointer.as_deref());
+        match code {
+            Some(code) => st.having(targets, code),
+            None => targets,
+        }
+    }
+
+    /// Sends each target its command, or says on screen why nothing happened.
+    fn act(&self, targets: Vec<usize>, origin: Origin, make: impl Fn(&State, &Display) -> Result<Command, String>) {
+        let mut sent = vec![];
+        let mut refused = vec![];
+        for i in &targets {
+            let command = {
+                let st = self.st.borrow();
+                let d = &st.displays[*i];
+                d.ready().then(|| make(&st, d))
+            };
+            match command {
+                Some(Ok(command)) => sent.push((*i, command)),
+                Some(Err(why)) => refused.push((*i, why)),
+                None => self.report_missing(*i),
+            }
+        }
+        if sent.is_empty() {
+            let text = refused.first().map_or_else(|| not_connected_text(&self.st.borrow(), &targets), |(_, why)| why.clone());
+            OsdHost::show(&self.osd, Content::Message(&text));
+        }
+        *self.asked.borrow_mut() = (sent.iter().map(|(i, _)| *i).collect(), false);
+        for (display, text) in refused.into_iter().filter(|_| origin == Origin::Cli) {
+            let kind = ResultKind::Unsupported;
+            let json = self.json_line(display, format!("\"ok\":false,\"kind\":\"{kind:?}\",\"message\":{}", json_str(&text)));
+            self.report(Line { display, text, json, exit: tvc_cli::exit_code(Some(kind), true) });
+        }
+        for (i, command) in sent {
+            self.send(i, command);
+        }
+    }
+
+    fn apply_preset(&self, targets: Vec<usize>, night: bool, origin: Origin) {
+        self.act(targets, origin, |st, d| {
+            let saved = st.display_settings(d);
+            Ok(Command::ApplyPreset { preset: if night { saved.night } else { saved.day }, origin })
+        });
+    }
+
+    fn switch_to_me(&self, targets: Vec<usize>, origin: Origin) {
+        platform::wake::nudge();
+        self.act(targets, origin, |st, d| match st.this_pc(d) {
+            Some(code) => Ok(Command::Set { code: INPUT, value: code.into(), confirmed: false, origin }),
+            None if d.def(INPUT).is_none() => Err(format!("{} has no input to switch", d.info.name)),
+            None => Err(format!("Choose this PC's input for {} in Settings first", d.info.name)),
+        });
+    }
+
+    fn switch_input(&self, targets: Vec<usize>, kind: &str, origin: Origin) {
+        platform::wake::nudge();
+        self.act(targets, origin, |_, d| match view::inputs(d).into_iter().find(|i| i.kind == kind) {
+            Some(i) => Ok(Command::Set { code: INPUT, value: i.code.into(), confirmed: false, origin }),
+            None => {
+                let name = match kind {
+                    "hdmi" => "HDMI",
+                    "dp" => "DisplayPort",
+                    _ => "USB-C",
+                };
+                Err(format!("{} has no {name} input", d.info.name))
+            }
+        });
+    }
+
+    fn on_hotkey(self: &Rc<Self>, id: usize) {
+        let Some(action) = Action::ALL.iter().copied().find(|a| a.id() as usize == id) else { return };
+        if action == Action::OpenPanel {
+            self.show_window();
+            return;
+        }
+        let targets = match action {
+            Action::ContrastUp | Action::ContrastDown => self.shortcut_targets(Some(CONTRAST)),
+            Action::InputHdmi | Action::InputDp | Action::InputUsbC | Action::SwitchToMe => self.shortcut_targets(Some(INPUT)),
+            _ => self.shortcut_targets(None),
+        };
+        let origin = Origin::Hotkey;
+        let step = |code, delta| self.act(targets.clone(), origin, |_, _| Ok(Command::Step { code, delta, origin }));
+        match action {
+            Action::BrightnessUp => step(BRIGHTNESS, HOTKEY_STEP),
+            Action::BrightnessDown => step(BRIGHTNESS, -HOTKEY_STEP),
+            Action::ContrastUp => step(CONTRAST, HOTKEY_STEP),
+            Action::ContrastDown => step(CONTRAST, -HOTKEY_STEP),
+            Action::DayPreset | Action::NightPreset => self.apply_preset(targets, action == Action::NightPreset, origin),
+            Action::InputHdmi => self.switch_input(targets, "hdmi", origin),
+            Action::InputDp => self.switch_input(targets, "dp", origin),
+            Action::InputUsbC => self.switch_input(targets, "usbc", origin),
+            Action::SwitchToMe => self.switch_to_me(targets, origin),
+            Action::OpenPanel => {}
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
     // Settings → tray, hotkeys, autostart (re-applied after every save, as 0.0.4)
 
     fn apply_settings(self: &Rc<Self>) {
         self.arm_auto();
+        self.arm_follow();
         let (background, start) = {
             let st = self.st.borrow();
             (st.settings.background_mode, st.settings.start_with_windows)
@@ -449,6 +822,64 @@ impl Controller {
         self.register_hotkeys();
     }
 
+    /// Starts listening to the laptop screen's brightness and keyboards' keys the first time the setting is on.
+    fn arm_follow(&self) {
+        if !self.st.borrow().settings.follow_laptop || self.laptop.watching.replace(true) {
+            return;
+        }
+        tvc_ddc::watch_built_in(|level| {
+            let _ = slint::invoke_from_event_loop(move || with(|c| c.on_laptop_level(level.into())));
+        });
+        platform::brightness_keys::listen(|key| {
+            let _ = slint::invoke_from_event_loop(move || with(|c| c.on_brightness_key(key)));
+        });
+    }
+
+    /// A keyboard's brightness key went down (`Some(true)` = brighter) or up. Holding it repeats.
+    fn on_brightness_key(&self, key: platform::brightness_keys::Key) {
+        self.key_repeat.stop();
+        let Some(up) = key.filter(|_| self.st.borrow().settings.follow_laptop) else { return };
+        log::write(if up { "Brightness key: up" } else { "Brightness key: down" });
+        self.step_by_key(up);
+        // From one end to the other at most, in case the keyboard is unplugged while the key is down.
+        let left = Cell::new(100 / BRIGHTNESS_KEY_STEP);
+        self.key_repeat.start(slint::TimerMode::Repeated, KEY_REPEAT, move || {
+            let more = left.replace(left.get() - 1) > 0;
+            with(|c| if more { c.step_by_key(up) } else { c.key_repeat.stop() });
+        });
+    }
+
+    fn step_by_key(&self, up: bool) {
+        let targets = self.st.borrow().key_targets();
+        if targets.is_empty() {
+            return;
+        }
+        let (code, origin) = (BRIGHTNESS, Origin::Hotkey);
+        let delta = if up { BRIGHTNESS_KEY_STEP } else { -BRIGHTNESS_KEY_STEP };
+        self.act(targets, origin, |_, _| Ok(Command::Step { code, delta, origin }));
+    }
+
+    /// The laptop's brightness keys (or Windows) changed its screen: move the monitors by as much.
+    fn on_laptop_level(&self, now: i32) {
+        let moved = {
+            let mut st = self.st.borrow_mut();
+            let shown = st.present().into_iter().map(|i| &st.displays[i]).find(|d| d.info.built_in).and_then(|d| d.percent(BRIGHTNESS));
+            let before = self.laptop.level.replace(Some(now)).or(shown);
+            let ours = self.laptop.ours.get().is_some_and(|at| at.elapsed() < OWN_CHANGE);
+            let Some(before) = before.filter(|b| *b != now && !ours && st.settings.follow_laptop) else { return };
+            let moved = st.follow_laptop(before, now);
+            for (i, value) in &moved {
+                st.displays[*i].dragged.insert(BRIGHTNESS, *value);
+            }
+            moved
+        };
+        for (i, value) in moved {
+            self.send(i, Command::DragTo { code: BRIGHTNESS, value });
+            self.finish_drag(i as i32, BRIGHTNESS); // a held key is one change
+        }
+        self.render();
+    }
+
     fn ensure_tray(self: &Rc<Self>) {
         if self.tray.borrow().is_some() {
             return;
@@ -459,15 +890,14 @@ impl Controller {
         };
         tray.set_brightness_items(cfg!(target_os = "linux"));
         tray.on_open(|| with(|c| c.show_window()));
-        tray.on_preset(|i| with(|c| c.apply_preset(i as usize, Origin::Tray)));
-        tray.on_switch_to_me(|| {
+        tray.on_preset(|i| with(|c| c.apply_preset(c.shortcut_targets(None), i == 1, Origin::Tray)));
+        tray.on_switch_to_me(|| with(|c| c.switch_to_me(c.shortcut_targets(Some(INPUT)), Origin::Tray)));
+        tray.on_step_brightness(|delta| {
             with(|c| {
-                let code = c.st.borrow().settings.this_machine_input as u16;
-                platform::wake::nudge();
-                c.send(Command::Set { code: INPUT, value: code, confirmed: false, origin: Origin::Tray });
+                let origin = Origin::Tray;
+                c.act(c.shortcut_targets(None), origin, |_, _| Ok(Command::Step { code: BRIGHTNESS, delta, origin }));
             })
         });
-        tray.on_step_brightness(|d| with(|c| c.send(Command::Step { code: BRIGHTNESS, delta: d, origin: Origin::Tray })));
         tray.on_quit(|| with(|c| c.quit()));
         *self.tray.borrow_mut() = Some(tray);
         self.update_tray();
@@ -477,9 +907,23 @@ impl Controller {
         let tray = self.tray.borrow();
         let Some(tray) = tray.as_ref() else { return };
         let st = self.st.borrow();
-        tray.set_connected(st.status == MonitorStatus::Connected);
-        tray.set_tip(crate::tray::tooltip(st.status, &st.profile.short_name).into());
-        tray.set_image(crate::tray::icon(tray, st.status, platform::taskbar::is_light()));
+        let displays: Vec<&Display> = st.present().into_iter().map(|i| &st.displays[i]).collect();
+        // The laptop screen always answers; it must not hide a monitor that doesn't.
+        let external = displays.iter().any(|d| !d.info.built_in);
+        let status = |s: MonitorStatus| displays.iter().any(|d| d.status == s && !(external && d.info.built_in));
+        let status = if displays.is_empty() {
+            if st.scanned { MonitorStatus::NotFound } else { MonitorStatus::Connecting }
+        } else {
+            [MonitorStatus::Connected, MonitorStatus::NotResponding, MonitorStatus::Connecting]
+                .into_iter()
+                .find(|s| status(*s))
+                .unwrap_or(MonitorStatus::NotFound)
+        };
+        let ready: Vec<&str> = displays.iter().filter(|d| d.ready()).map(|d| d.info.name.as_str()).collect();
+        let name = if let [only] = ready[..] { only.to_string() } else { format!("{} displays", ready.len()) };
+        tray.set_connected(!ready.is_empty());
+        tray.set_tip(crate::tray::tooltip(status, &name).into());
+        tray.set_image(crate::tray::icon(tray, status, platform::taskbar::is_light()));
     }
 
     /// Registers the shortcuts while Run in background is on; suspends them otherwise.
@@ -515,77 +959,32 @@ impl Controller {
             Action::ALL.iter().copied().filter(|a| failed.contains(&(a.id() as usize))).collect();
     }
 
-    fn on_hotkey(self: &Rc<Self>, id: usize) {
-        let Some(action) = Action::ALL.iter().copied().find(|a| a.id() as usize == id) else { return };
-        if action == Action::OpenPanel {
-            self.show_window();
-            return;
-        }
-        if self.st.borrow().status != MonitorStatus::Connected {
-            self.osd_not_connected();
-            return;
-        }
-        let origin = Origin::Hotkey;
-        let this_pc = self.st.borrow().settings.this_machine_input as u16;
-        let input = |kind: &str| self.st.borrow().profile.inputs.iter().find(|i| i.kind == kind).map(|i| i.code as u16);
-        let cmd = match action {
-            Action::BrightnessUp => Command::Step { code: BRIGHTNESS, delta: HOTKEY_STEP, origin },
-            Action::BrightnessDown => Command::Step { code: BRIGHTNESS, delta: -HOTKEY_STEP, origin },
-            Action::ContrastUp => Command::Step { code: CONTRAST, delta: HOTKEY_STEP, origin },
-            Action::ContrastDown => Command::Step { code: CONTRAST, delta: -HOTKEY_STEP, origin },
-            Action::DayPreset | Action::NightPreset => {
-                self.apply_preset(usize::from(action == Action::NightPreset), origin);
-                return;
-            }
-            Action::InputHdmi | Action::InputDp | Action::InputUsbC => {
-                let kind = match action {
-                    Action::InputHdmi => "hdmi",
-                    Action::InputDp => "dp",
-                    _ => "usbc",
-                };
-                let Some(value) = input(kind) else { return };
-                platform::wake::nudge();
-                Command::Set { code: INPUT, value, confirmed: false, origin }
-            }
-            Action::SwitchToMe => {
-                platform::wake::nudge();
-                Command::Set { code: INPUT, value: this_pc, confirmed: false, origin }
-            }
-            Action::OpenPanel => unreachable!(),
-        };
-        self.send(cmd);
-    }
-
-    fn apply_preset(&self, index: usize, origin: Origin) {
-        let preset = {
-            let st = self.st.borrow();
-            if index == 0 { st.settings.day.clone() } else { st.settings.night.clone() }
-        };
-        self.send(Command::ApplyPreset { preset, origin });
-    }
-
     // ---------------------------------------------------------------------------------------------------------
     // Engine events
 
-    pub fn on_event(self: &Rc<Self>, event: Event) {
+    pub fn on_event(self: &Rc<Self>, i: usize, event: Event) {
         match event {
-            Event::Status { status, failure } => self.on_status(status, failure),
+            Event::Status { status, failure } => self.on_status(i, status, failure),
             Event::Controls(rc) => {
-                self.st.borrow_mut().controls = Some(rc);
+                self.st.borrow_mut().displays[i].controls = rc;
                 self.render();
             }
             Event::Value { code, reading } => {
-                let mut st = self.st.borrow_mut();
-                st.values.insert(code, reading);
-                // A reading that disagrees with what the user just moved pushes the control back.
-                st.bump(code);
-                drop(st);
+                self.st.borrow_mut().displays[i].set_value(code, reading);
                 self.render();
             }
-            Event::Result { origin, code, preset, result } => self.on_result(origin, code, preset, result),
-            Event::Finder(f) => self.on_finder(f),
+            Event::Result { origin, code, preset, result } => self.on_result(i, origin, code, preset, result),
+            Event::NotSaved(why) => {
+                log::write(&format!("Profile not saved: {why}"));
+                self.show_toast(&format!("Couldn't save: {why}"));
+            }
+            Event::Finder(f) => {
+                if self.st.borrow().finder_display == Some(i) {
+                    self.on_finder(f);
+                }
+            }
             Event::Asleep(asleep) => {
-                self.st.borrow_mut().asleep = asleep;
+                self.st.borrow_mut().displays[i].asleep = asleep;
                 if !asleep {
                     self.auto_tick(); // catch up on a Day/Night change missed while asleep
                 }
@@ -593,44 +992,44 @@ impl Controller {
                 self.render();
             }
             Event::SafeMode(on) => {
-                self.st.borrow_mut().safe_mode = on;
+                self.st.borrow_mut().displays[i].safe_mode = on;
                 self.render();
             }
         }
     }
 
-    fn on_status(self: &Rc<Self>, status: MonitorStatus, failure: Option<LinkFailure>) {
-        {
+    fn on_status(self: &Rc<Self>, i: usize, status: MonitorStatus, failure: Option<LinkFailure>) {
+        let connected = status == MonitorStatus::Connected;
+        let read_caps = {
             let mut st = self.st.borrow_mut();
-            if st.status != status {
-                st.retrying = false;
+            let d = &mut st.displays[i];
+            if d.status != status {
+                d.retrying = false;
+                d.retried = false;
             }
-            st.status = status;
-            st.failure = failure;
-            if status == MonitorStatus::Connected {
-                st.shown_status = (Some(status), None);
-                self.banner_hold.stop();
+            d.status = status;
+            d.failure = failure;
+            if connected {
+                d.shown_status = Some((status, None));
+            } else {
+                d.dragged.clear();
             }
-        }
-        if status != MonitorStatus::Connected {
+            connected && !self.headless.get() && !std::mem::replace(&mut d.caps_requested, true)
+        };
+        if connected {
+            self.keep_first_values(i);
+        } else {
             self.arm_banner_hold();
         }
+        if read_caps {
+            // Connected on the cached capabilities; refresh them from the monitor once things are quiet.
+            slint::Timer::single_shot(Duration::from_secs(2), move || with(|c| c.send(i, Command::ReadCapabilities)));
+        }
         if status != MonitorStatus::Connecting {
-            let pending = std::mem::take(&mut *self.pending_cli.borrow_mut());
-            for cmd in pending {
-                self.run_cli(cmd);
-            }
-            if self.headless.get() && status != MonitorStatus::Connected {
-                self.exit_for_status();
-                self.quit_after_osd();
-            }
-            if status == MonitorStatus::Connected {
-                self.auto_tick();
-                if !self.headless.get() && !self.caps_requested.replace(true) {
-                    // Connected on the cached capabilities; refresh them from the monitor once things are quiet.
-                    slint::Timer::single_shot(Duration::from_secs(2), || with(|c| c.send(Command::ReadCapabilities)));
-                }
-            }
+            self.flush_cli();
+        }
+        if connected {
+            self.auto_tick();
         }
         if self.window.borrow().is_some() {
             self.refresh_setup_hints();
@@ -639,136 +1038,193 @@ impl Controller {
         self.render();
     }
 
+    /// Gives a display seen for the first time its Day and Night values, from how it looks now.
+    fn keep_first_values(&self, i: usize) {
+        let first = {
+            let st = self.st.borrow();
+            let d = &st.displays[i];
+            let brightness = d.reading(BRIGHTNESS);
+            if self.read_only.get() || brightness.is_none() {
+                return;
+            }
+            st.settings.first_values(&d.info.id, &d.info.edid_id, brightness, d.reading(CONTRAST))
+        };
+        if let Some(first) = first {
+            self.st.borrow_mut().edit_display_settings(i, |saved| *saved = first);
+            self.save_file();
+        }
+    }
+
     fn arm_banner_hold(&self) {
         self.banner_hold.start(slint::TimerMode::SingleShot, BANNER_HOLD, || {
             with(|c| {
-                {
-                    let mut st = c.st.borrow_mut();
-                    st.shown_status = (Some(st.status), st.failure);
+                for d in &mut c.st.borrow_mut().displays {
+                    d.shown_status = Some((d.status, d.failure));
                 }
                 c.render();
             })
         });
     }
 
-    fn on_result(self: &Rc<Self>, origin: Origin, code: Option<u8>, preset: Option<String>, result: WriteResult) {
-        log::write(&format!("{origin:?} {code:?} {preset:?}: {:?} {}", result.outcome, result.message));
+    fn on_result(self: &Rc<Self>, i: usize, origin: Origin, code: Option<u8>, preset: Option<String>, result: WriteResult) {
+        let name = {
+            let mut st = self.st.borrow_mut();
+            let d = &mut st.displays[i];
+            if let Some(code) = code {
+                d.dragged.remove(&code);
+            }
+            d.info.name.clone()
+        };
+        log::write(&format!("{name}: {origin:?} {code:?} {preset:?}: {:?} {}", result.outcome, result.message));
         match origin {
-            Origin::Window => self.result_in_window(code, preset, &result),
+            Origin::Window => self.result_in_window(i, code, preset, &result),
             // automatic presets stay quiet; only a failure is worth a word, and only in an open window.
             Origin::Schedule => {
                 if result.outcome != WriteOutcome::Ok {
-                    self.auto_phase.set(None); // try again on the next tick
-                    self.show_toast(&format!("Automatic Day/Night: {}", result.message));
+                    // Not reached: try again on the next tick. A value the display refused would be refused every minute.
+                    if result.outcome == WriteOutcome::NotResponding || result.kind == ResultKind::Asleep {
+                        self.st.borrow_mut().displays[i].auto_phase = None;
+                    }
+                    self.show_toast(&format!("Automatic Day/Night: {}", self.named(i, &result.message)));
                 }
             }
             _ => {
-                self.osd_result(code, &result);
-                if self.headless.get() {
-                    self.exit_code.set(tvc_cli::exit_code(Some(result.kind), true));
-                    let ok = result.outcome == WriteOutcome::Ok;
-                    let kind = format!("{:?}", result.kind);
-                    let json = format!("{{\"ok\":{ok},\"kind\":{},\"message\":{}}}", json_str(&kind), json_str(&result.message));
-                    self.print_result(&result.message, json);
-                    self.quit_after_osd();
+                self.osd_result(i, code, &result);
+                if origin == Origin::Cli {
+                    let fields = format!(
+                        "\"ok\":{},\"kind\":{},\"message\":{}",
+                        result.outcome == WriteOutcome::Ok,
+                        json_str(&format!("{:?}", result.kind)),
+                        json_str(&result.message)
+                    );
+                    let exit = tvc_cli::exit_code(Some(result.kind), true);
+                    self.report(Line { display: i, text: result.message.clone(), json: self.json_line(i, fields), exit });
                 }
             }
         }
     }
 
-    fn result_in_window(self: &Rc<Self>, code: Option<u8>, preset: Option<String>, result: &WriteResult) {
+    /// Says which display a message is about, when there are several.
+    fn named(&self, i: usize, message: &str) -> String {
+        let st = self.st.borrow();
+        if st.present().len() > 1 { format!("{}: {message}", st.displays[i].info.name) } else { message.to_string() }
+    }
+
+    fn result_in_window(self: &Rc<Self>, i: usize, code: Option<u8>, preset: Option<String>, result: &WriteResult) {
         let ok = result.outcome == WriteOutcome::Ok;
-        let mut st = self.st.borrow_mut();
-        match code {
-            Some(c @ (BRIGHTNESS | CONTRAST)) => {
-                match (result.outcome, result.kept) {
-                    (WriteOutcome::Ok, _) => st.range_note.clear(),
-                    (WriteOutcome::Blocked, Some(kept)) => {
-                        let name = if c == BRIGHTNESS { "brightness" } else { "contrast" };
-                        let lock = if c == BRIGHTNESS { st.profile.brightness_lock_note.clone() } else { String::new() };
-                        st.range_note = format!("Your monitor kept {name} at {kept}{lock}");
+        let silent = result.outcome == WriteOutcome::NotResponding;
+        let mut toast = false;
+        let mut message = result.message.clone();
+        {
+            let mut st = self.st.borrow_mut();
+            let d = &mut st.displays[i];
+            match code {
+                Some(c @ (BRIGHTNESS | CONTRAST)) => {
+                    match (result.outcome, result.kept) {
+                        (WriteOutcome::Ok, _) => drop(d.notes.remove(&c)),
+                        (WriteOutcome::Blocked, Some(kept)) => {
+                            let name = if c == BRIGHTNESS { "brightness" } else { "contrast" };
+                            let lock = if c == BRIGHTNESS { d.profile.brightness_lock_note.as_str() } else { "" };
+                            let what = if d.info.built_in { "laptop" } else { "monitor" };
+                            let note = format!("Your {what} kept {name} at {kept}{lock}");
+                            d.notes.insert(c, note);
+                        }
+                        (WriteOutcome::NotResponding, _) => {}
+                        _ => drop(d.notes.insert(c, result.message.clone())),
                     }
-                    (WriteOutcome::NotResponding, _) => {}
-                    _ => st.range_note = result.message.clone(),
-                }
-                if !ok {
-                    st.bump(c); // snap the slider back to the monitor's value
-                }
-            }
-            Some(c) => {
-                let action = st.def(c).is_some_and(|d| d.kind == ControlKind::Action);
-                if ok {
-                    st.notes.remove(&c);
-                    if action {
-                        // A reset changes many values: re-read every non-action card.
-                        let codes: Vec<u8> = st
-                            .controls
-                            .iter()
-                            .flat_map(|rc| rc.controls.values())
-                            .filter(|d| d.kind != ControlKind::Action && d.section != Section::Hidden)
-                            .map(|d| d.code)
-                            .collect();
-                        self.send(Command::Refresh(codes));
-                    }
-                } else if result.outcome != WriteOutcome::NotResponding {
-                    if view::GAINS.contains(&c) || c == INPUT || c == COLOUR_MODE {
-                        drop(st);
-                        self.show_toast(&result.message);
-                        st = self.st.borrow_mut();
-                    } else {
-                        st.notes.insert(c, result.message.clone());
+                    if !ok {
+                        d.bump(c); // snap the slider back to the monitor's value
                     }
                 }
-                st.bump(c);
-            }
-            None if preset.is_some() => {
-                if !ok && result.outcome != WriteOutcome::NotResponding {
-                    drop(st);
-                    self.show_toast(&result.message);
-                    st = self.st.borrow_mut();
+                Some(c) => {
+                    if ok {
+                        d.notes.remove(&c);
+                        if let Some(name) = d.def(c).filter(|def| def.kind == ControlKind::Action).map(|def| def.name.clone()) {
+                            let dir = display_dir(&self.data_dir, &d.info.id, &d.info.edid_id);
+                            d.backup = BackupStore::new(dir).latest_time();
+                            toast = true;
+                            message = format!("{name} done. You can undo it with Restore backup.");
+                            // A reset changes many values: re-read every non-action card.
+                            let defs = d.controls.controls.values();
+                            let codes = defs.filter(|d| d.kind != ControlKind::Action && d.section != Section::Hidden).map(|d| d.code);
+                            self.send(i, Command::Refresh(codes.collect()));
+                        }
+                    } else if !silent {
+                        toast = view::GAINS.contains(&c) || c == INPUT || c == COLOUR_MODE;
+                        if !toast {
+                            d.notes.insert(c, result.message.clone());
+                        }
+                    }
+                    d.bump(c);
                 }
+                None if preset.is_some() => toast = !ok && !silent,
+                None => toast = true, // Restore backup
             }
-            None => st.restore_text = if ok { "Backup restored".into() } else { result.message.clone() },
         }
-        drop(st);
+        if toast {
+            self.show_toast(&self.named(i, &message));
+        }
         self.render();
     }
 
-    fn osd_result(&self, code: Option<u8>, result: &WriteResult) {
-        let st = self.st.borrow();
-        if result.outcome == WriteOutcome::NotResponding && st.status != MonitorStatus::Connected {
-            drop(st);
-            self.osd_not_connected();
+    /// Shows a shortcut's result. Several displays share one OSD: their average, or the first refusal.
+    fn osd_result(&self, i: usize, code: Option<u8>, result: &WriteResult) {
+        let (asked, refused) = self.asked.borrow().clone();
+        let several = asked.len() > 1 && asked.contains(&i);
+        let ok = result.outcome == WriteOutcome::Ok;
+        if several && ok && refused {
             return;
         }
-        match (code, result.outcome, result.value) {
-            (Some(c @ (BRIGHTNESS | CONTRAST)), WriteOutcome::Ok, Some(v)) => {
-                let max = st.values.get(&c).map_or(100, |r| r.max);
-                let (glyph, label) = if c == BRIGHTNESS { (glyph::SUN, "Brightness") } else { (glyph::CONTRAST, "Contrast") };
-                drop(st);
-                OsdHost::show(&self.osd, Content::Level { glyph, label, value: v, max });
-            }
-            _ => {
-                let msg = result.message.clone();
-                drop(st);
-                OsdHost::show(&self.osd, Content::Message(&msg));
-            }
+        if !ok {
+            self.asked.borrow_mut().1 = true;
         }
-    }
-
-    fn osd_not_connected(&self) {
-        let msg = self.not_connected_text();
+        let st = self.st.borrow();
+        let d = &st.displays[i];
+        if result.outcome == WriteOutcome::NotResponding && !d.ready() {
+            let msg = not_connected_text(&st, &[i]);
+            drop(st);
+            OsdHost::show(&self.osd, Content::Message(&msg));
+            return;
+        }
+        let who = match st.present().len() {
+            _ if several => if asked.len() == st.present().len() { "all displays".to_string() } else { format!("{} displays", asked.len()) },
+            0 | 1 => String::new(),
+            _ => d.info.name.clone(),
+        };
+        if let (Some(c @ (BRIGHTNESS | CONTRAST)), true, Some(value)) = (code, ok, result.value) {
+            let (glyph, label) = if c == BRIGHTNESS { (glyph::SUN, "Brightness") } else { (glyph::CONTRAST, "Contrast") };
+            let label = if who.is_empty() { label.to_string() } else { format!("{label} · {who}") };
+            let (value, max) = if several {
+                let levels: Vec<i32> = asked.iter().filter_map(|i| st.displays[*i].percent(c)).collect();
+                ((levels.iter().sum::<i32>() / levels.len().max(1) as i32) as u16, 100)
+            } else {
+                (value, d.reading(c).map_or(100, |r| r.max))
+            };
+            drop(st);
+            OsdHost::show(&self.osd, Content::Level { glyph, label: &label, value, max });
+            return;
+        }
+        let msg = match (several && ok, who.is_empty()) {
+            // each display has its own input or value here, so say what was asked for
+            (true, _) if code == Some(INPUT) => format!("Input switched on {who}"),
+            (_, true) => result.message.clone(),
+            (true, _) => format!("{} · {who}", result.message),
+            _ => format!("{}: {}", d.info.name, result.message),
+        };
+        drop(st);
         OsdHost::show(&self.osd, Content::Message(&msg));
     }
 
     fn quit_after_osd(&self) {
-        // The OSD stays 1.2 s after its last update; exit once it has faded.
-        slint::Timer::single_shot(Duration::from_millis(1500), || with(|c| c.quit_if_headless()));
+        // The OSD stays 1.2 s after its last update; exit once it has faded. `--get` shows none.
+        let get = matches!(self.osd.try_borrow().map(|o| o.is_shown()), Ok(false));
+        let wait = if get { Duration::ZERO } else { Duration::from_millis(1500) };
+        slint::Timer::single_shot(wait, || with(|c| c.quit_if_headless()));
     }
 
     fn refresh_setup_hints(&self) {
         let mut st = self.st.borrow_mut();
-        let failure = if st.status == MonitorStatus::Connected { None } else { st.failure };
+        let failure = st.present().into_iter().map(|i| &st.displays[i]).filter(|d| !d.ready() && !d.info.built_in).find_map(|d| d.failure);
         st.setup_hints = platform::setup::hints(failure, st.hotkeys_available);
     }
 
@@ -800,19 +1256,34 @@ impl Controller {
             ui.window().with_winit_window(|w| w.focus_window());
         }
         platform::efficiency::set_window_visible(true);
-        self.send(Command::Refresh(DISPLAY_CODES.to_vec()));
+        self.send_all(Command::KeepTrying(true));
+        self.refresh_shown();
+        self.scan_unless_asleep();
         self.poll.start(slint::TimerMode::Repeated, POLL_EVERY, || {
             with(|c| {
-                let minimized = c.window.borrow().as_ref().is_some_and(|w| w.window().is_minimized());
-                if !minimized {
-                    c.send(Command::Poll(DISPLAY_CODES.to_vec()));
+                if !c.minimized() {
+                    let st = c.st.borrow();
+                    st.shown_displays().into_iter().for_each(|i| c.send(i, Command::Poll(st.displays[i].display_codes())));
+                }
+            })
+        });
+        self.scan_timer.start(slint::TimerMode::Repeated, SCAN_EVERY, || {
+            with(|c| {
+                if !c.minimized() {
+                    c.scan_unless_asleep();
                 }
             })
         });
     }
 
+    fn minimized(&self) -> bool {
+        self.window.borrow().as_ref().is_some_and(|w| w.window().is_minimized())
+    }
+
     fn on_window_closed(self: &Rc<Self>) {
         self.poll.stop();
+        self.scan_timer.stop();
+        self.send_all(Command::KeepTrying(false));
         self.confirm.borrow_mut().take();
         if self.editor.borrow_mut().take().is_some() {
             self.register_hotkeys();
@@ -873,35 +1344,39 @@ impl Controller {
             f(self);
         } else {
             // Cancelled: snap every control back to the monitor's values.
-            let codes: Vec<u8> = self.st.borrow().values.keys().copied().collect();
-            let mut st = self.st.borrow_mut();
-            for c in codes {
-                st.bump(c);
-            }
-            drop(st);
+            self.st.borrow_mut().displays.iter_mut().for_each(Display::bump_all);
             self.render();
         }
     }
 
     // ---------------------------------------------------------------------------------------------------------
-    // Window actions
+    // Window actions. `display` is a display's index, or `view::EVERY` for the displays shown.
 
-    fn select_input(self: &Rc<Self>, code: u16) {
-        let st = self.st.borrow();
-        if st.status != MonitorStatus::Connected || st.value(INPUT) == Some(code) {
-            return;
+    fn toggle_expand(&self, key: &str) {
+        {
+            let mut st = self.st.borrow_mut();
+            if !st.expanded.remove(key) {
+                st.expanded.insert(key.to_string());
+            }
         }
+        self.render();
+    }
+
+    fn select_input(self: &Rc<Self>, i: usize, code: u16) {
+        let st = self.st.borrow();
+        let Some(d) = st.displays.get(i).filter(|d| d.ready() && d.value(INPUT) != Some(code)) else { return };
         let set = move |c: &Rc<Controller>| {
             platform::wake::nudge();
-            c.send(Command::Set { code: INPUT, value: code, confirmed: false, origin: Origin::Window });
+            c.send(i, Command::Set { code: INPUT, value: code, confirmed: false, origin: Origin::Window });
         };
-        if code == st.settings.this_machine_input as u16 {
+        if st.this_pc(d).map(u16::from) == Some(code) {
             drop(st);
             set(self);
             return;
         }
-        let label = st.input_label(code);
-        let def = st.def(INPUT);
+        let label = view::input_label(d, code);
+        let label = if st.present().len() > 1 { format!("{label} on {}", d.info.name) } else { label };
+        let def = d.def(INPUT);
         let title = def.and_then(|d| d.confirm_title.clone()).unwrap_or_else(|| "Switch to {label}?".into()).replace("{label}", &label);
         let body = def.and_then(|d| d.confirm_body.clone()).unwrap_or_default();
         let button = def.and_then(|d| d.confirm_button.clone()).unwrap_or_else(|| "Switch".into());
@@ -912,49 +1387,124 @@ impl Controller {
         );
     }
 
-    fn range_changed(&self, code: u8, value: u16) {
-        self.send(Command::DragTo { code, value });
+    fn range_changed(&self, display: i32, code: u8, value: f32) {
+        // A run of key presses or a new drag isn't finished yet.
+        if let Some(timer) = self.debounce.borrow().get(&(display, code)) {
+            timer.stop();
+        }
+        let mut moved = vec![];
+        {
+            let mut st = self.st.borrow_mut();
+            if display == view::EVERY {
+                let mut group = st.group(code);
+                let targets = group.move_to(value.round() as i32);
+                for d in st.shown_displays() {
+                    let raw = targets.get(&st.displays[d].info.id).and_then(|p| st.displays[d].value_at_percent(code, *p));
+                    moved.extend(raw.filter(|raw| st.displays[d].value(code) != Some(*raw)).map(|raw| (d, raw)));
+                }
+                st.groups.insert(code, group);
+            } else if st.displays.get(display as usize).is_some_and(Display::ready) {
+                moved.push((display as usize, value.round() as u16));
+            }
+            for (d, raw) in &moved {
+                st.displays[*d].dragged.insert(code, *raw);
+            }
+        }
+        for (d, value) in moved {
+            self.send(d, Command::DragTo { code, value });
+        }
+        self.render();
     }
 
     /// Slint's slider reports `released` on pointer up and on every arrow/Home/End key release. Finish the change
     /// 300 ms after the last one, so a run of key presses (or a click on the track) is one verified write.
-    fn range_released(&self, code: u8, value: u16) {
+    fn range_released(&self, display: i32, code: u8, value: f32) {
+        self.range_changed(display, code, value);
+        self.finish_drag(display, code);
+    }
+
+    fn finish_drag(&self, display: i32, code: u8) {
         let timer = slint::Timer::default();
         // A fired timer stays in the map (not dropped inside its own callback) until the next release replaces it.
         timer.start(slint::TimerMode::SingleShot, KEY_DEBOUNCE, move || {
-            with(|c| c.send(Command::EndDrag { code, value, origin: Origin::Window }))
+            with(|c| {
+                let st = c.st.borrow();
+                let shown = if display == view::EVERY { st.shown_displays() } else { vec![display as usize] };
+                for i in shown {
+                    if let Some(value) = st.displays.get(i).and_then(|d| d.dragged.get(&code)) {
+                        c.send(i, Command::EndDrag { code, value: *value, origin: Origin::Window });
+                    }
+                }
+            })
         });
-        self.debounce.borrow_mut().insert(code, timer);
+        self.debounce.borrow_mut().insert((display, code), timer);
     }
 
-    fn colour_mode_selected(&self, index: usize) {
+    fn control_changed(self: &Rc<Self>, display: i32, code: u8, key: &str, index: usize) {
         let st = self.st.borrow();
-        let Some((value, _)) = view::colour_modes(&st).get(index).cloned() else { return };
-        drop(st);
-        self.send(Command::Set { code: COLOUR_MODE, value, confirmed: false, origin: Origin::Window });
-    }
-
-    fn control_changed(&self, code: u8, index: usize) {
-        let st = self.st.borrow();
-        let Some(def) = st.def(code) else { return };
-        let opts = view::options(&st, def);
-        // A switch reports its value (0/1); a combo box its option index.
-        let value = if view::is_toggle(def, &opts) {
-            index as u16
-        } else {
-            match opts.get(index) {
-                Some((v, _)) => *v,
-                None => return,
+        if display == view::EVERY {
+            let changes = view::shared_changes(&st, key, index);
+            drop(st);
+            for (i, code, value) in changes {
+                self.send(i, Command::Set { code, value, confirmed: false, origin: Origin::Window });
             }
-        };
+            return;
+        }
+        let i = display as usize;
+        let Some(d) = st.displays.get(i) else { return };
+        if code == INPUT {
+            let input = view::inputs(d).get(index).map(|i| u16::from(i.code));
+            drop(st);
+            if let Some(input) = input {
+                self.select_input(i, input);
+            }
+            return;
+        }
+        let Some(def) = d.def(code) else { return };
+        let opts = view::options(d, def);
+        // A switch reports its value (0/1); a combo box its option index.
+        let value = if view::is_toggle(def, &opts) { Some(index as u16) } else { opts.get(index).map(|(v, _)| *v) };
         drop(st);
-        self.send(Command::Set { code, value, confirmed: false, origin: Origin::Window });
+        if let Some(value) = value {
+            self.send(i, Command::Set { code, value, confirmed: false, origin: Origin::Window });
+        }
     }
 
-    fn control_action(self: &Rc<Self>, code: u8) {
+    fn control_action(self: &Rc<Self>, display: i32, code: i32) {
+        if display == view::EVERY {
+            if code == i32::from(INPUT) {
+                self.all_to_this_pc();
+            }
+            return;
+        }
+        let i = display as usize;
+        match code {
+            view::RESTORE => return self.restore_backup(i),
+            view::FINDER => return self.open_finder(i),
+            view::DROP => return self.send(i, Command::DropSuggestions),
+            _ => {}
+        }
+        let code = code as u8;
         let st = self.st.borrow();
-        let Some(def) = st.def(code) else { return };
-        let send = move |c: &Rc<Controller>| c.send(Command::Set { code, value: 1, confirmed: true, origin: Origin::Window });
+        let Some(def) = st.displays.get(i).and_then(|d| d.def(code)) else { return };
+        if def.safety == SafetyClass::Suggested {
+            let brand = def.suggested_by.as_deref().unwrap_or_default();
+            let dialog = Dialog {
+                title: format!("Try \"{}\"?", def.name).into(),
+                message: format!(
+                    "On other {brand} monitors this code is \"{}\". On your {} it may do something else. Add it, change it \
+                     once and watch the screen. If it's wrong, choose Stop under Suggested settings.",
+                    def.name, st.displays[i].info.name
+                )
+                .into(),
+                primary: "Add it".into(),
+                secondary: "Cancel".into(),
+                visible: true,
+            };
+            drop(st);
+            return self.ask(dialog, Box::new(move |c| c.send(i, Command::UseSuggestion(code))));
+        }
+        let send = move |c: &Rc<Controller>| c.send(i, Command::Set { code, value: 1, confirmed: true, origin: Origin::Window });
         if def.safety != SafetyClass::ConfirmRequired {
             drop(st);
             send(self);
@@ -962,42 +1512,137 @@ impl Controller {
         }
         let title = def.confirm_title.clone().or_else(|| def.confirm_message.clone()).unwrap_or_else(|| format!("Change {}?", def.name));
         let body = def.confirm_body.clone().unwrap_or_default();
+        let body = if st.present().len() > 1 { format!("Only for {}. {body}", st.displays[i].info.name) } else { body };
         let button = def.confirm_button.clone().unwrap_or_else(|| "Continue".into());
         drop(st);
         self.ask(
-            Dialog { title: title.into(), message: body.into(), primary: button.into(), secondary: "Cancel".into(), visible: true },
+            Dialog { title: title.into(), message: body.trim_end().into(), primary: button.into(), secondary: "Cancel".into(), visible: true },
             Box::new(send),
         );
     }
 
-    fn save_preset(self: &Rc<Self>, index: usize) {
-        let mut st = self.st.borrow_mut();
-        let cached = |code| st.values.get(&code).map(|r: &VcpReading| r.current);
-        let (b, c, m) = (cached(BRIGHTNESS), cached(CONTRAST), cached(COLOUR_MODE));
-        let old = if index == 0 { &st.settings.day } else { &st.settings.night };
-        let preset = Preset {
-            name: old.name.clone(),
-            brightness: b.map_or(old.brightness, u32::from),
-            contrast: c.map_or(old.contrast, u32::from),
-            colour_mode: m.and_then(|m| u8::try_from(m).ok()).or(old.colour_mode),
+    fn restore_backup(&self, i: usize) {
+        let message = {
+            let st = self.st.borrow();
+            let Some((d, time)) = st.displays.get(i).and_then(|d| Some((d, d.backup.as_ref()?))) else { return };
+            format!("{} goes back to the settings saved on {time}, before the last reset. Its input doesn't change.", d.info.name)
         };
-        let name = preset.name.clone();
-        if index == 0 { st.settings.day = preset } else { st.settings.night = preset }
-        drop(st);
-        let saved = self.save_settings();
-        self.show_toast(&if saved { format!("Saved as {name}") } else { format!("Couldn't save {name}") });
+        self.ask(
+            Dialog {
+                title: "Restore the backup?".into(),
+                message: message.into(),
+                primary: "Restore".into(),
+                secondary: "Cancel".into(),
+                visible: true,
+            },
+            Box::new(move |c| c.send(i, Command::RestoreBackup { origin: Origin::Window })),
+        );
     }
 
-    /// Saves, re-applies and re-renders. False when the file couldn't be written.
-    fn save_settings(self: &Rc<Self>) -> bool {
+    /// Bringing displays back to this PC needs no confirmation.
+    fn all_to_this_pc(&self) {
+        platform::wake::nudge();
+        let st = self.st.borrow();
+        for i in st.shown_displays() {
+            let d = &st.displays[i];
+            if let Some(value) = st.this_pc(d).map(u16::from).filter(|v| d.ready() && d.value(INPUT) != Some(*v)) {
+                self.send(i, Command::Set { code: INPUT, value, confirmed: false, origin: Origin::Window });
+            }
+        }
+    }
+
+    /// The Day and Night tiles.
+    fn apply_shown_preset(&self, night: bool) {
+        let st = self.st.borrow();
+        for i in st.shown_displays().into_iter().filter(|i| st.displays[*i].ready()) {
+            let saved = st.display_settings(&st.displays[i]);
+            let preset = if night { saved.night } else { saved.day };
+            self.send(i, Command::ApplyPreset { preset, origin: Origin::Window });
+        }
+    }
+
+    /// "Use what's on now".
+    fn save_preset(self: &Rc<Self>, i: usize, night: bool) {
+        let mut st = self.st.borrow_mut();
+        let Some(d) = st.displays.get(i).filter(|d| d.ready()) else { return };
+        let (b, c, m) = (d.value(BRIGHTNESS), d.value(CONTRAST), d.value(COLOUR_MODE));
+        st.edit_display_settings(i, |saved| {
+            let p = if night { &mut saved.night } else { &mut saved.day };
+            *p = Preset {
+                name: p.name.clone(),
+                brightness: b.map_or(p.brightness, u32::from),
+                contrast: c.map_or(p.contrast, u32::from),
+                colour_mode: m.and_then(|m| u8::try_from(m).ok()).or(p.colour_mode),
+            };
+        });
+        drop(st);
+        let name = if night { "Night" } else { "Day" };
+        if self.save_file() {
+            self.show_toast(&self.named(i, &format!("Saved as {name}")));
+        }
+        self.render();
+    }
+
+    /// A slider under "Set Day and Night values".
+    fn preset_changed(&self, i: usize, night: bool, code: u8, value: u32) {
+        self.st.borrow_mut().edit_display_settings(i, |saved| {
+            let p = if night { &mut saved.night } else { &mut saved.day };
+            if code == BRIGHTNESS { p.brightness = value } else { p.contrast = value }
+        });
+        self.save_file();
+        self.render();
+    }
+
+    /// Writes the settings file. Says so in the window and returns false when that fails.
+    fn save_file(&self) -> bool {
         let result = self.store.save(&self.st.borrow().settings);
         if let Err(e) = &result {
             log::write(&format!("Settings save failed: {e}"));
             self.show_toast(&format!("Couldn't save settings: {e}"));
         }
+        result.is_ok()
+    }
+
+    /// Saves, re-applies and re-renders.
+    fn save_settings(self: &Rc<Self>) {
+        self.save_file();
         self.apply_settings();
         self.render();
-        result.is_ok()
+    }
+
+    /// The banner's button: leave safe mode, or look for the displays again.
+    fn banner_action(&self) {
+        let shown = self.st.borrow().shown_displays();
+        let mut leave = vec![];
+        {
+            let mut st = self.st.borrow_mut();
+            for i in &shown {
+                let d = &mut st.displays[*i];
+                if d.safe_mode {
+                    leave.push(*i);
+                } else {
+                    d.retrying = !d.ready();
+                    d.retried = false;
+                }
+            }
+        }
+        for i in &leave {
+            self.send(*i, Command::SetSafeMode(false));
+            self.send(*i, Command::RecheckAfterEvent); // read the capabilities skipped in safe mode
+        }
+        if leave.is_empty() {
+            self.scan();
+            shown.iter().for_each(|i| self.send(*i, Command::RequestReconnect));
+            slint::Timer::single_shot(Duration::from_secs(16), || {
+                with(|c| {
+                    for d in &mut c.st.borrow_mut().displays {
+                        d.retried |= std::mem::take(&mut d.retrying);
+                    }
+                    c.render();
+                })
+            });
+        }
+        self.render();
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -1159,6 +1804,28 @@ impl Controller {
     // ---------------------------------------------------------------------------------------------------------
     // Finder
 
+    fn open_finder(&self, i: usize) {
+        {
+            let mut st = self.st.borrow_mut();
+            if i >= st.displays.len() {
+                return;
+            }
+            st.finder = FinderState::default();
+            st.finder_display = Some(i);
+        }
+        self.render();
+        if let Some(ui) = self.visible_window() {
+            ui.global::<App>().set_finder_open(true);
+        }
+    }
+
+    fn finder_run(&self, command: Command) {
+        let Some(i) = self.st.borrow().finder_display else { return };
+        self.st.borrow_mut().finder.busy = true;
+        self.render();
+        self.send(i, command);
+    }
+
     fn on_finder(&self, event: FinderEvent) {
         let mut st = self.st.borrow_mut();
         let f = &mut st.finder;
@@ -1206,12 +1873,16 @@ impl Controller {
     fn finder_select(&self, index: usize) {
         let mut st = self.st.borrow_mut();
         let Some(change) = st.finder.changes.get(index).cloned() else { return };
-        let def = st.def(change.code).cloned();
+        let Some(display) = st.finder_display.map(|i| &st.displays[i]) else { return };
+        let def = display.def(change.code).cloned();
         let named = def.as_ref().filter(|d| d.safety != SafetyClass::ReadOnlyUntilNamed);
-        let listed: Option<Vec<u16>> = st
+        let listed: Option<Vec<u16>> = display
             .controls
-            .as_ref()
-            .and_then(|rc| rc.capabilities.vcp.get(&change.code).cloned().flatten())
+            .capabilities
+            .vcp
+            .get(&change.code)
+            .cloned()
+            .flatten()
             .map(|l| l.into_iter().map(u16::from).collect());
         let values: Vec<u16> = listed.unwrap_or_else(|| vec![change.before, change.after]);
         let rows = values
@@ -1233,6 +1904,7 @@ impl Controller {
 
     fn finder_save(&self) {
         let mut st = self.st.borrow_mut();
+        let Some(display) = st.finder_display else { return };
         let f = &mut st.finder;
         let Some(change) = f.selected.and_then(|i| f.changes.get(i)).cloned() else { return };
         let name = f.name.trim().to_string();
@@ -1252,7 +1924,7 @@ impl Controller {
         f.busy = true;
         drop(st);
         let def = ControlDefinition::new(change.code, name, ControlKind::Enum, Section::Advanced, SafetyClass::Normal, labels);
-        self.send(Command::SaveOverlay(def));
+        self.send(display, Command::SaveOverlay(def));
         self.render();
     }
 }
@@ -1265,29 +1937,42 @@ impl Controller {
     fn arm_auto(&self) {
         if self.st.borrow().settings.auto_day_night == AutoMode::Off {
             self.auto_timer.stop();
-            self.auto_phase.set(None);
+            self.forget_auto_phase();
         } else if !self.auto_timer.running() {
             self.auto_timer.start(slint::TimerMode::Repeated, AUTO_EVERY, || with(|c| c.auto_tick()));
         }
     }
 
-    /// Applies Day or Night when the scheduled phase differs from the one applied last. The latest event at or
-    /// before now wins, so a change missed during sleep is caught up on wake.
+    fn forget_auto_phase(&self) {
+        self.st.borrow_mut().displays.iter_mut().for_each(|d| d.auto_phase = None);
+    }
+
+    /// Applies Day or Night to each display whose scheduled phase differs from the one applied to it last. The latest
+    /// event at or before now wins, so a change missed during sleep is caught up on wake.
     fn auto_tick(&self) {
-        let st = self.st.borrow();
-        if st.status != MonitorStatus::Connected || st.asleep || st.safe_mode {
+        // A command-line run does what it was asked, not what the schedule says.
+        if self.headless.get() {
             return;
         }
+        let mut st = self.st.borrow_mut();
         let Some(phase) = schedule::current(&st.settings.auto_day_night, localtime::unix_now(), localtime::utc_offset()) else {
             return;
         };
-        if self.auto_phase.get() == Some(phase) {
-            return;
+        let mut due = vec![];
+        for i in st.targets(st.settings.auto_target, None) {
+            let d = &st.displays[i];
+            if !d.ready() || d.asleep || d.safe_mode || d.auto_phase == Some(phase) {
+                continue;
+            }
+            let saved = st.display_settings(d);
+            let preset = if phase == Phase::Night { saved.night } else { saved.day };
+            st.displays[i].auto_phase = Some(phase);
+            due.push((i, preset));
         }
-        let preset = if phase == Phase::Night { st.settings.night.clone() } else { st.settings.day.clone() };
         drop(st);
-        self.auto_phase.set(Some(phase));
-        self.send(Command::ApplyPreset { preset, origin: Origin::Schedule });
+        for (i, preset) in due {
+            self.send(i, Command::ApplyPreset { preset, origin: Origin::Schedule });
+        }
     }
 
     /// 0 = off, 1 = at set times, 2 = at sunrise and sunset (uses the remembered times or place).
@@ -1308,7 +1993,7 @@ impl Controller {
                 _ => AutoMode::Off,
             };
         }
-        self.auto_phase.set(None);
+        self.forget_auto_phase();
         self.save_settings();
         self.auto_tick();
     }
@@ -1330,7 +2015,7 @@ impl Controller {
             st.settings.auto_times = (day, night);
             st.settings.auto_day_night = AutoMode::Times { day, night };
         }
-        self.auto_phase.set(None);
+        self.forget_auto_phase();
         self.save_settings();
         self.auto_tick();
     }
@@ -1349,10 +2034,47 @@ impl Controller {
             st.settings.auto_location = Some((lat, lon));
             st.settings.auto_day_night = AutoMode::Sun { lat, lon };
         }
-        self.auto_phase.set(None);
+        self.forget_auto_phase();
         self.save_settings();
         self.auto_tick();
     }
+}
+
+/// Why nothing can be done with `targets`.
+fn not_connected_text(st: &State, targets: &[usize]) -> String {
+    match targets {
+        [] => "No display is connected".into(),
+        [i] => {
+            let d = &st.displays[*i];
+            if d.info.built_in {
+                view::no_panel_text(d)
+            } else if d.status == MonitorStatus::NotResponding {
+                format!("{} isn't responding. DDC/CI may be off", d.info.name)
+            } else {
+                format!("{} isn't connected", d.info.name)
+            }
+        }
+        _ => "None of the displays is responding. DDC/CI may be off".into(),
+    }
+}
+
+/// `--get`: (key, text, JSON value).
+fn get_fields(d: &Display, target: GetTarget) -> Vec<(&'static str, String, String)> {
+    let wants = |t: GetTarget| target == GetTarget::All || target == t;
+    let mut fields = vec![];
+    for (t, code, key) in [(GetTarget::Brightness, BRIGHTNESS, "brightness"), (GetTarget::Contrast, CONTRAST, "contrast")] {
+        if let Some(v) = d.value(code).filter(|_| wants(t)) {
+            fields.push((key, v.to_string(), v.to_string()));
+        }
+    }
+    if let Some(l) = d.value(INPUT).filter(|_| wants(GetTarget::Input)).map(|v| view::input_label(d, v)) {
+        fields.push(("input", l.clone(), json_str(&l)));
+    }
+    let mode = d.value(COLOUR_MODE).filter(|_| wants(GetTarget::ColourMode));
+    if let Some(l) = mode.and_then(|v| d.def(COLOUR_MODE).map(|def| view::label(def, v))) {
+        fields.push(("colourMode", l.clone(), json_str(&l)));
+    }
+    fields
 }
 
 /// "7:05" / "07:05" → minutes after midnight.
@@ -1363,7 +2085,7 @@ fn parse_hhmm(text: &str) -> Option<u16> {
 }
 
 /// A JSON string literal.
-fn json_str(text: &str) -> String {
+pub fn json_str(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
     for c in text.chars() {
@@ -1420,40 +2142,43 @@ fn vk_of(text: &str) -> Option<u16> {
 
 fn wire(ui: &MainWindow) {
     let app = ui.global::<App>();
-    app.on_select_input(|code| with(|c| c.select_input(code as u16)));
-    app.on_range_changed(|code, v| with(|c| c.range_changed(code as u8, v.round() as u16)));
-    app.on_range_released(|code, v| with(|c| c.range_released(code as u8, v.round() as u16)));
-    app.on_colour_mode_selected(|i| with(|c| c.colour_mode_selected(i as usize)));
-    app.on_control_changed(|code, i| with(|c| c.control_changed(code as u8, i as usize)));
-    app.on_control_action(|code| with(|c| c.control_action(code as u8)));
-    app.on_apply_preset(|i| with(|c| c.apply_preset(i as usize, Origin::Window)));
-    app.on_save_preset(|i| with(|c| c.save_preset(i as usize)));
-    app.on_banner_action(|| {
+    app.on_pick_display(|d| with(|c| c.pick_display(d)));
+    app.on_toggle_expand(|key| with(|c| c.toggle_expand(&key)));
+    app.on_select_input(|code| {
         with(|c| {
-            if c.st.borrow().safe_mode {
-                c.send(Command::SetSafeMode(false));
-                c.send(Command::RecheckAfterEvent); // read the capabilities skipped in safe mode
-            } else {
-                c.st.borrow_mut().retrying = true;
-                c.render();
-                c.send(Command::RequestReconnect);
-                slint::Timer::single_shot(Duration::from_secs(16), || {
-                    with(|c| {
-                        c.st.borrow_mut().retrying = false;
-                        c.render();
-                    })
-                });
+            let shown = c.st.borrow().shown();
+            if let Shown::One(i) = shown {
+                c.select_input(i, code as u16);
             }
         })
     });
+    app.on_range_changed(|d, code, v| with(|c| c.range_changed(d, code as u8, v)));
+    app.on_range_released(|d, code, v| with(|c| c.range_released(d, code as u8, v)));
+    app.on_control_changed(|d, code, key, i| with(|c| c.control_changed(d, code as u8, &key, i as usize)));
+    app.on_control_action(|d, code| with(|c| c.control_action(d, code)));
+    app.on_apply_preset(|i| with(|c| c.apply_shown_preset(i == 1)));
+    app.on_save_preset(|d, i| with(|c| c.save_preset(d as usize, i == 1)));
+    app.on_preset_changed(|d, i, code, v| with(|c| c.preset_changed(d as usize, i == 1, code as u8, v.round() as u32)));
+    app.on_edit_preset(|i| {
+        with(|c| {
+            c.st.borrow_mut().editing_night = i == 1;
+            c.render();
+        })
+    });
+    app.on_banner_action(|| with(|c| c.banner_action()));
     app.on_set_auto_mode(|i| with(|c| c.set_auto_mode(i)));
     app.on_save_auto_times(|day, night| with(|c| c.save_auto_times(&day, &night)));
     app.on_save_auto_location(|lat, lon| with(|c| c.save_auto_location(&lat, &lon)));
-    app.on_restore_backup(|| with(|c| c.send(Command::RestoreBackup { origin: Origin::Window })));
     app.on_dialog_result(|yes| with(|c| c.on_dialog_result(yes)));
     app.on_set_background(|on| {
         with(|c| {
             c.st.borrow_mut().settings.background_mode = on;
+            c.save_settings();
+        })
+    });
+    app.on_set_follow_laptop(|on| {
+        with(|c| {
+            c.st.borrow_mut().settings.follow_laptop = on;
             c.save_settings();
         })
     });
@@ -1463,13 +2188,34 @@ fn wire(ui: &MainWindow) {
             c.save_settings();
         })
     });
-    app.on_set_this_pc(|i| {
+    app.on_set_this_pc(|d, i| {
         with(|c| {
-            let code = view::inputs(&c.st.borrow()).get(i as usize).map(|(code, _)| *code);
-            if let Some(code) = code.and_then(|v| u8::try_from(v).ok()) {
-                c.st.borrow_mut().settings.this_machine_input = code;
-                c.save_settings();
+            {
+                let mut st = c.st.borrow_mut();
+                let input = st.displays.get(d as usize).and_then(|d| view::inputs(d).get(i as usize).map(|i| i.code));
+                if let Some(code) = input {
+                    st.edit_display_settings(d as usize, |s| s.this_pc_input = Some(code));
+                }
             }
+            c.save_file();
+            c.render();
+        })
+    });
+    app.on_set_shortcut_target(|i| {
+        with(|c| {
+            if let Some((target, _)) = view::TARGETS.get(i as usize) {
+                c.st.borrow_mut().settings.shortcut_target = *target;
+            }
+            c.save_file();
+            c.render();
+        })
+    });
+    app.on_set_auto_target(|i| {
+        with(|c| {
+            c.st.borrow_mut().settings.auto_target = if i == 0 { Target::All } else { Target::Chosen };
+            c.save_file();
+            c.auto_tick();
+            c.render();
         })
     });
     app.on_copy_text(|text| {
@@ -1491,26 +2237,8 @@ fn wire(ui: &MainWindow) {
         })
     });
     app.on_editor_reset(|| with(|c| c.editor_reset()));
-    app.on_find_hidden(|| {
-        with(|c| {
-            c.st.borrow_mut().finder = FinderState::default();
-            c.render();
-        })
-    });
-    app.on_finder_snapshot(|| {
-        with(|c| {
-            c.st.borrow_mut().finder.busy = true;
-            c.render();
-            c.send(Command::FinderSnapshot);
-        })
-    });
-    app.on_finder_compare(|| {
-        with(|c| {
-            c.st.borrow_mut().finder.busy = true;
-            c.render();
-            c.send(Command::FinderCompare);
-        })
-    });
+    app.on_finder_snapshot(|| with(|c| c.finder_run(Command::FinderSnapshot)));
+    app.on_finder_compare(|| with(|c| c.finder_run(Command::FinderCompare)));
     app.on_finder_select(|i| with(|c| c.finder_select(i as usize)));
     app.on_finder_name_edited(|t| with(|c| c.st.borrow_mut().finder.name = t.to_string()));
     app.on_finder_value_edited(|i, t| {

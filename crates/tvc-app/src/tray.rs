@@ -5,9 +5,10 @@ use tvc_core::engine::MonitorStatus;
 
 use crate::Tray;
 
-pub fn tooltip(status: MonitorStatus, short_name: &str) -> String {
+/// `name`: the display that answers, or how many do.
+pub fn tooltip(status: MonitorStatus, name: &str) -> String {
     let state = match status {
-        MonitorStatus::Connected => short_name,
+        MonitorStatus::Connected => name,
         MonitorStatus::Connecting => "Connecting",
         MonitorStatus::NotFound => "Not connected",
         MonitorStatus::NotResponding => "Not responding",

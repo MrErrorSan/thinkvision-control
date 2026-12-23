@@ -1,4 +1,4 @@
-//! Read-only discovery of what Lenovo's undocumented vendor codes control.
+//! Read-only discovery of what a monitor's undocumented vendor codes control.
 
 use std::collections::BTreeMap;
 
@@ -11,10 +11,10 @@ pub struct CodeChange {
     pub after: u16,
 }
 
-/// The codes a snapshot reads: Hidden and not NeverWrite (so never 0xCA or 0xD6).
+/// The codes a snapshot reads: Hidden or only suggested, and not NeverWrite (so never 0xCA or 0xD6).
 pub fn snapshot_codes(controls: &BTreeMap<u8, ControlDefinition>) -> Vec<u8> {
     controls.values()
-        .filter(|d| d.section == Section::Hidden && d.safety != SafetyClass::NeverWrite)
+        .filter(|d| (d.section == Section::Hidden && d.safety != SafetyClass::NeverWrite) || d.safety == SafetyClass::Suggested)
         .map(|d| d.code)
         .collect()
 }

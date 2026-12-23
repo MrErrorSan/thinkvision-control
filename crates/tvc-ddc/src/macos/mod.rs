@@ -8,6 +8,8 @@ mod link;
 mod locator;
 #[cfg(target_os = "macos")]
 pub(crate) use link::IoAvLink;
+#[cfg(target_os = "macos")]
+pub(crate) use locator::find;
 
 /// Attempts per request/reply exchange.
 pub const ATTEMPTS: u32 = 5;
@@ -85,11 +87,6 @@ pub enum ExchangeOutcome {
     Unsupported,
 }
 
-/// True when CoreGraphics' vendor and model numbers are the target's.
-pub fn is_target(vendor: u32, model: u32, want_vendor: u16, want_model: u16) -> bool {
-    vendor == u32::from(want_vendor) && model == u32::from(want_model)
-}
-
 /// Checksum form for the retry after `tried` gave `outcome`, or None to stop. Only while no form is known yet, only
 /// from the spec form (0x51 included) to the legacy one, and only when the monitor answered with something
 /// unparseable (an I/O error says nothing about the checksum).
@@ -163,14 +160,6 @@ pub fn choose_service(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::edid;
-
-    #[test]
-    fn lenovo_vendor_and_model_identify_the_target() {
-        assert_eq!(edid::pnp_letters(0x30AE).as_deref(), Some("LEN"));
-        assert!(is_target(0x30AE, 0x62A2, 0x30AE, 0x62A2));
-        assert!(!is_target(0x30AE, 0x62A3, 0x30AE, 0x62A2));
-    }
 
     #[test]
     fn built_in_hdmi_is_the_only_unsupported_port() {

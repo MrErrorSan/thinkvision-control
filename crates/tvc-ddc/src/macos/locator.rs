@@ -3,7 +3,10 @@
 //! the DCPAVServiceProxy with Location = "External" that follows that framebuffer is the display's DDC service.
 
 use super::ffi::{self, cf_dict_get, cf_to_i64, cf_to_string, Cf, IoObject};
-use super::{choose_service, classify_port, is_target, MacPort, ProxyCandidate};
+use tvc_core::display::{Connection, Found};
+
+use super::{choose_service, classify_port, MacPort, ProxyCandidate};
+use crate::edid;
 
 const MAX_DISPLAYS: usize = 16;
 const PROXY_NAME: &str = "DCPAVServiceProxy";
@@ -15,27 +18,45 @@ pub(crate) struct Lookup {
     pub(crate) mcdp29xx: bool,
 }
 
-/// Finds the target's DDC service. Err says why not (for logs).
-pub(crate) fn locate(io_av: ffi::IoAv, vendor: u16, model: u16, pnp: &str) -> Result<Lookup, String> {
-    let displays = online_displays();
-    let target = displays
-        .iter()
-        .copied()
-        .find(|&id| {
+/// The online displays. `path` is the CoreGraphics display id.
+pub(crate) fn find() -> Vec<Found> {
+    online_displays()
+        .into_iter()
+        .filter_map(|id| {
             // SAFETY: plain CoreGraphics queries on an online display id.
-            unsafe {
-                ffi::CGDisplayIsBuiltin(id) == 0
-                    && is_target(ffi::CGDisplayVendorNumber(id), ffi::CGDisplayModelNumber(id), vendor, model)
-            }
+            let (vendor, model, serial, built_in) = unsafe {
+                (ffi::CGDisplayVendorNumber(id), ffi::CGDisplayModelNumber(id), ffi::CGDisplaySerialNumber(id),
+                    ffi::CGDisplayIsBuiltin(id) != 0)
+            };
+            Some(Found {
+                edid_id: format!("{}{model:04X}", edid::pnp_letters(u16::try_from(vendor).ok()?)?),
+                serial: (serial != 0).then(|| serial.to_string()),
+                name: product_name(id).unwrap_or_default(),
+                connection: Connection::Unknown,
+                built_in,
+                path: id.to_string(),
+            })
         })
-        .ok_or_else(|| {
-            format!("No external display with vendor 0x{vendor:04X} model 0x{model:04X} among {} online.", displays.len())
-        })?;
+        .collect()
+}
 
+/// CoreDisplay's DisplayProductName: a string per language.
+fn product_name(display: u32) -> Option<String> {
+    let info = ffi::display_info_dictionary(display);
+    let names = cf_dict_get(info.0, "DisplayProductName");
+    cf_to_string(cf_dict_get(names, "en_US")).or_else(|| cf_to_string(names))
+}
+
+/// Finds the DDC service of display `target`. Err says why not (for logs).
+pub(crate) fn locate(io_av: ffi::IoAv, target: u32) -> Result<Lookup, String> {
+    // SAFETY: plain CoreGraphics queries; an unknown id gives values that match nothing.
+    let (vendor, model) = unsafe { (ffi::CGDisplayVendorNumber(target), ffi::CGDisplayModelNumber(target)) };
+    let pnp = u16::try_from(vendor).ok().and_then(edid::pnp_letters).unwrap_or_default();
+    let model = u16::try_from(model).unwrap_or_default();
     let adapter_id = io_display_location(target).and_then(|path| IoObject::from_path(&path).registry_id());
     let proxies = walk_external_proxies();
     let candidates: Vec<ProxyCandidate> = proxies.iter().map(|(_, c)| c.clone()).collect();
-    let Some((index, _method)) = choose_service(&candidates, adapter_id, pnp, model) else {
+    let Some((index, _method)) = choose_service(&candidates, adapter_id, &pnp, model) else {
         return Err(if proxies.is_empty() {
             "No external DCPAVServiceProxy (DisplayLink, Intel Mac, or a dock that hides DDC?).".into()
         } else {

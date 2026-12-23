@@ -3,30 +3,10 @@
 
 use std::fmt;
 
-/// Which monitor a link looks for. Backends derive what they need from `edid_id` ("LEN62A2" = PNP "LEN",
-/// product 0x62A2); `description_hint` is a fallback match on the OS's monitor description ("P32p-20").
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MonitorMatch {
-    pub edid_id: String,
-    pub description_hint: Option<String>,
-}
-
-impl MonitorMatch {
-    /// PNP manufacturer id and product code from `edid_id`, e.g. ("LEN", 0x62A2). None if malformed.
-    pub fn pnp_and_product(&self) -> Option<(&str, u16)> {
-        let id = self.edid_id.as_str();
-        if id.len() != 7 || !id.is_char_boundary(3) {
-            return None;
-        }
-        let (pnp, product) = id.split_at(3);
-        u16::from_str_radix(product, 16).ok().map(|p| (pnp, p))
-    }
-}
-
 /// Why a link can't reach the monitor. Drives the banner and the setup hints.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LinkFailure {
-    /// No matching monitor is attached.
+    /// The display isn't attached.
     NotFound,
     /// The OS denied access to the monitor bus (Linux: /dev/i2c-* permissions).
     PermissionDenied,
@@ -64,6 +44,9 @@ pub struct VcpReading {
     pub current: u16,
     pub max: u16,
 }
+
+/// What the link to a laptop's own panel answers: brightness is all the OS offers for it.
+pub const PANEL_CAPABILITIES: &str = "(prot(monitor)type(LCD)vcp(10))";
 
 /// Raw DDC/CI access to one monitor. Not thread-safe; the engine serialises and paces every call
 /// (50 ms gap, 400 ms settle after writes, retries), so implementations do only their own transport-level waits.

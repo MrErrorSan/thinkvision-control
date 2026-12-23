@@ -9,6 +9,7 @@
   ],
   "colourModeOrder": ["0x0B", "0x01", "0x0F", "0x06", "0x0E", "0x05", "0x08", "0x12"],
   "customColourMode": "0x12",
+  "looks": { "Warm": "0x0E", "Neutral": "0x06", "Cool": "0x05", "Custom": "0x12" },
   "brightnessLockNote": " — the current colour mode may lock it",
   "quirks": { "timing": { "gapMs": 50, "settleMs": 400, "retryMs": 150, "attempts": 5 } },
   "controls": [

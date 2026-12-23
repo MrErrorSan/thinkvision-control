@@ -55,6 +55,8 @@ pub struct Timing {
     pub input_confirm: Duration,
     /// A hotkey step re-reads a cached value older than this first.
     pub stale_after: Duration,
+    /// Between reconnects while the window is open and the monitor doesn't answer.
+    pub visible_retry: Duration,
     /// "Permission denied" this soon after resume is retried by the burst, not reported (Linux, as ddcutil).
     pub resume_grace: Duration,
 }
@@ -71,6 +73,7 @@ impl Default for Timing {
             wake_delay: Duration::from_secs(3),
             input_confirm: Duration::from_millis(1500),
             stale_after: Duration::from_secs(30),
+            visible_retry: Duration::from_secs(5),
             resume_grace: Duration::from_secs(10),
         }
     }
@@ -180,6 +183,9 @@ pub enum Command {
     RecheckAfterEvent,
     /// Start (or restart) the retry burst; no-op while connected. Paused while asleep.
     RequestReconnect,
+    /// While true (the window is open) an unanswering monitor is tried every `visible_retry` instead of giving up
+    /// when the burst ends.
+    KeepTrying(bool),
     /// Re-read codes; no-op unless connected. All failing marks the monitor lost.
     Refresh(Vec<u8>),
     /// Quiet re-read for a visible window: skipped during a drag or right after a write; stops at the first
@@ -192,9 +198,9 @@ pub enum Command {
     EndDrag { code: u8, value: u16, origin: Origin },
     /// Adds `delta` to the cached value (re-reading first if uncached or older than `stale_after`), clamped to 0..max.
     Step { code: u8, delta: i32, origin: Origin },
-    /// Colour mode, brightness, contrast; stops at the first result that isn't Ok.
+    /// Colour mode, brightness, contrast, as far as the display has them; stops at the first result that isn't Ok.
     ApplyPreset { preset: Preset, origin: Origin },
-    /// Re-applies the latest backup, stopping at the first failure. Never asks for confirmation.
+    /// Re-applies the latest backup except the input, stopping at the first failure. The caller asks first.
     RestoreBackup { origin: Origin },
     /// Reads every Hidden, non-NeverWrite code and keeps the values as the "before" snapshot.
     FinderSnapshot,
@@ -202,6 +208,10 @@ pub enum Command {
     FinderCompare,
     /// Saves a definition to the user overlay, then re-resolves and emits `Controls`.
     SaveOverlay(ControlDefinition),
+    /// The user accepts a suggested setting for this monitor. Emits `Controls`, or `NotSaved`.
+    UseSuggestion(u8),
+    /// Stops using every suggested setting. Emits `Controls`, or `NotSaved`.
+    DropSuggestions,
     /// A display, session or system power change.
     Power(PowerState),
     /// Enter or leave safe mode. Leaving doesn't reconnect; the next reconnect reads the capabilities.
@@ -240,6 +250,8 @@ pub enum Event {
     /// The answer to Set, EndDrag, Step (`code` set), ApplyPreset (`preset` = its name) or RestoreBackup (neither).
     Result { origin: Origin, code: Option<u8>, preset: Option<String>, result: WriteResult },
     Finder(FinderEvent),
+    /// The profile couldn't be written, with the reason.
+    NotSaved(String),
     /// True while the display is off, the session is locked or the PC sleeps, until `wake_delay` after the last
     /// wake event; no monitor traffic meanwhile.
     Asleep(bool),
@@ -261,6 +273,7 @@ impl Engine {
         let caps_cache = CapabilitiesCache::new(&dir);
         let cached_raw = caps_cache.load();
         let caps = cached_raw.as_deref().and_then(|raw| mccs::parse(raw).ok())
+            .or_else(|| safe_mode.then(|| basic_capabilities([BRIGHTNESS, CONTRAST])))
             .unwrap_or_else(|| profiles.synthesize_capabilities());
         let controls = profiles.resolve(&caps);
         let worker = Worker {
@@ -286,6 +299,7 @@ impl Engine {
             ready_at: Instant::now(),
             last_write: None,
             burst: None,
+            keep_trying: false,
             snapshot: None,
             safe_mode,
             display_off: false,
@@ -367,6 +381,7 @@ struct Worker {
     ready_at: Instant,
     last_write: Option<Instant>,
     burst: Option<Burst>,
+    keep_trying: bool,
     snapshot: Option<BTreeMap<u8, u16>>,
     safe_mode: bool,
     display_off: bool,
@@ -440,6 +455,12 @@ impl Worker {
                 }
             }
             Command::RequestReconnect => self.request_reconnect(),
+            Command::KeepTrying(on) => {
+                self.keep_trying = on;
+                if on && self.burst.is_none() && self.status != MonitorStatus::Connected {
+                    self.burst = Some(Burst { step: self.timing.burst.len(), due: Instant::now() + self.timing.visible_retry });
+                }
+            }
             Command::Refresh(codes) => {
                 if self.status == MonitorStatus::Connected && !self.asleep() {
                     self.refresh(&codes, true);
@@ -496,6 +517,15 @@ impl Worker {
                     self.emit_controls();
                 }
                 self.emit(Event::Finder(FinderEvent::Saved { code, result }));
+            }
+            Command::UseSuggestion(code) => {
+                let Some(def) = self.controls.get(&code).filter(|d| d.safety == SafetyClass::Suggested) else { return };
+                let result = self.profiles.accept(def);
+                self.suggestions_changed(result);
+            }
+            Command::DropSuggestions => {
+                let result = self.profiles.drop_suggestions();
+                self.suggestions_changed(result);
             }
             Command::Power(state) => self.power(state),
             Command::ReadCapabilities => {
@@ -565,8 +595,13 @@ impl Worker {
         }
     }
 
+    /// Always reports the status: the app forgets it when the display list changes.
     fn recheck(&mut self) {
+        let before = (self.status, self.failure);
         self.reconnect();
+        if (self.status, self.failure) == before {
+            self.emit(Event::Status { status: self.status, failure: self.failure });
+        }
         if self.status != MonitorStatus::Connected {
             self.request_reconnect();
         }
@@ -616,7 +651,7 @@ impl Worker {
             Ok(read) => read,
             Err(e) => {
                 log::write(&format!("Capability read failed: {e}"));
-                return false;
+                return self.cached_raw.is_none() && self.use_basic_capabilities();
             }
         };
         self.live_caps = true;
@@ -640,6 +675,34 @@ impl Worker {
         true
     }
 
+    /// For a monitor whose capability string is missing or broken: brightness and contrast, if it answers for them.
+    /// False when it answers for neither.
+    fn use_basic_capabilities(&mut self) -> bool {
+        let answered: Vec<u8> = [BRIGHTNESS, CONTRAST].into_iter()
+            .filter(|&code| self.read_with(code, 2).map(|r| self.update_cache(code, r)).is_ok())
+            .collect();
+        if answered.is_empty() {
+            return false;
+        }
+        let caps = basic_capabilities(answered);
+        if caps != self.caps {
+            self.controls = self.profiles.resolve(&caps);
+            self.caps = caps;
+            self.emit_controls();
+        }
+        true
+    }
+
+    fn suggestions_changed(&mut self, saved: std::io::Result<()>) {
+        match saved {
+            Ok(()) => {
+                self.controls = self.profiles.resolve(&self.caps);
+                self.emit_controls();
+            }
+            Err(e) => self.emit(Event::NotSaved(e.to_string())),
+        }
+    }
+
     fn request_reconnect(&mut self) {
         if self.status == MonitorStatus::Connected {
             return;
@@ -652,7 +715,12 @@ impl Worker {
         self.reconnect();
         if self.status != MonitorStatus::Connected {
             let step = burst.step + 1;
-            self.burst = self.timing.burst.get(step).map(|&d| Burst { step, due: Instant::now() + d });
+            let every = self.keep_trying.then_some(self.timing.visible_retry);
+            let delay = match (self.timing.burst.get(step).copied(), every) {
+                (Some(d), Some(every)) => Some(d.min(every)),
+                (d, every) => d.or(every),
+            };
+            self.burst = delay.map(|d| Burst { step, due: Instant::now() + d });
         }
     }
 
@@ -751,7 +819,8 @@ impl Worker {
                             actual.current, actual.max));
                     }
                     if actual.current != v {
-                        let detail = if code == BRIGHTNESS { " The current color mode may lock brightness." } else { "" };
+                        let locks = code == BRIGHTNESS && self.controls.contains_key(&COLOUR_MODE);
+                        let detail = if locks { " The current color mode may lock brightness." } else { "" };
                         return WriteResult {
                             kept: Some(actual.current),
                             ..WriteResult::blocked(ResultKind::Kept, format!(
@@ -903,6 +972,7 @@ impl Worker {
         }
         steps.push((BRIGHTNESS, saturate(preset.brightness)));
         steps.push((CONTRAST, saturate(preset.contrast)));
+        steps.retain(|(code, _)| self.controls.contains_key(code));
         for (code, value) in steps {
             let result = self.set(code, value, false);
             if result.outcome != WriteOutcome::Ok {
@@ -918,7 +988,8 @@ impl Worker {
             Ok(None) => return WriteResult::blocked(ResultKind::Refused, "No backup found.".into()),
             Err(e) => return WriteResult::blocked(ResultKind::Refused, format!("Couldn't read the backup: {e}")),
         };
-        for (code, value) in values {
+        // Not the input: that could switch the screen to another device.
+        for (code, value) in values.into_iter().filter(|(code, _)| *code != INPUT) {
             let result = self.set(code, value, false);
             if result.outcome != WriteOutcome::Ok {
                 return result;
@@ -959,7 +1030,7 @@ impl Worker {
     /// Why the safety policy blocked a write: an Enum value the monitor doesn't list is OutOfRange, the rest Refused.
     fn refusal_kind(&self, def: Option<&ControlDefinition>, code: u8, value: u16) -> ResultKind {
         let out_of_range = def.is_some_and(|d| d.kind == ControlKind::Enum
-            && !matches!(d.safety, SafetyClass::NeverWrite | SafetyClass::ReadOnlyUntilNamed))
+            && !matches!(d.safety, SafetyClass::NeverWrite | SafetyClass::ReadOnlyUntilNamed | SafetyClass::Suggested))
             && self.caps.supports(code)
             && !self.caps.allows_value(code, value);
         if out_of_range { ResultKind::OutOfRange } else { ResultKind::Refused }
@@ -1096,6 +1167,10 @@ impl Worker {
             firmware: self.caps.firmware(),
         })));
     }
+}
+
+fn basic_capabilities(codes: impl IntoIterator<Item = u8>) -> MonitorCapabilities {
+    MonitorCapabilities { model: String::new(), vcp: codes.into_iter().map(|c| (c, None)).collect() }
 }
 
 fn describe(def: &ControlDefinition, value: u16) -> String {

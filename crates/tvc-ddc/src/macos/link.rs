@@ -5,7 +5,7 @@
 use std::thread::sleep;
 use std::time::Duration;
 
-use tvc_core::link::{LinkError, LinkFailure, MonitorLink, MonitorMatch, VcpReading};
+use tvc_core::link::{LinkError, LinkFailure, MonitorLink, VcpReading};
 
 use super::ffi::{self, Cf, IoAv};
 use super::locator::locate;
@@ -13,7 +13,7 @@ use super::{
     fallback_checksum_mode, is_unsupported_port, reply_outcome, transport_order, ExchangeOutcome, Transport, ATTEMPTS,
     CAPABILITIES_FRAGMENT_LEN, CAPABILITIES_MAX_BYTES, RETRY_DELAY_MS, WRITE_CYCLES, WRITE_DELAY_MS,
 };
-use crate::{ascii, edid, not_connected, packet};
+use crate::{ascii, not_connected, packet};
 
 const VERIFY_CODE: u8 = 0x10; // brightness: every MCCS monitor has it
 
@@ -22,7 +22,8 @@ type CallError = (&'static str, i32);
 
 /// The IOAVService link: one owned service while connected.
 pub(crate) struct IoAvLink {
-    target: MonitorMatch,
+    /// The display's id.
+    target: String,
     service: Option<Service>,
     transport: Transport,
     /// The checksum form that produced a valid reply (true = 0x51 included, per spec); None until one did.
@@ -39,7 +40,7 @@ struct Service {
 unsafe impl Send for Service {}
 
 impl IoAvLink {
-    pub(crate) fn new(target: MonitorMatch) -> Self {
+    pub(crate) fn new(target: String) -> Self {
         IoAvLink { target, service: None, transport: Transport::STANDARD, include_source: None }
     }
 
@@ -155,10 +156,11 @@ impl IoAvLink {
 impl MonitorLink for IoAvLink {
     fn connect(&mut self) -> Result<(), LinkFailure> {
         self.service = None;
-        let Some((pnp, product)) = self.target.pnp_and_product() else { return Err(LinkFailure::NotFound) };
-        let Some(vendor) = edid::pack_pnp(pnp) else { return Err(LinkFailure::NotFound) };
-        let Some(io_av) = ffi::io_av() else { return Err(LinkFailure::NotFound) };
-        let Ok(lookup) = locate(io_av, vendor, product, pnp) else { return Err(LinkFailure::NotFound) };
+        let found = crate::find_by_id(&self.target).filter(|d| !d.built_in);
+        let Some(display) = found.and_then(|d| d.path.parse().ok()) else { return Err(LinkFailure::NotFound) };
+        // Attached, but without a DDC service: DisplayLink, an Intel Mac, or a dock that hides it.
+        let Some(io_av) = ffi::io_av() else { return Err(LinkFailure::UnsupportedPort) };
+        let Ok(lookup) = locate(io_av, display) else { return Err(LinkFailure::UnsupportedPort) };
         self.service = Some(Service { cf: lookup.service, io_av });
 
         // Connect-verify: the first read of 0x10 also settles the checksum form. Try the MCDP29xx (HDMI) variant when

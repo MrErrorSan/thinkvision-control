@@ -29,7 +29,7 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE"
 cp "target/$TARGET/release/$EXE_NAME" "$STAGE/"
 cp packaging/linux/thinkvision-control.desktop packaging/linux/60-thinkvision-i2c.rules LICENSE \
-   crates/tvc-app/ui/fonts/LICENSE-FluentSystemIcons.txt "$STAGE/"
+   crates/tvc-app/ui/fonts/LICENSE-FluentSystemIcons.txt crates/tvc-core/src/profile/brands/LICENSE-hipp.txt "$STAGE/"
 cp assets/brand/svg/app-icon.svg "$STAGE/thinkvision-control.svg"
 
 cat > "$STAGE/install.sh" <<'INSTALL'

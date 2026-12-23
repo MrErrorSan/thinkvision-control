@@ -30,6 +30,7 @@ pub fn evaluate(def: Option<&ControlDefinition>, caps: &MonitorCapabilities, cod
     match def.safety {
         SafetyClass::NeverWrite => return block(format!("{} is never written.", def.name)),
         SafetyClass::ReadOnlyUntilNamed => return block("Unknown setting — identify it with the finder first.".into()),
+        SafetyClass::Suggested => return block(format!("{} isn't confirmed on this monitor. Try it in the Monitor tab first.", def.name)),
         _ => {}
     }
     let value = match def.kind {

@@ -13,7 +13,7 @@ use super::TempDir;
 fn eval(code: u8, value: u16, max: Option<u16>, confirmed: bool) -> Decision {
     let caps = mccs::parse(P32P20_CAPABILITIES).unwrap();
     let dir = TempDir::new();
-    let controls = ProfileStore::new(dir.path()).resolve(&caps);
+    let controls = ProfileStore::new(dir.path(), "LEN62A2", "").resolve(&caps);
     evaluate(controls.get(&code), &caps, code, value, max, confirmed)
 }
 
@@ -80,7 +80,7 @@ fn diff_lists_changed_codes_present_in_both() {
 fn finder_never_reads_osd_enable_or_power() {
     let caps = mccs::parse(P32P20_CAPABILITIES).unwrap();
     let dir = TempDir::new();
-    let codes = snapshot_codes(&ProfileStore::new(dir.path()).resolve(&caps));
+    let codes = snapshot_codes(&ProfileStore::new(dir.path(), "LEN62A2", "").resolve(&caps));
     assert_eq!(codes, [0x02, 0x52, 0xAC, 0xAE, 0xB2, 0xB6, 0xC6, 0xC8, 0xC9, 0xDF, 0xEB, 0xF6, 0xF7, 0xF8, 0xFA]);
 }
 

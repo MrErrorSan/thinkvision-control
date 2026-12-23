@@ -1,0 +1,76 @@
+{
+  "brand": "Samsung",
+  "makers": ["SAM"],
+  "inputs": [
+    { "code": "0x05", "label": "HDMI", "kind": "hdmi" },
+    { "code": "0x06", "label": "HDMI 2", "kind": "hdmi" },
+    { "code": "0x09", "label": "DisplayPort", "kind": "dp" },
+    { "code": "0x30", "label": "DisplayPort 3", "kind": "dp" },
+    { "code": "0x31", "label": "DisplayPort 4", "kind": "dp" },
+    { "code": "0x32", "label": "HDMI 3", "kind": "hdmi" },
+    { "code": "0x33", "label": "HDMI 4", "kind": "hdmi" },
+    { "code": "0x36", "label": "USB-C", "kind": "usbc" },
+    { "code": "0x37", "label": "USB-C 2", "kind": "usbc" },
+    { "code": "0x38", "label": "Thunderbolt", "kind": "usbc" },
+    { "code": "0x39", "label": "Thunderbolt 2", "kind": "usbc" }
+  ],
+  "controls": [
+    { "code": "0x14", "values": {
+      "0x02": "Normal", "0x03": "Warm 2", "0x04": "Warm 1", "0x07": "Cool 1", "0x08": "Cool 2", "0x0B": "Custom" } },
+    { "code": "0xDC", "values": {
+      "0x00": "Mode 0", "0x01": "Mode 1", "0x02": "Mode 2", "0x03": "Mode 3", "0x04": "Mode 4", "0x05": "Mode 5",
+      "0x06": "Mode 6", "0x07": "Mode 7", "0x08": "Mode 8", "0xF0": "Dynamic contrast" },
+      "description": "Samsung numbers these differently on each model" },
+    { "code": "0xF3", "name": "Response time", "group": "picture", "icon": "overdrive", "values": {
+      "0x00": "Standard", "0x01": "Faster", "0x02": "Fastest" } }
+  ],
+  "variants": [
+    {
+      "names": ["Odyssey"],
+      "controls": [
+        { "code": "0xF8", "name": "Rear lighting", "values": { "0x00": "Off", "0x01": "On" } },
+        { "code": "0xF9", "name": "Rear lighting effect", "values": {
+          "0x00": "Aurora", "0x01": "Aurora rotation", "0x02": "Comet", "0x03": "Static", "0x04": "Rainbow", "0x05": "Breathing" } }
+      ]
+    },
+    {
+      "models": ["SAM0F9C"],
+      "inputs": [
+        { "code": "0x09", "label": "DisplayPort", "kind": "dp" },
+        { "code": "0x03", "label": "DisplayPort 2", "kind": "dp" },
+        { "code": "0x06", "label": "HDMI", "kind": "hdmi" }
+      ]
+    },
+    {
+      "models": ["SAM0868"],
+      "controls": [ { "code": "0x14", "values": {
+        "0x03": "Warm 2", "0x04": "Warm 1", "0x07": "Cool 1", "0x08": "Cool 2", "0x0B": "Normal" } } ]
+    },
+    {
+      "models": ["SAM02F5"],
+      "controls": [ { "code": "0xDC", "description": "", "values": {
+        "0x01": "Text", "0x02": "Internet", "0x03": "Game", "0x04": "Sport", "0x05": "Entertain", "0x06": "Custom",
+        "0xF0": "Dynamic contrast" } } ]
+    },
+    {
+      "models": ["SAM06A3"],
+      "controls": [
+        { "code": "0xDC", "description": "", "values": {
+          "0x01": "Standard", "0x02": "Game", "0x03": "Cinema", "0x06": "Custom", "0xF0": "Dynamic contrast" } },
+        { "code": "0xF2", "name": "Gamma", "group": "picture", "values": { "0x00": "Mode 1", "0x01": "Mode 2", "0x02": "Mode 3" } },
+        { "code": "0xF7", "name": "Eco saving", "group": "picture", "values": {
+          "0x00": "Off", "0x01": "Low", "0x02": "Middle", "0x03": "High" } }
+      ]
+    },
+    {
+      "models": ["SAM0D20"],
+      "controls": [
+        { "code": "0xDC", "description": "", "values": {
+          "0x01": "Standard", "0x02": "Cinema", "0x06": "Custom", "0xF0": "Dynamic contrast" } },
+        { "code": "0xF2", "name": "Gamma", "group": "picture", "values": { "0x00": "Mode 1", "0x01": "Mode 2", "0x02": "Mode 3" } },
+        { "code": "0xF7", "name": "Eco saving", "group": "picture", "values": {
+          "0x00": "Off", "0x02": "Low", "0x03": "High", "0x04": "Auto" } }
+      ]
+    }
+  ]
+}
