@@ -53,7 +53,7 @@ restored onto the HP.
 - **A12** *(added 23 Dec)* While looking, or with nothing connected, the controls stay visible and disabled, without values.
 - **A13** *(added 23 Dec)* The Monitor tab always shows controls. In All, a setting only one display has names that display. Factory reset is always per display.
 - **A14** *(added 23 Dec)* Day and Night brightness and contrast are set per display, by slider or from what's on now. A display seen for the first time starts with Day as it looks now and Night at 30 %.
-- **A15** *(added 23 Dec)* A display Windows sees but that doesn't answer says "DDC/CI looks off" with the steps; its controls stay visible and disabled. While the window is open the app rechecks every 5 s, and the controls turn on by themselves.
+- **A15** *(added 23 Dec)* A display Windows sees but that doesn't answer says "DDC/CI looks off" with one line on where to turn it on *(changed 23 Dec from numbered steps: the banner was too big; the README keeps the detail)*; its controls stay visible and disabled. While the window is open the app rechecks every 5 s, and the controls turn on by themselves.
 - **A16** *(added 23 Dec)* Every display shows how it is connected and offers the inputs it advertises.
 
 **Limits behind these**

@@ -313,16 +313,12 @@ pub fn banner(st: &State) -> Banner {
         ),
         _ => (
             format!("Turn on DDC/CI on your {name}"),
-            "It's connected but doesn't answer, so DDC/CI is probably off. Only the monitor's own buttons can turn it on:\n\
-             1. Open the menu with the buttons on the monitor.\n\
-             2. Find DDC/CI, often under Management, Setup or Other.\n\
-             3. Set it to On. The controls here turn on by themselves.\n\
-             Already on? A dock, adapter or KVM may be blocking it. Try a direct cable.",
+            "Use the monitor's own menu, often under Setup or Other. Already on? Try a direct cable instead of an adapter.",
             "Check now",
         ),
     };
     let title = if d.retried { format!("Still no answer from {name}") } else { title };
-    // The steps stay readable while it checks.
+    // The text stays readable while it checks.
     let action = if d.retrying { "Checking…" } else { action };
     Banner { visible: true, severity: Severity::Warning, title: s(title), message: s(message), action: s(action), busy: d.retrying }
 }
