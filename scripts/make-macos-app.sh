@@ -33,7 +33,7 @@ EXE_PATH="target/$TARGET/release/$EXE_NAME"
 APP_DIR="build/$APP_NAME.app"
 
 echo "==> Building (release, $TARGET)"
-cargo build --release -p tvc-app --target "$TARGET"
+cargo build --release --locked -p tvc-app --target "$TARGET"
 
 echo "==> Assembling $APP_DIR"
 rm -rf "$APP_DIR"

@@ -22,7 +22,7 @@ NAME="$EXE_NAME-$VERSION-linux-x64"
 STAGE="build/$NAME"
 
 echo "==> Building (release, $TARGET)"
-cargo build --release -p tvc-app --target "$TARGET"
+cargo build --release --locked -p tvc-app --target "$TARGET"
 
 echo "==> Assembling $STAGE"
 rm -rf "$STAGE"

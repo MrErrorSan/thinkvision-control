@@ -11,11 +11,15 @@ $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFile
 if (-not $iscc) { throw 'Inno Setup 6 not found. Install it with: winget install JRSoftware.InnoSetup' }
 
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
-# From the repo root, so cargo picks up .cargo\config.toml (static C runtime).
+# From the repo root, so cargo picks up .cargo\config.toml (static C runtime) and rust-toolchain.toml.
 Push-Location $root
-try { cargo build --release -p tvc-app } finally { Pop-Location }
+try { cargo build --release --locked -p tvc-app } finally { Pop-Location }
 if ($LASTEXITCODE) { throw 'cargo build failed' }
-$exe = [IO.File]::ReadAllBytes("$root\target\release\thinkvision-control.exe")
+$app = "$root\target\release\thinkvision-control.exe"
+# Size target, not a limit (Cargo.toml [profile.release]): warn above 10 MB; the table at the end reports it.
+$mb = (Get-Item $app).Length / 1MB
+if ($mb -ge 10) { Write-Warning ('thinkvision-control.exe is {0:N2} MB, above the 10 MB target' -f $mb) }
+$exe = [IO.File]::ReadAllBytes($app)
 if ([Text.Encoding]::ASCII.GetString($exe) -match 'VCRUNTIME140') { throw 'The exe needs VCRUNTIME140.dll; the static C runtime setting did not apply' }
 
 & $iscc /Q "/DAppVersion=$version" "$root\packaging\windows\ThinkVisionControl.iss"
