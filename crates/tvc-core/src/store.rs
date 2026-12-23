@@ -78,6 +78,8 @@ pub struct Settings {
     pub auto_target: Target,
     /// The laptop's brightness keys move the monitors too. Off unless the user turns it on.
     pub follow_laptop: bool,
+    /// The window's language as an `i18n::LANGUAGES` code (`"Language"`); None = follow the system.
+    pub language: Option<String>,
 }
 
 /// Day 07:00, Night 19:00.
@@ -101,6 +103,7 @@ impl Default for Settings {
             shortcut_target: Target::Chosen,
             auto_target: Target::All,
             follow_laptop: false,
+            language: None,
         }
     }
 }
@@ -246,6 +249,7 @@ impl SettingsStore {
             shortcut_target: file.shortcut_target,
             auto_target: file.auto_target,
             follow_laptop: file.follow_laptop,
+            language: file.language.filter(|l| crate::i18n::LANGUAGES.iter().any(|(c, _)| c == l)),
         }
     }
 
@@ -292,6 +296,7 @@ impl SettingsStore {
             shortcut_target: target_name(settings.shortcut_target),
             auto_target: target_name(settings.auto_target),
             follow_laptop: settings.follow_laptop,
+            language: settings.language.as_deref().unwrap_or("System"),
         };
         write_atomic(&path, &serde_json::to_string_pretty(&file).map_err(io::Error::other)?)
     }
@@ -335,6 +340,14 @@ struct SettingsFile {
     auto_target: Target,
     #[serde(default, deserialize_with = "on_lenient")]
     follow_laptop: bool,
+    /// "System", a language code, or anything else (→ None: follow the system).
+    #[serde(default, deserialize_with = "language_lenient")]
+    language: Option<String>,
+}
+
+fn language_lenient<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(value.as_str().map(str::trim).filter(|s| !s.eq_ignore_ascii_case("system")).map(str::to_string))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -421,6 +434,7 @@ struct SettingsFileOut<'a> {
     shortcut_target: &'static str,
     auto_target: &'static str,
     follow_laptop: bool,
+    language: &'a str,
 }
 
 fn default_day() -> PresetFile {

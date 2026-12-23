@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::display::DisplayInfo;
 use crate::engine::Timing;
+use crate::i18n::trf;
 use crate::mccs::MonitorCapabilities;
 use crate::{hex, parse_hex};
 
@@ -282,7 +283,7 @@ impl ProfileStore {
     /// (0xCA, 0xD6) can't be overridden.
     pub fn save_overlay(&self, def: &ControlDefinition) -> io::Result<()> {
         if self.never_writes(def.code) {
-            return Err(io::Error::new(io::ErrorKind::PermissionDenied, format!("{} can't be changed.", hex(def.code))));
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, trf("{0} can't be changed.", &[&hex(def.code)])));
         }
         let mut controls: Vec<ControlDefinition> =
             self.load_overlay().into_iter().filter(|d| d.code != def.code).collect();
@@ -396,7 +397,7 @@ impl ControlChange {
     /// This change on top of the layer below. A code no lower layer has is a private one of the brand.
     fn apply(self, base: Option<&ControlDefinition>, code: u8, brand: &str) -> ControlDefinition {
         let mut def = base.cloned().unwrap_or_else(|| ControlDefinition {
-            description: Some(format!("Other {brand} monitors have this. Not confirmed on yours")),
+            description: Some(trf("Other {0} monitors have this. Not confirmed on yours", &[&brand])),
             suggested_by: Some(brand.to_string()),
             ..ControlDefinition::new(code, "", ControlKind::Enum, Section::Advanced, SafetyClass::Suggested, BTreeMap::new())
         });

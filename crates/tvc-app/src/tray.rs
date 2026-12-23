@@ -2,16 +2,17 @@
 
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
 use tvc_core::engine::MonitorStatus;
+use tvc_core::i18n::tr;
 
 use crate::Tray;
 
 /// `name`: the display that answers, or how many do.
 pub fn tooltip(status: MonitorStatus, name: &str) -> String {
     let state = match status {
-        MonitorStatus::Connected => name,
-        MonitorStatus::Connecting => "Connecting",
-        MonitorStatus::NotFound => "Not connected",
-        MonitorStatus::NotResponding => "Not responding",
+        MonitorStatus::Connected => name.to_string(),
+        MonitorStatus::Connecting => tr("Connecting"),
+        MonitorStatus::NotFound => tr("Not connected"),
+        MonitorStatus::NotResponding => tr("Not responding"),
     };
     format!("ThinkVision Control – {state}")
 }

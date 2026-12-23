@@ -104,7 +104,7 @@ export component ExpandButton inherits Rectangle {
     border-radius: 4px;
     background: ta.pressed ? Theme.subtle-pressed : ta.has-hover ? Theme.subtle-hover : transparent;
     accessible-role: button;
-    accessible-label: "Show " + root.label + " for each display";
+    accessible-label: @tr("Show {0} for each display", root.label);
     accessible-expandable: true;
     accessible-expanded: root.expanded;
     accessible-action-default => { root.clicked(); }
@@ -285,12 +285,12 @@ export component InputSelector inherits HorizontalLayout {
 
     spacing: 6px;
     accessible-role: radio-group;
-    accessible-label: "Input";
+    accessible-label: @tr("Input");
 
     for item in root.inputs: TileButton {
         horizontal-stretch: 1;
         label: item.label;
-        caption: item.this-pc && !root.compact ? "This PC" : (root.compact || !root.enabled ? "" : " ");
+        caption: item.this-pc && !root.compact ? @tr("This PC") : (root.compact || !root.enabled ? "" : " ");
         selected: item.code == root.active;
         enabled: root.enabled;
         clicked => { root.select(item.code); }
@@ -429,7 +429,7 @@ export component LabelledSwitch inherits HorizontalLayout {
     changed checked => { sw.checked = root.checked; }
     changed revision => { sw.checked = root.checked; }
     Text {
-        text: sw.checked ? "On" : "Off";
+        text: sw.checked ? @tr("On") : @tr("Off");
         vertical-alignment: center;
         color: root.enabled ? Theme.text : Theme.text-disabled;
         font-size: 14px;
@@ -703,7 +703,7 @@ export component DisplayPicker inherits Rectangle {
         drop-shadow-blur: 24px;
         drop-shadow-color: #00000066;
         accessible-role: list;
-        accessible-label: "Displays";
+        accessible-label: @tr("Displays");
         TouchArea { }
         entries := VerticalLayout {
             padding: 4px;

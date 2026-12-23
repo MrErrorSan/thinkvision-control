@@ -4,6 +4,7 @@ mod cli_tests;
 mod crash_tests;
 mod display_tests;
 mod engine_tests;
+mod i18n_tests;
 mod misc_tests;
 mod profile_tests;
 mod schedule_tests;

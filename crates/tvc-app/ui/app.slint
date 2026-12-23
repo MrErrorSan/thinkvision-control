@@ -60,6 +60,8 @@ export global App {
     in property <bool> background-mode;
     in property <string> background-description;
     in property <string> start-label: "Start with Windows";
+    in property <[string]> languages;           // "System" (translated), then each language's native name
+    in property <int> language-index;           // index into languages; 0 = System
     in property <string> start-description;
     in property <bool> start-with-os;
     in property <[ControlRow]> this-pc-rows;
@@ -99,6 +101,7 @@ export global App {
     callback banner-action();
     callback set-background(bool);
     callback set-start(bool);
+    callback set-language(int);                 // index into languages
     callback set-follow-laptop(bool);
     callback set-this-pc(int, int);             // display, option index
     callback set-shortcut-target(int);

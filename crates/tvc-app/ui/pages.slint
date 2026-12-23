@@ -17,7 +17,7 @@ component Ranges inherits CardFrame {
                 compact: root.compact;
                 changed(v) => { App.range-changed(r.display, r.code, v); }
                 released(v) => { App.range-released(r.display, r.code, v); }
-                toggle => { App.toggle-expand(r.label); }
+                toggle => { App.toggle-expand(r.key); }
             }
         }
     }
@@ -69,7 +69,7 @@ export component DisplayPage inherits VerticalLayout {
     in property <bool> compact;
     property <bool> custom-open;
 
-    SectionHeader { text: App.main-ranges.length > 1 ? "Brightness and contrast" : "Brightness"; first: true; }
+    SectionHeader { text: App.main-ranges.length > 1 ? @tr("Brightness and contrast") : @tr("Brightness"); first: true; }
     Ranges { rows: App.main-ranges; compact: root.compact; }
     if App.range-note != "": Text {
         text: App.range-note;
@@ -78,7 +78,7 @@ export component DisplayPage inherits VerticalLayout {
         wrap: word-wrap;
     }
 
-    SectionHeader { text: "Day and Night"; }
+    SectionHeader { text: @tr("Day and Night"); }
     HorizontalLayout {
         spacing: 6px;
         for p[i] in App.presets: TileButton {
@@ -93,7 +93,7 @@ export component DisplayPage inherits VerticalLayout {
     Rectangle { height: 4px; }
     ExpanderCard {
         glyph: Glyphs.options;
-        title: "Set Day and Night values";
+        title: @tr("Set Day and Night values");
         description: App.preset-edit-hint;
         expanded <=> App.preset-edit-open;
         HorizontalLayout {
@@ -126,14 +126,14 @@ export component DisplayPage inherits VerticalLayout {
                         if e.warning != "": Text { text: e.warning; font-size: 12px; color: Theme.warning-fg; }
                     }
                     Button {
-                        text: "Use what's on now";
+                        text: @tr("Use what's on now");
                         enabled: e.enabled;
-                        accessible-label: "Use what's on now, " + e.name;
+                        accessible-label: @tr("Use what's on now, {0}", e.name);
                         clicked => { App.save-preset(e.display, App.preset-edit-index); }
                     }
                 }
                 PresetSlider {
-                    label: "Brightness";
+                    label: @tr("Brightness");
                     value: e.brightness;
                     maximum: e.brightness-max;
                     revision: e.revision;
@@ -141,7 +141,7 @@ export component DisplayPage inherits VerticalLayout {
                     released(v) => { App.preset-changed(e.display, App.preset-edit-index, 16, v); }
                 }
                 if e.has-contrast: PresetSlider {
-                    label: "Contrast";
+                    label: @tr("Contrast");
                     value: e.contrast;
                     maximum: e.contrast-max;
                     revision: e.revision;
@@ -152,7 +152,7 @@ export component DisplayPage inherits VerticalLayout {
         }
     }
 
-    if App.single && App.inputs.length > 0: SectionHeader { text: "Input"; }
+    if App.single && App.inputs.length > 0: SectionHeader { text: @tr("Input"); }
     if App.single && App.inputs.length > 0: InputSelector {
         inputs: App.inputs;
         active: App.active-input;
@@ -160,13 +160,13 @@ export component DisplayPage inherits VerticalLayout {
         compact: root.compact;
         select(code) => { App.select-input(code); }
     }
-    if App.input-rows.length > 0: SectionHeader { text: "Input"; }
+    if App.input-rows.length > 0: SectionHeader { text: @tr("Input"); }
     if App.input-rows.length > 0: Controls {
         rows: App.input-rows;
         changed(d, c, k, i) => { App.control-changed(d, c, k, i); }
     }
 
-    if App.colour-rows.length > 0: SectionHeader { text: "Colour"; }
+    if App.colour-rows.length > 0: SectionHeader { text: @tr("Colour"); }
     if App.colour-rows.length > 0: Controls {
         rows: App.colour-rows;
         changed(d, c, k, i) => { App.control-changed(d, c, k, i); }
@@ -175,7 +175,7 @@ export component DisplayPage inherits VerticalLayout {
         padding-top: 4px;
         ExpanderCard {
             glyph: Glyphs.options;
-            title: "Custom colour";
+            title: @tr("Custom colour");
             description: App.custom-colour-hint;
             enabled: App.custom-colour-available && App.connected;
             expanded <=> root.custom-open;
@@ -241,15 +241,15 @@ export component ShortcutDialog inherits Rectangle {
             drop-shadow-blur: 24px;
             drop-shadow-color: #00000055;
             accessible-role: groupbox;
-            accessible-label: "Edit shortcut";
+            accessible-label: @tr("Edit shortcut");
 
             body := VerticalLayout {
                 VerticalLayout {
                     padding: 24px;
                     spacing: 12px;
-                    Text { text: "Edit shortcut"; font-size: 20px; font-weight: 600; color: Theme.text; }
+                    Text { text: @tr("Edit shortcut"); font-size: 20px; font-weight: 600; color: Theme.text; }
                     Text {
-                        text: "Press a combination of keys to change the shortcut for " + App.editor.action + ".";
+                        text: @tr("Press a combination of keys to change the shortcut for {0}.", App.editor.action);
                         font-size: 14px;
                         color: Theme.text;
                         wrap: word-wrap;
@@ -277,7 +277,7 @@ export component ShortcutDialog inherits Rectangle {
                             border-color: capture.has-focus ? Theme.accent : Theme.card-stroke;
                             background: Theme.card-bg;
                             accessible-role: text;
-                            accessible-label: App.editor.keys.length == 0 ? "Press keys" : "Shortcut keys";
+                            accessible-label: App.editor.keys.length == 0 ? @tr("Press keys") : @tr("Shortcut keys");
                             TouchArea { clicked => { capture.focus(); } }
                             HorizontalLayout {
                                 alignment: center;
@@ -305,7 +305,7 @@ export component ShortcutDialog inherits Rectangle {
                                     }
                                 }
                                 if App.editor.keys.length == 0: Text {
-                                    text: "Press keys";
+                                    text: @tr("Press keys");
                                     color: Theme.text-secondary;
                                     vertical-alignment: center;
                                 }
@@ -330,11 +330,11 @@ export component ShortcutDialog inherits Rectangle {
                     HorizontalLayout {
                         padding: 24px;
                         spacing: 8px;
-                        reset-button := Button { text: "Reset to default"; clicked => { App.editor-reset(); } }
-                        clear-button := Button { text: "Clear"; enabled: App.editor.can-clear; clicked => { App.editor-clear(); } }
+                        reset-button := Button { text: @tr("Reset to default"); clicked => { App.editor-reset(); } }
+                        clear-button := Button { text: @tr("Clear"); enabled: App.editor.can-clear; clicked => { App.editor-clear(); } }
                         Rectangle { horizontal-stretch: 1; }
-                        save-button := Button { text: "Save"; primary: true; enabled: App.editor.can-save; clicked => { App.editor-save(); } }
-                        cancel-button := Button { text: "Cancel"; clicked => { App.editor-cancel(); } }
+                        save-button := Button { text: @tr("Save"); primary: true; enabled: App.editor.can-save; clicked => { App.editor-save(); } }
+                        cancel-button := Button { text: @tr("Cancel"); clicked => { App.editor-cancel(); } }
                     }
                 }
             }
@@ -353,14 +353,14 @@ export component FinderPage inherits VerticalLayout {
             border-radius: 4px;
             background: back.pressed ? Theme.subtle-pressed : back.has-hover ? Theme.subtle-hover : transparent;
             accessible-role: button;
-            accessible-label: "Back to Monitor";
+            accessible-label: @tr("Back to Monitor");
             accessible-action-default => { App.finder-open = false; }
             KeyPress { pressed => { App.finder-open = false; } }
             Icon { text: Glyphs.back; font-size: 16px; }
             back := TouchArea { clicked => { App.finder-open = false; } }
         }
         Text {
-            text: App.finder-display != "" ? "Find hidden settings: " + App.finder-display : "Find hidden settings";
+            text: App.finder-display != "" ? @tr("Find hidden settings: {0}", App.finder-display) : @tr("Find hidden settings");
             overflow: elide;
             horizontal-stretch: 1;
             font-size: 18px;
@@ -370,7 +370,7 @@ export component FinderPage inherits VerticalLayout {
         }
     }
     Text {
-        text: "This only reads from the monitor; nothing is written here. It compares the monitor's undocumented codes before and after you change one setting with the monitor's own buttons, so you can name what each code controls. A named code then appears in Monitor settings.";
+        text: @tr("This only reads from the monitor; nothing is written here. It compares the monitor's undocumented codes before and after you change one setting with the monitor's own buttons, so you can name what each code controls. A named code then appears in Monitor settings.");
         font-size: 13px;
         color: Theme.text-secondary;
         wrap: word-wrap;
@@ -380,34 +380,34 @@ export component FinderPage inherits VerticalLayout {
         InfoBar { data: App.finder-status; }
     }
 
-    SectionHeader { text: "Steps"; }
+    SectionHeader { text: @tr("Steps"); }
     VerticalLayout {
         spacing: 4px;
         Card {
-            title: "1. Take a snapshot";
+            title: @tr("1. Take a snapshot");
             description: App.finder-snapshot-text;
             Button {
-                text: "Take snapshot";
+                text: @tr("Take snapshot");
                 enabled: App.finder-connected && !App.finder-busy;
                 clicked => { App.finder-snapshot(); }
             }
         }
         Card {
-            title: "2. Change one setting with the monitor's buttons";
-            description: "Pick any one in the monitor's own menu. Change only one, then compare.";
+            title: @tr("2. Change one setting with the monitor's buttons");
+            description: @tr("Pick any one in the monitor's own menu. Change only one, then compare.");
         }
         Card {
-            title: "3. Compare";
-            description: "Lists the codes whose value changed";
+            title: @tr("3. Compare");
+            description: @tr("Lists the codes whose value changed");
             Button {
-                text: "Compare";
+                text: @tr("Compare");
                 enabled: App.finder-can-compare && App.finder-connected && !App.finder-busy;
                 clicked => { App.finder-compare(); }
             }
         }
     }
 
-    if App.finder-changes.length > 0: SectionHeader { text: "Changed"; }
+    if App.finder-changes.length > 0: SectionHeader { text: @tr("Changed"); }
     if App.finder-changes.length > 0: CardFrame {
         VerticalLayout {
             padding: 4px;
@@ -440,7 +440,7 @@ export component FinderPage inherits VerticalLayout {
         }
     }
 
-    if App.finder-selected >= 0: SectionHeader { text: "Name it"; }
+    if App.finder-selected >= 0: SectionHeader { text: @tr("Name it"); }
     if App.finder-selected >= 0: CardFrame {
         // Typing breaks the field's binding; put the new change's name back when the form is refilled.
         property <int> form: App.finder-form;
@@ -448,10 +448,10 @@ export component FinderPage inherits VerticalLayout {
         VerticalLayout {
             padding: 16px;
             spacing: 8px;
-            Text { text: "Setting name"; font-size: 13px; color: Theme.text; }
+            Text { text: @tr("Setting name"); font-size: 13px; color: Theme.text; }
             name-edit := LineEdit {
                 text: App.finder-name;
-                placeholder-text: "e.g. Local dimming";
+                placeholder-text: @tr("e.g. Local dimming");
                 edited(t) => { App.finder-name-edited(t); }
             }
             for v[i] in App.finder-values: VerticalLayout {
@@ -460,7 +460,7 @@ export component FinderPage inherits VerticalLayout {
                 Text { text: v.caption; font-size: 12px; color: Theme.text-secondary; }
                 LineEdit {
                     text: v.label;
-                    placeholder-text: "Label (optional)";
+                    placeholder-text: @tr("Label (optional)");
                     edited(t) => { App.finder-value-edited(i, t); }
                 }
             }
@@ -468,7 +468,7 @@ export component FinderPage inherits VerticalLayout {
                 alignment: end;
                 padding-top: 4px;
                 Button {
-                    text: "Save";
+                    text: @tr("Save");
                     primary: true;
                     clicked => { App.finder-save(); }
                 }
@@ -485,12 +485,12 @@ component AutoDayNightCard inherits CardFrame {
             border-width: 0px;
             background: transparent;
             glyph: Glyphs.moon;
-            title: "Switch presets automatically";
+            title: @tr("Switch presets automatically");
             description: App.auto-note;
             SyncCombo {
-                model: ["Off", "At set times", "At sunrise and sunset"];
+                model: [@tr("Off"), @tr("At set times"), @tr("At sunrise and sunset")];
                 index: App.auto-mode;
-                accessible-label: "Switch presets automatically";
+                accessible-label: @tr("Switch presets automatically");
                 selected => {
                     root.choice = self.current-index;
                     App.set-auto-mode(self.current-index);
@@ -503,12 +503,12 @@ component AutoDayNightCard inherits CardFrame {
                 padding: 12px;
                 padding-left: 52px;
                 spacing: 8px;
-                Text { text: "Day"; vertical-alignment: center; color: Theme.text; }
-                day := LineEdit { text: App.auto-day; width: 80px; accessible-label: "Day preset time"; }
-                Text { text: "Night"; vertical-alignment: center; color: Theme.text; }
-                night := LineEdit { text: App.auto-night; width: 80px; accessible-label: "Night preset time"; }
+                Text { text: @tr("Day"); vertical-alignment: center; color: Theme.text; }
+                day := LineEdit { text: App.auto-day; width: 80px; accessible-label: @tr("Day preset time"); }
+                Text { text: @tr("Night"); vertical-alignment: center; color: Theme.text; }
+                night := LineEdit { text: App.auto-night; width: 80px; accessible-label: @tr("Night preset time"); }
                 Rectangle { horizontal-stretch: 1; }
-                Button { text: "Save"; clicked => { App.save-auto-times(day.text, night.text); } }
+                Button { text: @tr("Save"); clicked => { App.save-auto-times(day.text, night.text); } }
             }
         }
         if root.choice == 2: VerticalLayout {
@@ -517,16 +517,16 @@ component AutoDayNightCard inherits CardFrame {
                 padding: 12px;
                 padding-left: 52px;
                 spacing: 8px;
-                lat := LineEdit { text: App.auto-lat; placeholder-text: "Latitude, e.g. 31.52"; accessible-label: "Latitude"; }
-                lon := LineEdit { text: App.auto-lon; placeholder-text: "Longitude, e.g. 74.36"; accessible-label: "Longitude"; }
-                Button { text: "Save"; clicked => { App.save-auto-location(lat.text, lon.text); } }
+                lat := LineEdit { text: App.auto-lat; placeholder-text: @tr("Latitude, e.g. 31.52"); accessible-label: @tr("Latitude"); }
+                lon := LineEdit { text: App.auto-lon; placeholder-text: @tr("Longitude, e.g. 74.36"); accessible-label: @tr("Longitude"); }
+                Button { text: @tr("Save"); clicked => { App.save-auto-location(lat.text, lon.text); } }
             }
         }
     }
 }
 
 export component SettingsPage inherits VerticalLayout {
-    if App.setup-hints.length > 0: SectionHeader { text: "System setup"; first: true; }
+    if App.setup-hints.length > 0: SectionHeader { text: @tr("System setup"); first: true; }
     if App.setup-hints.length > 0: VerticalLayout {
         spacing: 4px;
         for h in App.setup-hints: Card {
@@ -540,24 +540,38 @@ export component SettingsPage inherits VerticalLayout {
                 clicked => { App.run-setup-fix(h.id); }
             }
             if h.command != "": Button {
-                text: "Copy";
-                accessible-label: "Copy the command for: " + h.title;
+                text: @tr("Copy");
+                accessible-label: @tr("Copy the command for: {0}", h.title);
                 clicked => { App.copy-text(h.command); }
             }
         }
     }
 
-    SectionHeader { text: "Startup"; first: App.setup-hints.length == 0; }
+    // The language names are each in their own language, so only "System" is translated (Rust fills `languages`).
+    SectionHeader { text: @tr("Language"); first: App.setup-hints.length == 0; }
+    Card {
+        glyph: Glyphs.language;
+        title: @tr("App language");
+        description: @tr("System follows your computer's language");
+        SyncCombo {
+            model: App.languages;
+            index: App.language-index;
+            accessible-label: @tr("App language");
+            selected => { App.set-language(self.current-index); }
+        }
+    }
+
+    SectionHeader { text: @tr("Startup"); }
     CardFrame {
         VerticalLayout {
             Card {
                 border-width: 0px;
                 glyph: Glyphs.background;
-                title: "Run in background";
+                title: @tr("Run in background");
                 description: App.background-description;
                 LabelledSwitch {
                     checked: App.background-mode;
-                    name: "Run in background";
+                    name: @tr("Run in background");
                     toggled(on) => { App.set-background(on); }
                 }
             }
@@ -577,9 +591,9 @@ export component SettingsPage inherits VerticalLayout {
         }
     }
 
-    if App.this-pc-rows.length > 0: SectionHeader { text: "This PC's input"; }
+    if App.this-pc-rows.length > 0: SectionHeader { text: @tr("This PC's input"); }
     if App.this-pc-rows.length > 0: Text {
-        text: "We ask before you switch a display away from it";
+        text: @tr("We ask before you switch a display away from it");
         font-size: 12px;
         color: Theme.text-secondary;
     }
@@ -589,21 +603,21 @@ export component SettingsPage inherits VerticalLayout {
         changed(d, c, k, i) => { App.set-this-pc(d, i); }
     }
 
-    SectionHeader { text: "Automatic Day/Night"; }
+    SectionHeader { text: @tr("Automatic Day/Night"); }
     AutoDayNightCard { }
     Rectangle { height: 4px; }
     Card {
-        title: "Applies to";
-        description: "Each display uses its own Day and Night values";
+        title: @tr("Applies to");
+        description: @tr("Each display uses its own Day and Night values");
         SyncCombo {
-            model: ["Every display", "Display chosen in the app"];
+            model: [@tr("Every display"), @tr("Display chosen in the app")];
             index: App.auto-target;
-            accessible-label: "Automatic Day/Night applies to";
+            accessible-label: @tr("Automatic Day/Night applies to");
             selected => { App.set-auto-target(self.current-index); }
         }
     }
 
-    SectionHeader { text: "Keyboard shortcuts"; }
+    SectionHeader { text: @tr("Keyboard shortcuts"); }
     if App.shortcuts-description != "": Text {
         text: App.shortcuts-description;
         font-size: 12px;
@@ -613,12 +627,12 @@ export component SettingsPage inherits VerticalLayout {
     if App.shortcuts-description != "": Rectangle { height: 8px; }
     Card {
         glyph: Glyphs.keyboard;
-        title: "Shortcuts control";
-        description: "Also the tray menu";
+        title: @tr("Shortcuts control");
+        description: @tr("Also the tray menu");
         SyncCombo {
             model: App.shortcut-targets;
             index: App.shortcut-target;
-            accessible-label: "Shortcuts control";
+            accessible-label: @tr("Shortcuts control");
             selected => { App.set-shortcut-target(self.current-index); }
         }
     }
@@ -627,11 +641,11 @@ export component SettingsPage inherits VerticalLayout {
         padding-bottom: 4px;
         Card {
             glyph: Glyphs.brightness;
-            title: "Brightness keys";
-            description: "The brightness keys of your laptop or keyboard also change your monitors. Monitors follow the laptop's screen while it's on";
+            title: @tr("Brightness keys");
+            description: @tr("The brightness keys of your laptop or keyboard also change your monitors. Monitors follow the laptop's screen while it's on");
             LabelledSwitch {
                 checked: App.follow-laptop;
-                name: "Brightness keys also change your monitors";
+                name: @tr("Brightness keys also change your monitors");
                 toggled(on) => { App.set-follow-laptop(on); }
             }
         }
@@ -658,7 +672,7 @@ export component SettingsPage inherits VerticalLayout {
                         Keycap { text: k; }
                     }
                     if h.keys.length == 0: Text {
-                        text: "Not set";
+                        text: @tr("Not set");
                         font-size: 12px;
                         color: Theme.text-secondary;
                         vertical-alignment: center;
@@ -666,7 +680,7 @@ export component SettingsPage inherits VerticalLayout {
                     Rectangle {
                         width: 36px;
                         accessible-role: button;
-                        accessible-label: "Edit shortcut: " + h.label;
+                        accessible-label: @tr("Edit shortcut: {0}", h.label);
                         accessible-action-default => { App.edit-hotkey(i); }
                         Rectangle {
                             width: 32px;
@@ -683,7 +697,7 @@ export component SettingsPage inherits VerticalLayout {
         }
     }
 
-    SectionHeader { text: "About"; }
+    SectionHeader { text: @tr("About"); }
     Card {
         glyph: Glyphs.about;
         title: "ThinkVision Control " + App.version;

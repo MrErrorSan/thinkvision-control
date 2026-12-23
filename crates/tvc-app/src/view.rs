@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use slint::{Model, ModelRc, SharedString, VecModel};
 use tvc_core::engine::MonitorStatus;
+use tvc_core::i18n::{tr, trf, trn, LANGUAGES};
 use tvc_core::link::LinkFailure;
 use tvc_core::profile::{ControlDefinition, ControlKind, Group, InputOption, SafetyClass};
 use tvc_core::store::Target;
@@ -36,9 +37,8 @@ pub const FINDER: i32 = -2;
 /// Stop using the suggested settings.
 pub const DROP: i32 = -3;
 
+/// The colour mode row's key; its label is the translated text.
 const COLOUR: &str = "Colour mode";
-const DDC_OFF: &str = "DDC/CI looks off";
-const DIFFERENT: &str = "Different";
 const NO_VALUE: &str = "–";
 
 pub mod glyph {
@@ -159,28 +159,28 @@ pub fn input_label(d: &Display, code: u16) -> String {
 /// Why a laptop's own screen can't be controlled.
 pub fn no_panel_text(d: &Display) -> String {
     if d.failure == Some(LinkFailure::UnsupportedPort) {
-        "This laptop doesn't let apps change its brightness".into()
+        tr("This laptop doesn't let apps change its brightness")
     } else if d.failure == Some(LinkFailure::PermissionDenied) {
-        "Brightness changes are blocked. See Settings → System setup".into()
+        tr("Brightness changes are blocked. See Settings → System setup")
     } else {
-        format!("{} isn't answering", d.info.name)
+        trf("{0} isn't answering", &[&d.info.name])
     }
 }
 
 /// 0 connected, 1 needs attention, 2 not available; and why.
 fn condition(st: &State, d: &Display) -> (i32, String) {
     let connection = st.connection(d);
-    let with = |text: &str| if connection.is_empty() { text.to_string() } else { format!("{connection} · {text}") };
+    let with = |text: String| if connection.is_empty() { text } else { format!("{connection} · {text}") };
     match (d.status, d.failure) {
-        _ if d.asleep && d.present => (2, "Asleep".into()),
+        _ if d.asleep && d.present => (2, tr("Asleep")),
         (MonitorStatus::NotResponding | MonitorStatus::NotFound, _) if d.info.built_in => (2, no_panel_text(d)),
-        (MonitorStatus::Connected, _) if connection.is_empty() => (0, "Connected".into()),
+        (MonitorStatus::Connected, _) if connection.is_empty() => (0, tr("Connected")),
         (MonitorStatus::Connected, _) => (0, connection),
-        (MonitorStatus::Connecting, _) => (2, with("Looking for its controls…")),
-        (MonitorStatus::NotResponding, _) => (1, with(DDC_OFF)),
-        (MonitorStatus::NotFound, Some(LinkFailure::PermissionDenied | LinkFailure::ModuleMissing)) => (1, with("Blocked by the system")),
-        (MonitorStatus::NotFound, Some(LinkFailure::UnsupportedPort)) => (1, with("This connection can't control it")),
-        (MonitorStatus::NotFound, _) => (2, with("Not answering yet")),
+        (MonitorStatus::Connecting, _) => (2, with(tr("Looking for its controls…"))),
+        (MonitorStatus::NotResponding, _) => (1, with(tr("DDC/CI looks off"))),
+        (MonitorStatus::NotFound, Some(LinkFailure::PermissionDenied | LinkFailure::ModuleMissing)) => (1, with(tr("Blocked by the system"))),
+        (MonitorStatus::NotFound, Some(LinkFailure::UnsupportedPort)) => (1, with(tr("This connection can't control it"))),
+        (MonitorStatus::NotFound, _) => (2, with(tr("Not answering yet"))),
     }
 }
 
@@ -191,19 +191,19 @@ fn display_glyph(d: &Display) -> &'static str {
 fn header(st: &State) ->(&'static str, String, i32, String) {
     match st.shown() {
         Shown::Nothing if st.scanned => {
-            (glyph::DISPLAY, "No display connected".into(), 2, "Controls turn on when you connect one".into())
+            (glyph::DISPLAY, tr("No display connected"), 2, tr("Controls turn on when you connect one"))
         }
-        Shown::Nothing => (glyph::DISPLAY, "Looking for displays…".into(), 2, "Controls turn on as soon as one answers".into()),
+        Shown::Nothing => (glyph::DISPLAY, tr("Looking for displays…"), 2, tr("Controls turn on as soon as one answers")),
         Shown::One(i) => {
             let d = &st.displays[i];
             let (kind, text) = condition(st, d);
             let text = if kind == 0 {
                 let over = st.connection(d);
-                let fw = d.firmware().map(|f| format!(" · Firmware {f}")).unwrap_or_default();
+                let fw = d.firmware().map(|f| format!(" · {}", trf("Firmware {0}", &[&f]))).unwrap_or_default();
                 match over.as_str() {
-                    _ if d.info.built_in => "This laptop's screen".into(),
-                    "" => format!("Connected{fw}"),
-                    over => format!("Connected over {over}{fw}"),
+                    _ if d.info.built_in => tr("This laptop's screen"),
+                    "" => format!("{}{fw}", tr("Connected")),
+                    over => format!("{}{fw}", trf("Connected over {0}", &[&over])),
                 }
             } else {
                 text
@@ -213,13 +213,18 @@ fn header(st: &State) ->(&'static str, String, i32, String) {
         Shown::All => {
             let shown = st.shown_displays();
             let bad: Vec<&Display> = shown.iter().map(|i| &st.displays[*i]).filter(|d| d.needs_attention()).collect();
-            let mut text = format!("{} connected", shown.len());
+            let mut text = trf("{0} connected", &[&shown.len()]);
             if !bad.is_empty() {
-                let what = if bad.iter().all(|d| d.status == MonitorStatus::NotResponding) { "DDC/CI turned on" } else { "attention" };
-                text += &format!(" · {} need{} {what}", bad.len(), if bad.len() == 1 { "s" } else { "" });
+                let n = bad.len();
+                let need = if bad.iter().all(|d| d.status == MonitorStatus::NotResponding) {
+                    trn("{0} needs DDC/CI turned on", "{0} need DDC/CI turned on", n as u64, &[&n])
+                } else {
+                    trn("{0} needs attention", "{0} need attention", n as u64, &[&n])
+                };
+                text += &format!(" · {need}");
             }
             let kind = if !bad.is_empty() { 1 } else if shown.iter().any(|i| st.displays[*i].ready()) { 0 } else { 2 };
-            (glyph::ALL_DISPLAYS, "All displays".into(), kind, text)
+            (glyph::ALL_DISPLAYS, tr("All displays"), kind, text)
         }
     }
 }
@@ -231,8 +236,8 @@ fn picker(st: &State) -> Vec<DisplayItem> {
     if present.len() > 1 {
         items.push(DisplayItem {
             display: EVERY,
-            name: s("All displays"),
-            detail: s("Change them together or one by one"),
+            name: s(tr("All displays")),
+            detail: s(tr("Change them together or one by one")),
             glyph: s(glyph::ALL_DISPLAYS),
             state: 0,
             selected: shown == Shown::All,
@@ -242,7 +247,7 @@ fn picker(st: &State) -> Vec<DisplayItem> {
         let d = &st.displays[i];
         let (state, mut detail) = condition(st, d);
         if let Some(percent) = d.percent(BRIGHTNESS).filter(|_| state == 0) {
-            detail += &format!(" · Brightness {percent}");
+            detail += &format!(" · {}", trf("Brightness {0}", &[&percent]));
         }
         items.push(DisplayItem {
             display: i as i32,
@@ -258,7 +263,7 @@ fn picker(st: &State) -> Vec<DisplayItem> {
 
 /// The banner over the Display and Monitor tabs, for the first display shown that needs one.
 pub fn banner(st: &State) -> Banner {
-    let info = |title: &str, message: &str, action: &str| Banner {
+    let info = |title: String, message: String, action: String| Banner {
         visible: true,
         severity: Severity::Info,
         title: s(title),
@@ -269,21 +274,24 @@ pub fn banner(st: &State) -> Banner {
     let shown:Vec<&Display> = st.shown_displays().into_iter().map(|i| &st.displays[i]).collect();
     if shown.is_empty() {
         return if st.scanned {
-            info("No display found","Connect one and it shows up here by itself.", "Check again")
+            info(tr("No display found"), tr("Connect one and it shows up here by itself."), tr("Check again"))
         } else {
             Banner::default()
         };
     }
     if shown.iter().any(|d| d.safe_mode) {
         return info(
-            "Safe mode",
-            "ThinkVision Control closed while reading the monitor's details last time, so it's using the saved copy and the hidden-settings finder is off.",
-            "Read them now",
+            tr("Safe mode"),
+            tr("ThinkVision Control closed while reading the monitor's details last time, so it's using the saved copy and the hidden-settings finder is off."),
+            tr("Read them now"),
         );
     }
     if shown.iter().all(|d| d.asleep) {
-        let title = if shown.len() == 1 { "Your display is asleep" } else { "Your displays are asleep" };
-        return info(title, "Changes wait until they wake up or you unlock this PC.".replace("they wake", if shown.len() == 1 { "it wakes" } else { "they wake" }).as_str(), "");
+        return if shown.len() == 1 {
+            info(tr("Your display is asleep"), tr("Changes wait until it wakes up or you unlock this PC."), String::new())
+        } else {
+            info(tr("Your displays are asleep"), tr("Changes wait until they wake up or you unlock this PC."), String::new())
+        };
     }
     let Some((d, failure)) = shown.iter().find_map(|d| match d.shown_status {
         Some((MonitorStatus::NotResponding, _)) if d.needs_attention() => Some((d, None)),
@@ -295,33 +303,33 @@ pub fn banner(st: &State) -> Banner {
     let name = &d.info.name;
     let (title, message, action) = match failure {
         Some(LinkFailure::PermissionDenied) => (
-            "This app isn't allowed to use the monitor controls".to_string(),
-            "Your system blocks access to the monitor's DDC/CI bus. See Settings → System setup.",
-            "Try again",
+            tr("This app isn't allowed to use the monitor controls"),
+            tr("Your system blocks access to the monitor's DDC/CI bus. See Settings → System setup."),
+            tr("Try again"),
         ),
         Some(LinkFailure::ModuleMissing) => (
-            "Monitor controls aren't turned on in your system".into(),
-            "The i2c-dev kernel module isn't loaded, so the monitor can't be reached. See Settings → System setup.",
-            "Try again",
+            tr("Monitor controls aren't turned on in your system"),
+            tr("The i2c-dev kernel module isn't loaded, so the monitor can't be reached. See Settings → System setup."),
+            tr("Try again"),
         ),
         Some(LinkFailure::UnsupportedPort) => (
-            format!("This connection can't control {name}"),
+            trf("This connection can't control {0}", &[name]),
             if cfg!(target_os = "macos") {
-                "Connect the monitor to a USB-C or Thunderbolt port. See Settings → System setup."
+                tr("Connect the monitor to a USB-C or Thunderbolt port. See Settings → System setup.")
             } else {
-                "A dock, adapter or KVM may be blocking DDC/CI. Try a direct cable or another port."
+                tr("A dock, adapter or KVM may be blocking DDC/CI. Try a direct cable or another port.")
             },
-            "Try again",
+            tr("Try again"),
         ),
         _ => (
-            format!("Turn on DDC/CI on your {name}"),
-            "Use the monitor's own menu, often under Setup or Other. Already on? Try a direct cable instead of an adapter.",
-            "Check now",
+            trf("Turn on DDC/CI on your {0}", &[name]),
+            tr("Use the monitor's own menu, often under Setup or Other. Already on? Try a direct cable instead of an adapter."),
+            tr("Check now"),
         ),
     };
-    let title = if d.retried { format!("Still no answer from {name}") } else { title };
+    let title = if d.retried { trf("Still no answer from {0}", &[name]) } else { title };
     // The text stays readable while it checks.
-    let action = if d.retrying { "Checking…" } else { action };
+    let action = if d.retrying { tr("Checking…") } else { action };
     Banner { visible: true, severity: Severity::Warning, title: s(title), message: s(message), action: s(action), busy: d.retrying }
 }
 
@@ -332,8 +340,8 @@ fn progress(st: &State) -> String {
     let reading: Vec<&Display> = shown.filter(|d| !d.asleep && (d.reading_caps || connecting(d))).collect();
     match reading[..] {
         [] => String::new(),
-        [d] => format!("Reading the settings of {}…", d.info.name),
-        _ => "Reading the displays' settings…".into(),
+        [d] => trf("Reading the settings of {0}…", &[&d.info.name]),
+        _ => tr("Reading the displays' settings…"),
     }
 }
 
@@ -369,7 +377,7 @@ fn kid_sub(st: &State, d: &Display, code: u8) -> (SharedString, bool) {
 /// The second line of a setting that one of several displays has.
 fn only_sub(st: &State, d: &Display, code: u8) -> (SharedString, bool) {
     let (sub, warn) = kid_sub(st, d, code);
-    if warn { (sub, warn) } else { (s(format!("Only on {}", d.info.name)), false) }
+    if warn { (sub, warn) } else { (s(trf("Only on {0}", &[&d.info.name])), false) }
 }
 
 fn range_row(d: &Display, display: i32, code: u8, label: &str, glyph: &str) -> RangeRow {
@@ -394,7 +402,7 @@ fn range_rows(st: &State) -> Vec<RangeRow> {
         if st.shown() != Shown::All {
             let (d, i) = one(st);
             if d.def(code).is_some() {
-                rows.push(range_row(d, i, code, label, glyph));
+                rows.push(range_row(d, i, code, &tr(label), glyph));
             }
             continue;
         }
@@ -402,7 +410,7 @@ fn range_rows(st: &State) -> Vec<RangeRow> {
         if let [] | [_] = members[..] {
             for i in members {
                 let (sub, warn) = only_sub(st, &st.displays[i], code);
-                rows.push(RangeRow { sub, warn, ..range_row(&st.displays[i], i as i32, code, label, glyph) });
+                rows.push(RangeRow { sub, warn, ..range_row(&st.displays[i], i as i32, code, &tr(label), glyph) });
             }
             continue;
         }
@@ -412,9 +420,10 @@ fn range_rows(st: &State) -> Vec<RangeRow> {
         rows.push(RangeRow {
             code: code as i32,
             display: EVERY,
-            label: s(label),
+            key: s(label),
+            label: s(tr(label)),
             glyph: s(glyph),
-            sub: s(if levels.iter().any(|l| *l != levels[0]) { "Keeps the difference" } else { "" }),
+            sub: s(if levels.iter().any(|l| *l != levels[0]) { tr("Keeps the difference") } else { String::new() }),
             expandable: true,
             expanded,
             value: if ready { st.group(code).position() as f32 } else { 0.0 },
@@ -472,7 +481,7 @@ fn shared(members: &[Member]) -> Shared {
     }
     let toggle = index.is_some() && members.iter().all(|m| is_toggle(m.def, &m.options));
     if index.is_none() {
-        options.insert(0, DIFFERENT.into());
+        options.insert(0, tr("Different"));
     }
     Shared { index: index.unwrap_or(0) as i32, options, toggle }
 }
@@ -530,13 +539,13 @@ fn control_row(d: &Display, display: i32, def: &ControlDefinition) -> ControlRow
         display,
         kind,
         key: s(&def.name),
-        label: s(&def.name),
-        sub: s(note.or(def.description.as_ref()).map_or("", String::as_str)),
+        label: s(tr(&def.name)),
+        sub: s(note.cloned().or_else(|| def.description.as_deref().map(tr)).unwrap_or_default()),
         warn: note.is_some(),
         glyph: s(glyph::named(def.icon.as_deref())),
-        options: if blank { strings([NO_VALUE.to_string()]) } else { strings(opts.into_iter().map(|(_, l)| l)) },
+        options: if blank { strings([NO_VALUE.to_string()]) } else { strings(opts.into_iter().map(|(_, l)| tr(&l))) },
         index,
-        button: s(if kind == UiKind::Action { "Reset" } else { "" }),
+        button: s(if kind == UiKind::Action { tr("Reset") } else { String::new() }),
         enabled: d.ready(),
         revision: d.revision(def.code),
         ..Default::default()
@@ -558,22 +567,22 @@ fn control_rows(st: &State, key: &str, having: &[(usize, &ControlDefinition)]) -
         _ => (UiKind::Choice, shared.options, shared.index),
     };
     let sub = match kind {
-        UiKind::None if action => "Open to reset one display",
-        UiKind::None => "Open to set each display",
-        _ if key == COLOUR => "",
-        _ => def.description.as_deref().unwrap_or(""),
+        UiKind::None if action => tr("Open to reset one display"),
+        UiKind::None => tr("Open to set each display"),
+        _ if key == COLOUR => String::new(),
+        _ => def.description.as_deref().map(tr).unwrap_or_default(),
     };
     let mut rows = vec![ControlRow {
         code: def.code as i32,
         display: EVERY,
         kind,
         key: s(key),
-        label: s(key),
+        label: s(tr(key)),
         sub: s(sub),
         glyph: s(glyph::named(def.icon.as_deref())),
         expandable: true,
         expanded,
-        options: strings(options),
+        options: strings(options.iter().map(|o| tr(o))),
         index,
         enabled: !members.is_empty(),
         revision: having.iter().map(|(i, d)| st.displays[*i].revision(d.code)).sum(),
@@ -595,7 +604,7 @@ fn colour_rows(st: &State) -> Vec<ControlRow> {
         let row = |def| {
             let row = own_row(st, d, i, def);
             let sub = if d.ready() && !row.warn { s("") } else { row.sub.clone() };
-            ControlRow { key: s(COLOUR), label: s(COLOUR), sub, ..row }
+            ControlRow { key: s(COLOUR), label: s(tr("Colour mode")), sub, ..row }
         };
         return d.def(COLOUR_MODE).filter(|d| d.is_visible()).map(row).into_iter().collect();
     }
@@ -604,7 +613,7 @@ fn colour_rows(st: &State) -> Vec<ControlRow> {
         [] => vec![],
         [(i, def)] => {
             let (sub, warn) = only_sub(st, &st.displays[i], COLOUR_MODE);
-            vec![ControlRow { key: s(COLOUR), label: s(COLOUR), sub, warn, ..control_row(&st.displays[i], i as i32, def) }]
+            vec![ControlRow { key: s(COLOUR), label: s(tr("Colour mode")), sub, warn, ..control_row(&st.displays[i], i as i32, def) }]
         }
         _ => control_rows(st, COLOUR, &having),
     }
@@ -626,7 +635,7 @@ fn input_rows(st: &State) -> Vec<ControlRow> {
         [] => return vec![],
         [i] => {
             let (sub, warn) = only_sub(st, &st.displays[i], INPUT);
-            return vec![ControlRow { label: s("Input"), sub, warn, glyph: s(glyph::named(Some("input"))), ..choice(i) }];
+            return vec![ControlRow { label: s(tr("Input")), sub, warn, glyph: s(glyph::named(Some("input"))), ..choice(i) }];
         }
         _ => {}
     }
@@ -638,16 +647,16 @@ fn input_rows(st: &State) -> Vec<ControlRow> {
         display: EVERY,
         kind: UiKind::Action,
         key: s("Input"),
-        label: s("Input"),
+        label: s(tr("Input")),
         sub: s(match (ready.is_empty(), here) {
-            (true, _) => "",
-            (_, true) => "All showing this PC",
-            _ => "Some show another device",
+            (true, _) => String::new(),
+            (_, true) => tr("All showing this PC"),
+            _ => tr("Some show another device"),
         }),
         glyph: s(glyph::named(Some("input"))),
         expandable: true,
         expanded,
-        button: s("All to this PC"),
+        button: s(tr("All to this PC")),
         enabled: !ready.is_empty() && !here,
         ..Default::default()
     }];
@@ -664,7 +673,7 @@ fn input_rows(st: &State) -> Vec<ControlRow> {
 fn input_choice(st: &State, d: &Display, current: Option<u8>, enabled: bool, key: &str, mark: bool) -> ControlRow {
     let inputs = inputs(d);
     let here = st.this_pc(d).filter(|_| mark);
-    let text = |i: &InputOption| if Some(i.code) == here { format!("{} (this PC)", i.label) } else { i.label.clone() };
+    let text = |i: &InputOption| if Some(i.code) == here { trf("{0} (this PC)", &[&tr(&i.label)]) } else { tr(&i.label) };
     ControlRow {
         code: INPUT as i32,
         kind: UiKind::Choice,
@@ -691,10 +700,17 @@ fn settings(d: &Display) -> impl Iterator<Item = &ControlDefinition> {
     defs.into_iter()
 }
 
-fn monitor_groups(st: &State) -> Vec<(&'static str, Vec<ControlRow>)> {
-    const TITLES: [&str; 7] =
-        ["Picture", "Ports", "On-screen menu", "More settings", "Reset and restore", "Suggested settings", "Tools"];
-    let mut groups: Vec<(&str, Vec<ControlRow>)> = TITLES
+fn monitor_groups(st: &State) -> Vec<(String, Vec<ControlRow>)> {
+    let titles = [
+        tr("Picture"),
+        tr("Ports"),
+        tr("On-screen menu"),
+        tr("More settings"),
+        tr("Reset and restore"),
+        tr("Suggested settings"),
+        tr("Tools"),
+    ];
+    let mut groups: Vec<(String, Vec<ControlRow>)> = titles
         .into_iter()
         .map(|title| (title, vec![]))
         .collect();
@@ -734,7 +750,7 @@ fn monitor_groups(st: &State) -> Vec<(&'static str, Vec<ControlRow>)> {
             if let [(i, def)] = having[..] {
                 let d = &st.displays[i];
                 let row = own_row(st, d, i as i32, def);
-                let only = format!("Only on {}", d.info.name);
+                let only = trf("Only on {0}", &[&d.info.name]);
                 rows.push(if row.warn || !d.ready() { row } else { ControlRow { sub: s(only), ..row } });
             } else {
                 rows.extend(control_rows(st, name, &having));
@@ -746,7 +762,7 @@ fn monitor_groups(st: &State) -> Vec<(&'static str, Vec<ControlRow>)> {
         for (slot, code) in [(4, RESTORE), (6, FINDER)] {
             let bar = tool_row(&st.placeholder, EVERY, code);
             let expanded = st.expanded.contains(bar.key.as_str());
-            let sub = s(if code == RESTORE { "Open to restore one display" } else { "Open to choose a display" });
+            let sub = s(if code == RESTORE { tr("Open to restore one display") } else { tr("Open to choose a display") });
             groups[slot].1.push(ControlRow { kind: UiKind::None, expandable: true, expanded, enabled: true, sub, ..bar.clone() });
             for i in shown.iter().filter(|_| expanded) {
                 let d = &st.displays[*i];
@@ -780,35 +796,36 @@ fn suggested_rows(d: &Display, display: i32, several: bool) -> Vec<ControlRow> {
     let mut rows: Vec<ControlRow> = defs()
         .filter(|def| def.safety == SafetyClass::Suggested)
         .map(|def| {
-            let sub = on(def.description.as_deref().unwrap_or_default());
-            row(def.code.into(), &def.name, &def.name, sub, glyph::named(def.icon.as_deref()), "Try…")
+            let sub = on(&def.description.as_deref().map(tr).unwrap_or_default());
+            row(def.code.into(), &def.name, &tr(&def.name), sub, glyph::named(def.icon.as_deref()), &tr("Try…"))
         })
         .collect();
-    let used: Vec<&str> = defs().filter(|def| def.is_visible()).map(|def| def.name.as_str()).collect();
+    let used: Vec<String> = defs().filter(|def| def.is_visible()).map(|def| tr(&def.name)).collect();
     if !used.is_empty() {
-        let label = "Stop using suggested settings";
-        rows.push(row(DROP, label, label, on(&used.join(", ")), glyph::named(Some("reset")), "Stop"));
+        let key = "Stop using suggested settings";
+        rows.push(row(DROP, key, &tr("Stop using suggested settings"), on(&used.join(", ")), glyph::named(Some("reset")), &tr("Stop")));
     }
     rows
 }
 
 /// The per-display actions that aren't monitor codes.
 fn tool_row(d: &Display, display: i32, code: i32) -> ControlRow {
-    let (key, sub, glyph, button) = if code == RESTORE {
+    let (key, label, sub, glyph, button) = if code == RESTORE {
         let sub = match &d.backup {
-            Some(time) => format!("Saved {time}, before the last reset"),
-            None => "No backup yet. One is saved before each reset".into(),
+            Some(time) => trf("Saved {0}, before the last reset", &[time]),
+            None => tr("No backup yet. One is saved before each reset"),
         };
-        ("Restore backup", sub, glyph::named(Some("reset")), "Restore…")
+        ("Restore backup", tr("Restore backup"), sub, glyph::named(Some("reset")), tr("Restore…"))
     } else {
-        ("Find hidden settings", "Look for settings your monitor supports but doesn't list".into(), glyph::SEARCH, "Open")
+        let sub = tr("Look for settings your monitor supports but doesn't list");
+        ("Find hidden settings", tr("Find hidden settings"), sub, glyph::SEARCH, tr("Open"))
     };
     ControlRow {
         code,
         display,
         kind: UiKind::Action,
         key: s(key),
-        label: s(key),
+        label: s(label),
         sub: s(sub),
         glyph: s(glyph),
         button: s(button),
@@ -817,7 +834,7 @@ fn tool_row(d: &Display, display: i32, code: i32) -> ControlRow {
     }
 }
 
-fn sync_groups(app: &App, groups: Vec<(&'static str, Vec<ControlRow>)>) {
+fn sync_groups(app: &App, groups: Vec<(String, Vec<ControlRow>)>) {
     let current = app.get_monitor_groups();
     if current.row_count() == groups.len() && current.iter().zip(&groups).all(|(c, (title, _))| c.title == *title) {
         for (i, (_, rows)) in groups.into_iter().enumerate() {
@@ -832,20 +849,16 @@ fn sync_groups(app: &App, groups: Vec<(&'static str, Vec<ControlRow>)>) {
 }
 
 fn preset_summary(d: &Display, p: &tvc_core::store::Preset) -> String {
-    let mode = p
-        .colour_mode
-        .and_then(|m| d.def(COLOUR_MODE).map(|def| label(def, m as u16)))
-        .map(|l| format!(", {l}"))
-        .unwrap_or_default();
-    let contrast = d.def(CONTRAST).map(|_| format!(", contrast {}", p.contrast)).unwrap_or_default();
-    format!("Brightness {}{contrast}{mode}", p.brightness)
+    let mode = p.colour_mode.and_then(|m| d.def(COLOUR_MODE).map(|def| tr(&label(def, m as u16))));
+    let contrast = d.def(CONTRAST).map(|_| trf("contrast {0}", &[&p.contrast]));
+    [Some(trf("Brightness {0}", &[&p.brightness])), contrast, mode].into_iter().flatten().collect::<Vec<_>>().join(", ")
 }
 
 fn render_presets(app: &App, st: &State) {
     let shown = st.shown_displays();
     let summary = |night: bool| match st.shown() {
         Shown::Nothing => NO_VALUE.to_string(),
-        Shown::All => "Each display's own values".into(),
+        Shown::All => tr("Each display's own values"),
         Shown::One(i) => {
             let saved = st.display_settings(&st.displays[i]);
             preset_summary(&st.displays[i], if night { &saved.night } else { &saved.day })
@@ -854,16 +867,16 @@ fn render_presets(app: &App, st: &State) {
     sync(
         app.get_presets(),
         vec![
-            PresetRow { name: s("Day"), glyph: s(glyph::SUN), summary: s(summary(false)) },
-            PresetRow { name: s("Night"), glyph: s(glyph::MOON), summary: s(summary(true)) },
+            PresetRow { name: s(tr("Day")), glyph: s(glyph::SUN), summary: s(summary(false)) },
+            PresetRow { name: s(tr("Night")), glyph: s(glyph::MOON), summary: s(summary(true)) },
         ],
         |m| app.set_presets(m),
     );
     app.set_preset_edit_index(i32::from(st.editing_night));
     app.set_preset_edit_hint(s(match st.shown() {
-        Shown::Nothing => "For each display on its own".to_string(),
-        Shown::All => "Set each display so they look equally bright".into(),
-        Shown::One(i) => format!("For {} only", st.displays[i].info.name),
+        Shown::Nothing => tr("For each display on its own"),
+        Shown::All => tr("Set each display so they look equally bright"),
+        Shown::One(i) => trf("For {0} only", &[&st.displays[i].info.name]),
     }));
     let edits = shown
         .into_iter()
@@ -902,7 +915,7 @@ pub fn render(app: &App, st: &State) {
     app.set_status_glyph(s(match kind {
         0 => glyph::CONNECTED,
         1 => glyph::WARNING,
-        _ if status == "Asleep" => glyph::MOON,
+        _ if status == tr("Asleep") => glyph::MOON,
         _ if st.scanned && st.shown() == Shown::Nothing => glyph::NOT_FOUND,
         _ => glyph::CONNECTING,
     }));
@@ -919,7 +932,7 @@ pub fn render(app: &App, st: &State) {
     let mut notes: Vec<String> = [BRIGHTNESS, CONTRAST].iter().filter(|_| !all).filter_map(|c| d.notes.get(c).cloned()).collect();
     let laptop = !all && d.info.built_in;
     if laptop && d.ready() {
-        notes.push("Laptop screens only offer brightness.".into());
+        notes.push(tr("Laptop screens only offer brightness."));
     }
     if !all {
         notes.extend(unready(st, d).map(|(why, _)| why.to_string()));
@@ -934,7 +947,7 @@ pub fn render(app: &App, st: &State) {
         inputs(d)
             .iter()
             .filter(|_| input_visible)
-            .map(|i| InputItem { code: i.code as i32, label: s(&i.label), this_pc: Some(i.code) == here })
+            .map(|i| InputItem { code: i.code as i32, label: s(tr(&i.label)), this_pc: Some(i.code) == here })
             .collect(),
         |m| app.set_inputs(m),
     );
@@ -943,18 +956,18 @@ pub fn render(app: &App, st: &State) {
     sync(app.get_colour_rows(), colour_rows(st), |m| app.set_colour_rows(m));
     let gains: Vec<RangeRow> = GAINS
         .iter()
-        .zip(["Red", "Green", "Blue"])
+        .zip([tr("Red"), tr("Green"), tr("Blue")])
         .filter(|(c, _)| !all && d.def(**c).is_some())
-        .map(|(c, l)| range_row(d, one(st).1, *c, l, ""))
+        .map(|(c, l)| range_row(d, one(st).1, *c, &l, ""))
         .collect();
     let custom = d.value(COLOUR_MODE) == Some(d.profile.custom_colour_mode as u16);
     app.set_custom_colour_shown(!gains.is_empty());
     app.set_custom_colour_available(custom);
     let custom_label = d.def(COLOUR_MODE).map(|def| label(def, d.profile.custom_colour_mode as u16)).unwrap_or_default();
     app.set_custom_colour_hint(s(if custom {
-        "Red, green and blue gain".to_string()
+        tr("Red, green and blue gain")
     } else {
-        format!("Available in {custom_label} colour mode")
+        trf("Available in {0} colour mode", &[&tr(&custom_label)])
     }));
     sync(app.get_custom_colour(), gains, |m| app.set_custom_colour(m));
 
@@ -984,14 +997,17 @@ pub fn render(app: &App, st: &State) {
     );
     app.set_background_mode(st.settings.background_mode);
     app.set_background_description(s(if cfg!(target_os = "macos") {
-        "Keep the menu bar icon and keyboard shortcuts running after you close the window"
+        tr("Keep the menu bar icon and keyboard shortcuts running after you close the window")
     } else {
-        "Keep the tray icon and keyboard shortcuts running after you close the window"
+        tr("Keep the tray icon and keyboard shortcuts running after you close the window")
     }));
     app.set_start_label(s(crate::platform::autostart::label()));
-    let when = if cfg!(windows) { " when you sign in" } else { " when you log in" };
-    let what = if st.settings.background_mode { "Starts in the background" } else { "Opens the window" };
-    app.set_start_description(s(format!("{what}{when}")));
+    app.set_start_description(s(match (st.settings.background_mode, cfg!(windows)) {
+        (true, true) => tr("Starts in the background when you sign in"),
+        (true, false) => tr("Starts in the background when you log in"),
+        (false, true) => tr("Opens the window when you sign in"),
+        (false, false) => tr("Opens the window when you log in"),
+    }));
     app.set_start_with_os(st.settings.start_with_windows);
     let this_pc = st
         .present()
@@ -1004,34 +1020,52 @@ pub fn render(app: &App, st: &State) {
         })
         .collect();
     sync(app.get_this_pc_rows(), this_pc, |m| app.set_this_pc_rows(m));
-    app.set_shortcut_targets(strings(TARGETS.iter().map(|(_, l)| l.to_string())));
-    app.set_shortcut_target(TARGETS.iter().position(|(t, _)| *t == st.settings.shortcut_target).unwrap_or(0) as i32);
+    app.set_shortcut_targets(strings(TARGETS.iter().map(|t| target_label(*t))));
+    app.set_shortcut_target(TARGETS.iter().position(|t| *t == st.settings.shortcut_target).unwrap_or(0) as i32);
     let has_laptop = st.present().iter().any(|i| st.displays[*i].info.built_in);
     app.set_can_follow_laptop(crate::platform::brightness_keys::SUPPORTED || has_laptop && tvc_ddc::CAN_WATCH_BUILT_IN);
     app.set_follow_laptop(st.settings.follow_laptop);
     app.set_auto_target(i32::from(st.settings.auto_target != Target::All));
     app.set_shortcuts_description(s(if !st.hotkeys_available {
-        "This desktop doesn't let apps register global shortcuts. See System setup above."
+        tr("This desktop doesn't let apps register global shortcuts. See System setup above.")
     } else if st.settings.background_mode {
-        "Shortcuts work whenever ThinkVision Control is running."
+        tr("Shortcuts work whenever ThinkVision Control is running.")
     } else {
-        "Shortcuts work while Run in background is on. Turn it on to use them."
+        tr("Shortcuts work while Run in background is on. Turn it on to use them.")
     }));
     sync(app.get_hotkeys(), hotkey_rows(st), |m| app.set_hotkeys(m));
     app.set_version(s(env!("CARGO_PKG_VERSION")));
-    app.set_profile_text(s("Built with Slint"));
+    app.set_profile_text(s(tr("Built with Slint")));
 
     render_auto(app, st);
     render_finder(app, st);
+    render_languages(app, st);
+}
+
+/// Settings → Language: System, then each shipped language in its own name (never translated).
+fn render_languages(app: &App, st: &State) {
+    let names = std::iter::once(tr("System")).chain(LANGUAGES.iter().map(|(_, name)| name.to_string()));
+    app.set_languages(strings(names));
+    let chosen = st.settings.language.as_deref();
+    let index = chosen.and_then(|code| LANGUAGES.iter().position(|(c, _)| *c == code)).map_or(0, |i| i as i32 + 1);
+    app.set_language_index(index);
 }
 
 /// "Shortcuts control". Only Windows says which display the pointer is on.
-pub const TARGETS: &[(Target, &str)] = &[
-    (Target::Chosen, "Display chosen in the app"),
-    (Target::All, "All displays"),
+pub const TARGETS: &[Target] = &[
+    Target::Chosen,
+    Target::All,
     #[cfg(windows)]
-    (Target::Pointer, "Display under the pointer"),
+    Target::Pointer,
 ];
+
+fn target_label(target: Target) -> String {
+    match target {
+        Target::Chosen => tr("Display chosen in the app"),
+        Target::All => tr("All displays"),
+        Target::Pointer => tr("Display under the pointer"),
+    }
+}
 
 fn hotkey_rows(st: &State) -> Vec<HotkeyRow> {
     use tvc_core::hotkey::Action;
@@ -1041,9 +1075,9 @@ fn hotkey_rows(st: &State) -> Vec<HotkeyRow> {
             let text = st.settings.hotkeys.get(a).cloned().unwrap_or_default();
             let failed = st.settings.background_mode && st.hotkeys_available && st.failed_hotkeys.contains(a);
             HotkeyRow {
-                label: s(a.label()),
+                label: s(tr(a.label())),
                 keys: strings(keycaps(&text)),
-                warning: s(if failed { "Another app is using this shortcut" } else { "" }),
+                warning: s(if failed { tr("Another app is using this shortcut") } else { String::new() }),
             }
         })
         .collect()
@@ -1077,13 +1111,13 @@ fn render_finder(app: &App, st: &State) {
     app.set_finder_display(s(display.filter(|_| st.present().len() > 1).map_or("", |d| &d.info.name)));
     app.set_finder_busy(f.busy);
     app.set_finder_status(match (&f.status, f.busy) {
-        (_, true) => Banner { visible: true, severity: Severity::Info, title: s("Reading the monitor…"), ..Default::default() },
+        (_, true) => Banner { visible: true, severity: Severity::Info, title: s(tr("Reading the monitor…")), ..Default::default() },
         (Some((severity, text)), _) => Banner { visible: true, severity: *severity, title: s(text), ..Default::default() },
         (None, _) => Banner::default(),
     });
     app.set_finder_snapshot_text(s(match f.snapshot_count {
-        Some(n) => format!("Snapshot taken ({n} codes)"),
-        None => "Reads the current value of every code the monitor reports".into(),
+        Some(n) => trf("Snapshot taken ({0} codes)", &[&n]),
+        None => tr("Reads the current value of every code the monitor reports"),
     }));
     app.set_finder_can_compare(f.snapshot_count.is_some());
     sync(
@@ -1091,7 +1125,8 @@ fn render_finder(app: &App, st: &State) {
         f.changes
             .iter()
             .map(|c| {
-                let name = display.and_then(|d| d.def(c.code)).map(|d| d.name.clone()).unwrap_or_else(|| format!("Unknown 0x{:02X}", c.code));
+                let named = display.and_then(|d| d.def(c.code)).filter(|d| d.safety != SafetyClass::ReadOnlyUntilNamed);
+                let name = named.map(|d| tr(&d.name)).unwrap_or_else(|| trf("Unknown {0}", &[&format!("0x{:02X}", c.code)]));
                 FinderChange { code: c.code as i32, text: s(format!("0x{:02X} ({name}): {} → {}", c.code, c.before, c.after)) }
             })
             .collect(),
@@ -1129,16 +1164,16 @@ fn render_auto(app: &App, st: &State) {
     app.set_auto_lon(s(lon));
     let summary = match st.settings.auto_day_night {
         AutoMode::Off => String::new(),
-        AutoMode::Times { day, night } => format!("Day preset at {}, Night preset at {}.", hhmm(day), hhmm(night)),
+        AutoMode::Times { day, night } => trf("Day preset at {0}, Night preset at {1}.", &[&hhmm(day), &hhmm(night)]),
         AutoMode::Sun { lat, lon } => {
             let offset = crate::localtime::utc_offset();
             let today = civil_date((crate::localtime::unix_now() + offset as i64).div_euclid(86_400));
             match tvc_core::solar::sun_times(today.0, today.1, today.2, lat, lon) {
                 Some((rise, set)) => {
                     let local = |m: u32| hhmm(((m as i64 + offset as i64 / 60).rem_euclid(1440)) as u16);
-                    format!("Today: Day preset at sunrise {}, Night preset at sunset {}.", local(rise), local(set))
+                    trf("Today: Day preset at sunrise {0}, Night preset at sunset {1}.", &[&local(rise), &local(set)])
                 }
-                None => "No sunrise or sunset there today; nothing changes until there is.".into(),
+                None => tr("No sunrise or sunset there today; nothing changes until there is."),
             }
         }
     };
@@ -1214,7 +1249,7 @@ mod tests {
         assert_eq!(progress(&st), "Reading the settings of P32p-20…");
         st.displays[0].reading_caps = false;
         st.displays[0].status = MonitorStatus::NotResponding;
-        let groups = monitor_groups(&st).into_iter().filter(|(title, _)| *title != "Suggested settings");
+        let groups = monitor_groups(&st).into_iter().filter(|(title, _)| title != "Suggested settings");
         let rows: Vec<ControlRow> = groups.flat_map(|(_, rows)| rows).filter(|r| r.code > 0).collect();
         assert!(!rows.is_empty() && rows.iter().all(|r| !r.enabled && r.warn && r.sub.ends_with("DDC/CI looks off")));
         assert!(colour_rows(&st)[0].sub.ends_with("DDC/CI looks off"));
@@ -1241,7 +1276,7 @@ mod tests {
         let mut st = state(vec![hp(), lenovo()]);
         st.displays[0].set_value(COLOUR_MODE, tvc_core::link::VcpReading { current: 0x08, max: 11 });
         let row = &colour_rows(&st)[0];
-        assert_eq!((row.index, row.options.row_data(0).unwrap().as_str()), (0, DIFFERENT));
+        assert_eq!((row.index, row.options.row_data(0).unwrap().as_str()), (0, "Different"));
         assert!(shared_changes(&st, COLOUR, 0).is_empty());
         assert_eq!(shared_changes(&st, COLOUR, 1), [(0, COLOUR_MODE, 0x04), (1, COLOUR_MODE, 0x0E)]);
     }
@@ -1296,17 +1331,17 @@ mod tests {
     /// A suggestion is offered apart from the real settings, and once in use there is a way back.
     #[test]
     fn suggested_settings_have_their_own_group() {
-        let rows = |st: &State| -> Vec<(&'static str, String, i32)> {
+        let rows = |st: &State| -> Vec<(String, String, i32)> {
             let all = monitor_groups(st).into_iter();
-            all.flat_map(|(t, rows)| rows.into_iter().map(move |r| (t, r.label.to_string(), r.code))).collect()
+            all.flat_map(|(t, rows)| rows.into_iter().map(move |r| (t.clone(), r.label.to_string(), r.code))).collect()
         };
         let mut st = state(vec![hp()]);
-        assert!(rows(&st).contains(&("Suggested settings", "Dynamic Contrast".into(), 0xEA)));
+        assert!(rows(&st).contains(&("Suggested settings".into(), "Dynamic Contrast".into(), 0xEA)));
         assert!(!rows(&st).iter().any(|r| r.2 == DROP));
 
         let controls = std::sync::Arc::make_mut(&mut st.displays[0].controls);
         controls.controls.get_mut(&0xEA).unwrap().safety = SafetyClass::Normal;
-        assert!(rows(&st).contains(&("Picture", "Dynamic Contrast".into(), 0xEA)));
+        assert!(rows(&st).contains(&("Picture".into(), "Dynamic Contrast".into(), 0xEA)));
         assert!(rows(&st).iter().any(|r| r.0 == "Suggested settings" && r.2 == DROP));
     }
 

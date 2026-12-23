@@ -1,0 +1,1695 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: zh_CN\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: crates/tvc-app/src/controller.rs:923
+msgid "{0} has no input to switch"
+msgstr "{0} 没有可切换的输入源"
+
+#: crates/tvc-app/src/controller.rs:924
+msgid "Choose this PC's input for {0} in Settings first"
+msgstr "请先在设置中为 {0} 选择此电脑的输入源"
+
+#: crates/tvc-app/src/controller.rs:938
+msgid "{0} has no {1} input"
+msgstr "{0} 没有 {1} 输入"
+
+#: crates/tvc-app/src/controller.rs:1093
+msgid "{0} display"
+msgid_plural "{0} displays"
+msgstr[0] "{0} 台显示器"
+
+#: crates/tvc-app/src/controller.rs:1152 crates/tvc-app/src/controller.rs:2187
+msgid "Couldn't save: {0}"
+msgstr "无法保存：{0}"
+
+#: crates/tvc-app/src/controller.rs:1287
+msgid "Automatic Day/Night: {0}"
+msgstr "自动日间/夜间：{0}"
+
+#: crates/tvc-app/src/controller.rs:1328
+msgid "Your laptop kept brightness at {0}"
+msgstr "笔记本电脑将亮度保持在 {0}"
+
+#: crates/tvc-app/src/controller.rs:1329
+msgid "Your monitor kept brightness at {0}"
+msgstr "显示器将亮度保持在 {0}"
+
+#: crates/tvc-app/src/controller.rs:1330
+msgid "Your monitor kept contrast at {0}"
+msgstr "显示器将对比度保持为 {0}"
+
+#: crates/tvc-app/src/controller.rs:1350
+msgid "{0} done. You can undo it with Restore backup."
+msgstr "{0} 已完成。可以用“恢复备份”撤销。"
+
+#: crates/tvc-app/src/controller.rs:1393
+msgid "all displays"
+msgstr "所有显示器"
+
+#: crates/tvc-app/src/controller.rs:1393
+msgid "{0} displays"
+msgstr "{0} 台显示器"
+
+#: crates/tvc-app/src/controller.rs:1398
+#: crates/tvc-core/src/profile/generic.json:27
+#: crates/tvc-core/src/profile/p32p20.json:16
+#: crates/tvc-core/src/profile/panel.json:5
+msgid "Brightness"
+msgstr "亮度"
+
+#: crates/tvc-app/src/controller.rs:1398
+#: crates/tvc-core/src/profile/generic.json:28
+#: crates/tvc-core/src/profile/p32p20.json:18
+msgid "Contrast"
+msgstr "对比度"
+
+#: crates/tvc-app/src/controller.rs:1412
+msgid "Input switched on {0}"
+msgstr "已在 {0} 上切换输入源"
+
+#: crates/tvc-app/src/controller.rs:1462
+msgid "Working…"
+msgstr "正在处理…"
+
+#: crates/tvc-app/src/controller.rs:1482 crates/tvc-app/src/view.rs:332
+msgid "Checking…"
+msgstr "正在检查…"
+
+#: crates/tvc-app/src/controller.rs:1514
+msgid "Setup done"
+msgstr "配置完成"
+
+#: crates/tvc-app/src/controller.rs:1692
+msgid "{0} on {1}"
+msgstr "{1} 上的 {0}"
+
+#: crates/tvc-app/src/controller.rs:1694
+msgid "Switch to {0}?"
+msgstr "切换到 {0}？"
+
+#: crates/tvc-app/src/controller.rs:1696
+#: crates/tvc-core/src/profile/generic.json:40
+#: crates/tvc-core/src/profile/p32p20.json:43
+msgid "Switch"
+msgstr "切换"
+
+#: crates/tvc-app/src/controller.rs:1699 crates/tvc-app/src/controller.rs:1815
+#: crates/tvc-app/src/controller.rs:1833 crates/tvc-app/src/controller.rs:1849
+msgid "Cancel"
+msgstr "取消"
+
+#: crates/tvc-app/src/controller.rs:1807
+msgid "Try \"{0}\"?"
+msgstr "试用“{0}”？"
+
+#: crates/tvc-app/src/controller.rs:1808
+msgid ""
+"On other {0} monitors this code is \"{1}\". On your {2} it may do something "
+"else. Add it, change it once and watch the screen. If it's wrong, choose "
+"Stop under Suggested settings."
+msgstr ""
+"在其他 {0} 显示器上，此代码是“{1}”。在你的 {2} 上它可能有其他作用。添加后更改一次并观察屏幕。如果不对，请在“建议的设置”下选择“停止”。"
+
+#: crates/tvc-app/src/controller.rs:1814
+msgid "Add it"
+msgstr "添加"
+
+#: crates/tvc-app/src/controller.rs:1827 crates/tvc-core/src/safety.rs:62
+msgid "Change {0}?"
+msgstr "要更改{0}吗？"
+
+#: crates/tvc-app/src/controller.rs:1829
+msgid "Only for {0}. {1}"
+msgstr "仅限 {0}。{1}"
+
+#: crates/tvc-app/src/controller.rs:1830
+msgid "Continue"
+msgstr "继续"
+
+#: crates/tvc-app/src/controller.rs:1842
+msgid ""
+"{0} goes back to the settings saved on {1}, before the last reset. Its "
+"input doesn't change."
+msgstr "{0} 将恢复到 {1} 保存的设置（上次重置之前）。输入源不会改变。"
+
+#: crates/tvc-app/src/controller.rs:1846
+msgid "Restore the backup?"
+msgstr "恢复备份？"
+
+#: crates/tvc-app/src/controller.rs:1848
+msgid "Restore"
+msgstr "还原"
+
+#: crates/tvc-app/src/controller.rs:1893
+msgid "Saved as Night"
+msgstr "已保存为夜间"
+
+#: crates/tvc-app/src/controller.rs:1893
+msgid "Saved as Day"
+msgstr "已保存为日间"
+
+#: crates/tvc-app/src/controller.rs:1915
+msgid "Couldn't save settings: {0}"
+msgstr "无法保存设置：{0}"
+
+#: crates/tvc-app/src/controller.rs:2023
+msgid "This key can't be used"
+msgstr "无法使用此键"
+
+#: crates/tvc-app/src/controller.rs:2024
+msgid ""
+"Use a letter, number, arrow, Home, End, Page Up, Page Down, Insert, Delete "
+"or function key."
+msgstr "请使用字母、数字、方向键、Home、End、Page Up、Page Down、Insert、Delete 或功能键。"
+
+#: crates/tvc-app/src/controller.rs:2029
+msgid "This shortcut isn't valid"
+msgstr "此快捷键无效"
+
+#: crates/tvc-app/src/controller.rs:2029
+msgid "Start with {0}."
+msgstr "请以 {0} 开头。"
+
+#: crates/tvc-app/src/controller.rs:2036
+msgid "{0} already uses this shortcut"
+msgstr "“{0}”已在使用此快捷键"
+
+#: crates/tvc-app/src/controller.rs:2036
+msgid "Choose a different combination."
+msgstr "请选择其他组合键。"
+
+#: crates/tvc-app/src/controller.rs:2074
+msgid "Shortcuts start with {0}, and can include Shift."
+msgstr "快捷键以 {0} 开头，可包含 Shift。"
+
+#: crates/tvc-app/src/controller.rs:2113
+msgid "{0} can't use its default shortcut"
+msgstr "“{0}”无法使用其默认快捷键"
+
+#: crates/tvc-app/src/controller.rs:2114
+msgid "{0} already uses {1}. Change that shortcut first."
+msgstr "“{0}”已在使用 {1}。请先更改该快捷键。"
+
+#: crates/tvc-app/src/controller.rs:2120
+msgid "OK"
+msgstr "确定"
+
+#: crates/tvc-app/src/controller.rs:2160
+msgid "Take a snapshot first."
+msgstr "请先拍摄快照。"
+
+#: crates/tvc-app/src/controller.rs:2163
+msgid ""
+"Safe mode is on, so the finder doesn't read the monitor. Leave safe mode "
+"first."
+msgstr "安全模式已开启，因此查找工具不会读取显示器。请先退出安全模式。"
+
+#: crates/tvc-app/src/controller.rs:2164
+msgid "The monitor is asleep or this PC is locked. Try again once it's awake."
+msgstr "显示器处于睡眠状态或此电脑已锁定。请在唤醒后重试。"
+
+#: crates/tvc-app/src/controller.rs:2165
+msgid "The monitor didn't answer. Try again."
+msgstr "显示器未响应。请重试。"
+
+#: crates/tvc-app/src/controller.rs:2171
+msgid ""
+"Nothing changed. Make sure the setting really changed on screen, then "
+"compare again."
+msgstr "没有任何更改。请确认屏幕上的设置确实已更改，然后再次比较。"
+
+#: crates/tvc-app/src/controller.rs:2173
+msgid "Select a change to name it."
+msgstr "选择一项更改来为其命名。"
+
+#: crates/tvc-app/src/controller.rs:2186
+msgid "Saved \"{0}\" ({1}). It now appears in Monitor settings."
+msgstr "已保存“{0}”（{1}）。它现在会显示在“显示器”设置中。"
+
+#: crates/tvc-app/src/controller.rs:2215
+msgid "{0} (before)"
+msgstr "{0}（之前）"
+
+#: crates/tvc-app/src/controller.rs:2217
+msgid "{0} (now)"
+msgstr "{0}（现在）"
+
+#: crates/tvc-app/src/controller.rs:2241
+msgid "Enter a name for the setting first."
+msgstr "请先输入设置的名称。"
+
+#: crates/tvc-app/src/controller.rs:2311
+msgid "Enter your latitude and longitude, then Save."
+msgstr "请输入纬度和经度，然后保存。"
+
+#: crates/tvc-app/src/controller.rs:2325
+msgid "Use 24-hour times like 07:00 and 19:30."
+msgstr "请使用 24 小时制时间，例如 07:00 和 19:30。"
+
+#: crates/tvc-app/src/controller.rs:2330
+msgid "Day and Night need different times."
+msgstr "日间和夜间需要设置不同的时间。"
+
+#: crates/tvc-app/src/controller.rs:2349
+msgid ""
+"Latitude is -90 to 90 and longitude -180 to 180, in degrees (north and east "
+"are positive)."
+msgstr "纬度范围为 -90 到 90，经度范围为 -180 到 180，单位为度（北纬和东经为正）。"
+
+#: crates/tvc-app/src/controller.rs:2422
+msgid "No display is connected"
+msgstr "没有连接显示器"
+
+#: crates/tvc-app/src/controller.rs:2428
+msgid "{0} isn't responding. DDC/CI may be off"
+msgstr "{0} 没有响应。DDC/CI 可能已关闭"
+
+#: crates/tvc-app/src/controller.rs:2430
+msgid "{0} isn't connected"
+msgstr "{0} 未连接"
+
+#: crates/tvc-app/src/controller.rs:2433
+msgid "None of the displays is responding. DDC/CI may be off"
+msgstr "所有显示器都没有响应。DDC/CI 可能已关闭"
+
+#: crates/tvc-app/src/controller.rs:2471
+msgid "Control, Option or Command"
+msgstr "Control、Option 或 Command"
+
+#: crates/tvc-app/src/controller.rs:2473
+msgid "Ctrl, Alt or Super"
+msgstr "Ctrl、Alt 或 Super"
+
+#: crates/tvc-app/src/controller.rs:2475
+msgid "Ctrl, Alt or the Windows key"
+msgstr "Ctrl、Alt 或 Windows 键"
+
+#: crates/tvc-app/src/controller.rs:2645
+msgid "Copied"
+msgstr "已复制"
+
+#: crates/tvc-app/src/controller.rs:2645
+msgid "Couldn't copy"
+msgstr "无法复制"
+
+#: crates/tvc-app/src/state.rs:407
+msgid "This laptop"
+msgstr "此笔记本电脑"
+
+#: crates/tvc-app/src/tray.rs:13
+msgid "Connecting"
+msgstr "正在连接"
+
+#: crates/tvc-app/src/tray.rs:14
+msgid "Not connected"
+msgstr "未连接"
+
+#: crates/tvc-app/src/tray.rs:15
+msgid "Not responding"
+msgstr "无响应"
+
+#: crates/tvc-app/src/view.rs:162
+msgid "This laptop doesn't let apps change its brightness"
+msgstr "此笔记本电脑不允许应用更改其亮度"
+
+#: crates/tvc-app/src/view.rs:164
+msgid "Brightness changes are blocked. See Settings → System setup"
+msgstr "亮度更改被阻止。请参阅 设置 → 系统设置"
+
+#: crates/tvc-app/src/view.rs:166
+msgid "{0} isn't answering"
+msgstr "{0} 没有应答"
+
+#: crates/tvc-app/src/view.rs:175 crates/tvc-app/src/view.rs:918
+msgid "Asleep"
+msgstr "睡眠中"
+
+#: crates/tvc-app/src/view.rs:177 crates/tvc-app/src/view.rs:205
+msgid "Connected"
+msgstr "已连接"
+
+#: crates/tvc-app/src/view.rs:179
+msgid "Looking for its controls…"
+msgstr "正在查找其控制项…"
+
+#: crates/tvc-app/src/view.rs:180
+msgid "DDC/CI looks off"
+msgstr "DDC/CI 似乎已关闭"
+
+#: crates/tvc-app/src/view.rs:181
+msgid "Blocked by the system"
+msgstr "被系统阻止"
+
+#: crates/tvc-app/src/view.rs:182
+msgid "This connection can't control it"
+msgstr "此连接无法控制它"
+
+#: crates/tvc-app/src/view.rs:183
+msgid "Not answering yet"
+msgstr "尚未应答"
+
+#: crates/tvc-app/src/view.rs:194
+msgid "No display connected"
+msgstr "未连接显示器"
+
+#: crates/tvc-app/src/view.rs:194
+msgid "Controls turn on when you connect one"
+msgstr "连接显示器后控制项即会启用"
+
+#: crates/tvc-app/src/view.rs:196
+msgid "Looking for displays…"
+msgstr "正在查找显示器…"
+
+#: crates/tvc-app/src/view.rs:196
+msgid "Controls turn on as soon as one answers"
+msgstr "一旦有显示器应答，控制项即会启用"
+
+#: crates/tvc-app/src/view.rs:202
+msgid "Firmware {0}"
+msgstr "固件 {0}"
+
+#: crates/tvc-app/src/view.rs:204
+msgid "This laptop's screen"
+msgstr "此笔记本电脑的屏幕"
+
+#: crates/tvc-app/src/view.rs:206
+msgid "Connected over {0}"
+msgstr "通过 {0} 连接"
+
+#: crates/tvc-app/src/view.rs:216
+msgid "{0} connected"
+msgstr "已连接 {0} 台"
+
+#: crates/tvc-app/src/view.rs:220
+msgid "{0} needs DDC/CI turned on"
+msgid_plural "{0} need DDC/CI turned on"
+msgstr[0] "{0} 台需要开启 DDC/CI"
+
+#: crates/tvc-app/src/view.rs:222
+msgid "{0} needs attention"
+msgid_plural "{0} need attention"
+msgstr[0] "{0} 台需要注意"
+
+#: crates/tvc-app/src/view.rs:227 crates/tvc-app/src/view.rs:239
+#: crates/tvc-app/src/view.rs:1065
+msgid "All displays"
+msgstr "所有显示器"
+
+#: crates/tvc-app/src/view.rs:240
+msgid "Change them together or one by one"
+msgstr "一起或逐个更改"
+
+#: crates/tvc-app/src/view.rs:250 crates/tvc-app/src/view.rs:854
+msgid "Brightness {0}"
+msgstr "亮度 {0}"
+
+#: crates/tvc-app/src/view.rs:277
+msgid "No display found"
+msgstr "未找到显示器"
+
+#: crates/tvc-app/src/view.rs:277
+msgid "Connect one and it shows up here by itself."
+msgstr "连接一台显示器，它会自动显示在这里。"
+
+#: crates/tvc-app/src/view.rs:277
+msgid "Check again"
+msgstr "再次检查"
+
+#: crates/tvc-app/src/view.rs:284
+msgid "Safe mode"
+msgstr "安全模式"
+
+#: crates/tvc-app/src/view.rs:285
+msgid ""
+"ThinkVision Control closed while reading the monitor's details last time, "
+"so it's using the saved copy and the hidden-settings finder is off."
+msgstr "ThinkVision Control 上次在读取显示器详细信息时关闭，因此现在使用已保存的副本，并已关闭隐藏设置查找工具。"
+
+#: crates/tvc-app/src/view.rs:286
+msgid "Read them now"
+msgstr "立即读取"
+
+#: crates/tvc-app/src/view.rs:291
+msgid "Your display is asleep"
+msgstr "显示器处于睡眠状态"
+
+#: crates/tvc-app/src/view.rs:291
+msgid "Changes wait until it wakes up or you unlock this PC."
+msgstr "更改将在显示器唤醒或你解锁此电脑后生效。"
+
+#: crates/tvc-app/src/view.rs:293
+msgid "Your displays are asleep"
+msgstr "显示器处于睡眠状态"
+
+#: crates/tvc-app/src/view.rs:293
+msgid "Changes wait until they wake up or you unlock this PC."
+msgstr "更改会等到它们唤醒或你解锁此电脑后进行。"
+
+#: crates/tvc-app/src/view.rs:306
+msgid "This app isn't allowed to use the monitor controls"
+msgstr "此应用无权使用显示器控制"
+
+#: crates/tvc-app/src/view.rs:307
+msgid ""
+"Your system blocks access to the monitor's DDC/CI bus. See Settings → "
+"System setup."
+msgstr "系统阻止了对显示器 DDC/CI 总线的访问。请参阅“设置”→“系统配置”。"
+
+#: crates/tvc-app/src/view.rs:308 crates/tvc-app/src/view.rs:313
+#: crates/tvc-app/src/view.rs:322
+msgid "Try again"
+msgstr "重试"
+
+#: crates/tvc-app/src/view.rs:311
+msgid "Monitor controls aren't turned on in your system"
+msgstr "系统中未开启显示器控制"
+
+#: crates/tvc-app/src/view.rs:312
+msgid ""
+"The i2c-dev kernel module isn't loaded, so the monitor can't be reached. "
+"See Settings → System setup."
+msgstr "未加载 i2c-dev 内核模块，因此无法访问显示器。请参阅“设置”→“系统配置”。"
+
+#: crates/tvc-app/src/view.rs:316
+msgid "This connection can't control {0}"
+msgstr "此连接无法控制 {0}"
+
+#: crates/tvc-app/src/view.rs:318
+msgid ""
+"Connect the monitor to a USB-C or Thunderbolt port. See Settings → System "
+"setup."
+msgstr "请将显示器连接到 USB-C 或雷电端口。请参阅“设置”→“系统配置”。"
+
+#: crates/tvc-app/src/view.rs:320
+msgid ""
+"A dock, adapter or KVM may be blocking DDC/CI. Try a direct cable or "
+"another port."
+msgstr "扩展坞、转接器或 KVM 可能阻止了 DDC/CI。请尝试直连线缆或其他端口。"
+
+#: crates/tvc-app/src/view.rs:325
+msgid "Turn on DDC/CI on your {0}"
+msgstr "请在 {0} 上开启 DDC/CI"
+
+#: crates/tvc-app/src/view.rs:326
+msgid ""
+"Use the monitor's own menu, often under Setup or Other. Already on? Try a "
+"direct cable instead of an adapter."
+msgstr "使用显示器自身的菜单，通常在“设置”或“其他”下。已经开启？请尝试用直连线缆代替转接器。"
+
+#: crates/tvc-app/src/view.rs:327
+msgid "Check now"
+msgstr "立即检查"
+
+#: crates/tvc-app/src/view.rs:330
+msgid "Still no answer from {0}"
+msgstr "{0} 仍然没有应答"
+
+#: crates/tvc-app/src/view.rs:343
+msgid "Reading the settings of {0}…"
+msgstr "正在读取 {0} 的设置…"
+
+#: crates/tvc-app/src/view.rs:344
+msgid "Reading the displays' settings…"
+msgstr "正在读取各显示器的设置…"
+
+#: crates/tvc-app/src/view.rs:380 crates/tvc-app/src/view.rs:753
+msgid "Only on {0}"
+msgstr "仅限 {0}"
+
+#: crates/tvc-app/src/view.rs:426
+msgid "Keeps the difference"
+msgstr "保持差值"
+
+#: crates/tvc-app/src/view.rs:484
+msgid "Different"
+msgstr "不同"
+
+#: crates/tvc-app/src/view.rs:548 crates/tvc-core/src/profile/generic.json:59
+#: crates/tvc-core/src/profile/generic.json:62
+#: crates/tvc-core/src/profile/generic.json:65
+#: crates/tvc-core/src/profile/p32p20.json:68
+#: crates/tvc-core/src/profile/p32p20.json:72
+#: crates/tvc-core/src/profile/p32p20.json:76
+msgid "Reset"
+msgstr "重置"
+
+#: crates/tvc-app/src/view.rs:570
+msgid "Open to reset one display"
+msgstr "展开以重置某台显示器"
+
+#: crates/tvc-app/src/view.rs:571
+msgid "Open to set each display"
+msgstr "展开以分别设置各显示器"
+
+#: crates/tvc-app/src/view.rs:607 crates/tvc-app/src/view.rs:616
+#: crates/tvc-core/src/profile/generic.json:29
+#: crates/tvc-core/src/profile/p32p20.json:20
+msgid "Colour mode"
+msgstr "颜色模式"
+
+#: crates/tvc-app/src/view.rs:638 crates/tvc-app/src/view.rs:650
+#: crates/tvc-core/src/profile/generic.json:37
+#: crates/tvc-core/src/profile/p32p20.json:38
+msgid "Input"
+msgstr "输入源"
+
+#: crates/tvc-app/src/view.rs:653
+msgid "All showing this PC"
+msgstr "全部显示此电脑"
+
+#: crates/tvc-app/src/view.rs:654
+msgid "Some show another device"
+msgstr "部分显示其他设备"
+
+#: crates/tvc-app/src/view.rs:659
+msgid "All to this PC"
+msgstr "全部切换到此电脑"
+
+#: crates/tvc-app/src/view.rs:676
+msgid "{0} (this PC)"
+msgstr "{0}（此电脑）"
+
+#: crates/tvc-app/src/view.rs:705
+msgid "Picture"
+msgstr "图像"
+
+#: crates/tvc-app/src/view.rs:706
+msgid "Ports"
+msgstr "端口"
+
+#: crates/tvc-app/src/view.rs:707
+msgid "On-screen menu"
+msgstr "屏幕菜单"
+
+#: crates/tvc-app/src/view.rs:708
+msgid "More settings"
+msgstr "更多设置"
+
+#: crates/tvc-app/src/view.rs:709
+msgid "Reset and restore"
+msgstr "重置和还原"
+
+#: crates/tvc-app/src/view.rs:710
+msgid "Suggested settings"
+msgstr "建议的设置"
+
+#: crates/tvc-app/src/view.rs:711
+msgid "Tools"
+msgstr "工具"
+
+#: crates/tvc-app/src/view.rs:765
+msgid "Open to restore one display"
+msgstr "展开以恢复某台显示器"
+
+#: crates/tvc-app/src/view.rs:765
+msgid "Open to choose a display"
+msgstr "展开以选择显示器"
+
+#: crates/tvc-app/src/view.rs:800
+msgid "Try…"
+msgstr "试用…"
+
+#: crates/tvc-app/src/view.rs:806
+msgid "Stop using suggested settings"
+msgstr "停止使用建议的设置"
+
+#: crates/tvc-app/src/view.rs:806
+msgid "Stop"
+msgstr "停止"
+
+#: crates/tvc-app/src/view.rs:815
+msgid "Saved {0}, before the last reset"
+msgstr "保存于 {0}，在上次重置之前"
+
+#: crates/tvc-app/src/view.rs:816
+msgid "No backup yet. One is saved before each reset"
+msgstr "尚无备份。每次重置前都会保存一份"
+
+#: crates/tvc-app/src/view.rs:818
+msgid "Restore backup"
+msgstr "还原备份"
+
+#: crates/tvc-app/src/view.rs:818
+msgid "Restore…"
+msgstr "恢复…"
+
+#: crates/tvc-app/src/view.rs:820
+msgid "Look for settings your monitor supports but doesn't list"
+msgstr "查找显示器支持但未列出的设置"
+
+#: crates/tvc-app/src/view.rs:821
+msgid "Find hidden settings"
+msgstr "查找隐藏设置"
+
+#: crates/tvc-app/src/view.rs:821
+msgid "Open"
+msgstr "打开"
+
+#: crates/tvc-app/src/view.rs:853
+msgid "contrast {0}"
+msgstr "对比度 {0}"
+
+#: crates/tvc-app/src/view.rs:861
+msgid "Each display's own values"
+msgstr "各显示器自己的值"
+
+#: crates/tvc-app/src/view.rs:870 crates/tvc-core/src/store.rs:93
+msgid "Day"
+msgstr "日间"
+
+#: crates/tvc-app/src/view.rs:871 crates/tvc-core/src/store.rs:94
+msgid "Night"
+msgstr "夜间"
+
+#: crates/tvc-app/src/view.rs:877
+msgid "For each display on its own"
+msgstr "分别针对每台显示器"
+
+#: crates/tvc-app/src/view.rs:878
+msgid "Set each display so they look equally bright"
+msgstr "分别设置各显示器，使它们看起来一样亮"
+
+#: crates/tvc-app/src/view.rs:879
+msgid "For {0} only"
+msgstr "仅针对 {0}"
+
+#: crates/tvc-app/src/view.rs:935
+msgid "Laptop screens only offer brightness."
+msgstr "笔记本电脑屏幕只提供亮度。"
+
+#: crates/tvc-app/src/view.rs:959
+msgid "Red"
+msgstr "红"
+
+#: crates/tvc-app/src/view.rs:959
+msgid "Green"
+msgstr "绿"
+
+#: crates/tvc-app/src/view.rs:959
+msgid "Blue"
+msgstr "蓝"
+
+#: crates/tvc-app/src/view.rs:968
+msgid "Red, green and blue gain"
+msgstr "红、绿、蓝增益"
+
+#: crates/tvc-app/src/view.rs:970
+msgid "Available in {0} colour mode"
+msgstr "在“{0}”颜色模式下可用"
+
+#: crates/tvc-app/src/view.rs:1000
+msgid ""
+"Keep the menu bar icon and keyboard shortcuts running after you close the "
+"window"
+msgstr "关闭窗口后，菜单栏图标和键盘快捷键继续运行"
+
+#: crates/tvc-app/src/view.rs:1002
+msgid ""
+"Keep the tray icon and keyboard shortcuts running after you close the window"
+msgstr "关闭窗口后，托盘图标和键盘快捷键继续运行"
+
+#: crates/tvc-app/src/view.rs:1006
+msgid "Starts in the background when you sign in"
+msgstr "登录时在后台启动"
+
+#: crates/tvc-app/src/view.rs:1007
+msgid "Starts in the background when you log in"
+msgstr "登录时在后台启动"
+
+#: crates/tvc-app/src/view.rs:1008
+msgid "Opens the window when you sign in"
+msgstr "登录时打开窗口"
+
+#: crates/tvc-app/src/view.rs:1009
+msgid "Opens the window when you log in"
+msgstr "登录时打开窗口"
+
+#: crates/tvc-app/src/view.rs:1030
+msgid ""
+"This desktop doesn't let apps register global shortcuts. See System setup "
+"above."
+msgstr "此桌面不允许应用注册全局快捷键。请参阅上方的“系统配置”。"
+
+#: crates/tvc-app/src/view.rs:1032
+msgid "Shortcuts work whenever ThinkVision Control is running."
+msgstr "只要 ThinkVision Control 正在运行，快捷键即可使用。"
+
+#: crates/tvc-app/src/view.rs:1034
+msgid "Shortcuts work while Run in background is on. Turn it on to use them."
+msgstr "快捷键在“在后台运行”开启时可用。请开启该选项以使用快捷键。"
+
+#: crates/tvc-app/src/view.rs:1038
+msgid "Built with Slint"
+msgstr "使用 Slint 构建"
+
+#: crates/tvc-app/src/view.rs:1047
+msgid "System"
+msgstr "系统"
+
+#: crates/tvc-app/src/view.rs:1064
+msgid "Display chosen in the app"
+msgstr "在应用中选择的显示器"
+
+#: crates/tvc-app/src/view.rs:1066
+msgid "Display under the pointer"
+msgstr "指针所在的显示器"
+
+#: crates/tvc-app/src/view.rs:1080
+msgid "Another app is using this shortcut"
+msgstr "另一个应用正在使用此快捷键"
+
+#: crates/tvc-app/src/view.rs:1114
+msgid "Reading the monitor…"
+msgstr "正在读取显示器…"
+
+#: crates/tvc-app/src/view.rs:1119
+msgid "Snapshot taken ({0} codes)"
+msgstr "已拍摄快照（{0} 个代码）"
+
+#: crates/tvc-app/src/view.rs:1120
+msgid "Reads the current value of every code the monitor reports"
+msgstr "读取显示器报告的每个代码的当前值"
+
+#: crates/tvc-app/src/view.rs:1129
+msgid "Unknown {0}"
+msgstr "未知 {0}"
+
+#: crates/tvc-app/src/view.rs:1167
+msgid "Day preset at {0}, Night preset at {1}."
+msgstr "{0} 切换日间预设，{1} 切换夜间预设。"
+
+#: crates/tvc-app/src/view.rs:1174
+msgid "Today: Day preset at sunrise {0}, Night preset at sunset {1}."
+msgstr "今天：日出 {0} 切换日间预设，日落 {1} 切换夜间预设。"
+
+#: crates/tvc-app/src/view.rs:1176
+msgid "No sunrise or sunset there today; nothing changes until there is."
+msgstr "该地今天没有日出或日落；在出现之前不会进行任何更改。"
+
+#: crates/tvc-app/src/platform/autostart.rs:8
+msgid "Start with Windows"
+msgstr "随 Windows 启动"
+
+#: crates/tvc-app/src/platform/autostart.rs:10
+msgid "Start when you log in"
+msgstr "登录时启动"
+
+#: crates/tvc-app/src/platform/privileged.rs:35
+msgid "You closed the password prompt."
+msgstr "你关闭了密码提示。"
+
+#: crates/tvc-app/src/platform/privileged.rs:36
+msgid ""
+"No password prompt is available on this desktop (no polkit agent). Run the "
+"command above in a terminal instead."
+msgstr "此桌面上没有可用的密码提示（没有 polkit 代理）。请改为在终端中运行上面的命令。"
+
+#: crates/tvc-app/src/platform/privileged.rs:38
+msgid ""
+"No password prompt is available (pkexec isn't installed). Run the command "
+"above in a terminal instead."
+msgstr "没有可用的密码提示（未安装 pkexec）。请改为在终端中运行上面的命令。"
+
+#: crates/tvc-app/src/platform/privileged.rs:40
+msgid "Authentication failed or isn't allowed."
+msgstr "身份验证失败或不被允许。"
+
+#: crates/tvc-app/src/platform/privileged.rs:41
+msgid "The command failed."
+msgstr "命令执行失败。"
+
+#: crates/tvc-app/src/platform/privileged.rs:42
+msgid ""
+"The command failed:\n"
+"{0}"
+msgstr ""
+"命令执行失败：\n"
+"{0}"
+
+#: crates/tvc-app/src/platform/setup.rs:224
+msgid "Use a USB-C or Thunderbolt port for this monitor"
+msgstr "请为此显示器使用 USB-C 或雷电端口"
+
+#: crates/tvc-app/src/platform/setup.rs:225
+msgid ""
+"The built-in HDMI port on M1 and base M2 Macs doesn't pass monitor controls "
+"through. Connect the monitor with USB-C or Thunderbolt (or a USB-C to "
+"DisplayPort cable) instead."
+msgstr ""
+"M1 和基础款 M2 Mac 的内置 HDMI 端口无法传递显示器控制。请改用 USB-C 或雷电（或 USB-C 转 DisplayPort "
+"线缆）连接显示器。"
+
+#: crates/tvc-app/src/platform/setup.rs:264
+msgid "Allow brightness control for the built-in display"
+msgstr "允许控制内置显示器的亮度"
+
+#: crates/tvc-app/src/platform/setup.rs:265
+msgid ""
+"Your user can't change the built-in display's brightness, and the login "
+"manager didn't do it for the app either. Allow access to add your user to "
+"the video group, which the app's udev rule lets write the brightness."
+msgstr ""
+"你的用户无法更改内置显示器的亮度，登录管理器也没有为此应用授予权限。点击“允许访问”会将你的用户添加到 video 组，此应用的 udev "
+"规则允许该组写入亮度。"
+
+#: crates/tvc-app/src/platform/setup.rs:269
+#: crates/tvc-app/src/platform/setup.rs:285
+msgid "Allow access"
+msgstr "允许访问"
+
+#: crates/tvc-app/src/platform/setup.rs:274
+msgid "Your user is in the video group now; log out and back in to use it."
+msgstr "你的用户现已加入 video 组；请注销并重新登录以使其生效。"
+
+#: crates/tvc-app/src/platform/setup.rs:281
+msgid "Allow access to monitor controls"
+msgstr "允许访问显示器控制"
+
+#: crates/tvc-app/src/platform/setup.rs:282
+msgid ""
+"Your user can't open the monitor's I²C bus. Allow access to install a udev "
+"rule that opens it to your login session (your distribution's ddcutil "
+"package ships an equivalent rule)."
+msgstr ""
+"你的用户无法打开显示器的 I²C 总线。点击“允许访问”会安装一条 udev 规则，向你的登录会话开放该总线（你的发行版的 ddcutil "
+"软件包也附带等效规则）。"
+
+#: crates/tvc-app/src/platform/setup.rs:287
+msgid ""
+"Access is set up; log out and back in if the monitor still isn't found."
+msgstr "访问权限已配置；如果仍找不到显示器，请注销并重新登录。"
+
+#: crates/tvc-app/src/platform/setup.rs:294
+msgid "Load the i2c-dev kernel module"
+msgstr "加载 i2c-dev 内核模块"
+
+#: crates/tvc-app/src/platform/setup.rs:295
+msgid ""
+"There are no /dev/i2c-* devices, so the i2c-dev module isn't loaded. Load "
+"it now and at every boot."
+msgstr "没有 /dev/i2c-* 设备，因此 i2c-dev 模块未加载。立即加载，并在每次启动时加载。"
+
+#: crates/tvc-app/src/platform/setup.rs:297
+msgid "Load the module"
+msgstr "加载模块"
+
+#: crates/tvc-app/src/platform/setup.rs:299
+msgid ""
+"The module is loaded; restart the computer if the monitor still isn't found."
+msgstr "模块已加载；如果仍找不到显示器，请重启电脑。"
+
+#: crates/tvc-app/src/platform/setup.rs:306
+msgid "Turn on monitor controls in the NVIDIA driver"
+msgstr "在 NVIDIA 驱动程序中开启显示器控制"
+
+#: crates/tvc-app/src/platform/setup.rs:307
+msgid ""
+"NVIDIA's driver isn't offering this monitor's control channel. Check that "
+"kernel modesetting is on (the nvidia-drm.modeset=1 kernel option, the "
+"default on recent drivers). If the monitor still can't be reached, add the "
+"driver option below and restart the computer (on some systems, rebuild the "
+"initramfs first)."
+msgstr ""
+"NVIDIA 驱动程序未提供此显示器的控制通道。请检查是否已开启内核模式设置（nvidia-drm.modeset=1 "
+"内核选项，较新的驱动程序默认开启）。如果仍无法访问显示器，请添加下面的驱动程序选项并重启电脑（在某些系统上需要先重新生成 initramfs）。"
+
+#: crates/tvc-app/src/platform/setup.rs:318
+msgid "The ddcci kernel driver also controls the monitor"
+msgstr "ddcci 内核驱动程序也在控制显示器"
+
+#: crates/tvc-app/src/platform/setup.rs:319
+msgid ""
+"The ddcci driver (ddcci-dkms) drives the monitor's brightness itself, so "
+"its changes and this app's fight each other. Unload it while you use this "
+"app; to keep it from loading at boot, uninstall it or blacklist it in "
+"/etc/modprobe.d."
+msgstr ""
+"ddcci "
+"驱动程序（ddcci-dkms）会自行控制显示器亮度，因此它的更改会与此应用的更改相互冲突。使用此应用时请卸载该驱动程序；要阻止它在启动时加载，请将其卸载或在 "
+"/etc/modprobe.d 中将其列入黑名单。"
+
+#: crates/tvc-app/src/platform/setup.rs:323
+msgid "Unload the driver"
+msgstr "卸载驱动程序"
+
+#: crates/tvc-app/src/platform/setup.rs:325
+msgid "The driver is unloaded; restart the computer if it comes back."
+msgstr "驱动程序已卸载；如果它再次出现，请重启电脑。"
+
+#: crates/tvc-app/src/platform/setup.rs:332
+msgid "KDE's power manager also controls monitor brightness"
+msgstr "KDE 的电源管理器也在控制显示器亮度"
+
+#: crates/tvc-app/src/platform/setup.rs:333
+msgid ""
+"PowerDevil talks to the monitor over DDC/CI too, so the two fight over the "
+"bus and brightness changes don't stick. Turn off its DDC control (the same "
+"override `systemctl --user edit plasma-powerdevil.service` makes); laptop "
+"screen brightness keeps working."
+msgstr ""
+"PowerDevil 也通过 DDC/CI 与显示器通信，两者会争用总线，导致亮度更改无法保持。请关闭它的 DDC 控制（与 `systemctl "
+"--user edit plasma-powerdevil.service` 所做的覆盖相同）；笔记本电脑屏幕亮度仍可正常调节。"
+
+#: crates/tvc-app/src/platform/setup.rs:337
+msgid "Turn off PowerDevil's DDC"
+msgstr "关闭 PowerDevil 的 DDC"
+
+#: crates/tvc-app/src/platform/setup.rs:348
+msgid ""
+"PowerDevil's DDC control is off; log out and back in if brightness changes "
+"still don't stick."
+msgstr "PowerDevil 的 DDC 控制已关闭；如果亮度更改仍无法保持，请注销并重新登录。"
+
+#: crates/tvc-app/src/platform/setup.rs:355
+msgid "Another app also controls the monitor"
+msgstr "另一个应用也在控制显示器"
+
+#: crates/tvc-app/src/platform/setup.rs:356
+msgid ""
+"{0} talks to the monitor over DDC/CI too, so the two can fight over the bus "
+"and changes may not stick. Quit it, or turn off its monitor control, while "
+"you use this app."
+msgstr "{0} 也通过 DDC/CI 与显示器通信，两者可能争用总线，导致更改无法保持。使用此应用时，请退出它或关闭它的显示器控制。"
+
+#: crates/tvc-app/src/platform/setup.rs:374
+msgid "Set desktop shortcuts"
+msgstr "设置桌面快捷键"
+
+#: crates/tvc-app/src/platform/setup.rs:375
+msgid ""
+"This desktop doesn't let apps register global shortcuts. Add these commands "
+"as custom shortcuts instead: GNOME: Settings → Keyboard → Custom Shortcuts; "
+"KDE: System Settings → Shortcuts → Add Command."
+msgstr ""
+"此桌面不允许应用注册全局快捷键。请改为将这些命令添加为自定义快捷键：GNOME：设置 → 键盘 → 自定义快捷键；KDE：系统设置 → 快捷键 → "
+"添加命令。"
+
+#: crates/tvc-app/src/platform/setup.rs:382
+msgid ""
+"{0} No password prompt seems to be running on this desktop; if none "
+"appears, run the command in a terminal instead."
+msgstr "{0} 此桌面上似乎没有运行密码提示程序；如果没有出现提示，请改为在终端中运行该命令。"
+
+#: crates/tvc-app/src/platform/setup.rs:396
+msgid "Install the AppIndicator extension to see the tray icon"
+msgstr "安装 AppIndicator 扩展以显示托盘图标"
+
+#: crates/tvc-app/src/platform/setup.rs:402
+msgid ""
+"GNOME shows tray icons only through the AppIndicator extension. Ubuntu "
+"ships it; turn it back on."
+msgstr "GNOME 只能通过 AppIndicator 扩展显示托盘图标。Ubuntu 已附带该扩展；请重新开启它。"
+
+#: crates/tvc-app/src/platform/setup.rs:404
+msgid "Turn on"
+msgstr "开启"
+
+#: crates/tvc-app/src/platform/setup.rs:406
+msgid ""
+"The extension is turned on; log out and back in if the tray icon doesn't "
+"appear."
+msgstr "扩展已开启；如果托盘图标未出现，请注销并重新登录。"
+
+#: crates/tvc-app/src/platform/setup.rs:415
+msgid ""
+"GNOME shows tray icons only through the AppIndicator extension. Install it "
+"with your package manager (usually as gnome-shell-extension-appindicator) "
+"or from extensions.gnome.org, log out and back in, then turn it on."
+msgstr ""
+"GNOME 只能通过 AppIndicator 扩展显示托盘图标。请使用软件包管理器（通常为 "
+"gnome-shell-extension-appindicator）或从 extensions.gnome.org 安装，注销并重新登录，然后开启它。"
+
+#: crates/tvc-app/src/platform/setup.rs:424
+msgid ""
+"GNOME shows tray icons only through the AppIndicator extension. Install it "
+"and turn it on."
+msgstr "GNOME 只能通过 AppIndicator 扩展显示托盘图标。请安装并开启它。"
+
+#: crates/tvc-app/src/platform/setup.rs:426
+msgid "Install and turn on"
+msgstr "安装并开启"
+
+#: crates/tvc-app/src/platform/setup.rs:428
+msgid ""
+"The extension is installed and turned on; log out and back in to see the "
+"tray icon."
+msgstr "扩展已安装并开启；请注销并重新登录以显示托盘图标。"
+
+#: crates/tvc-app/src/platform/setup.rs:437
+msgid ""
+"Add the XApp Status applet to a panel, and check that xapp-sn-watcher is "
+"running."
+msgstr "将 XApp Status 小程序添加到面板，并检查 xapp-sn-watcher 是否正在运行。"
+
+#: crates/tvc-app/src/platform/setup.rs:439
+msgid ""
+"Add the Status Tray plugin to a panel (Panel → Panel Preferences → Items)."
+msgstr "将 Status Tray 插件添加到面板（面板 → 面板首选项 → 项目）。"
+
+#: crates/tvc-app/src/platform/setup.rs:441
+msgid "Add the System Tray widget to a panel."
+msgstr "将系统托盘小部件添加到面板。"
+
+#: crates/tvc-app/src/platform/setup.rs:443
+msgid "Use a bar with a tray, such as Waybar with its tray module."
+msgstr "请使用带托盘的状态栏，例如带 tray 模块的 Waybar。"
+
+#: crates/tvc-app/src/platform/setup.rs:445
+msgid "Add a system tray (status notifier) to your panel."
+msgstr "请在面板中添加系统托盘（状态通知器）。"
+
+#: crates/tvc-app/src/platform/setup.rs:449
+msgid "Add a system tray to see the tray icon"
+msgstr "添加系统托盘以显示托盘图标"
+
+#: crates/tvc-app/src/platform/setup.rs:450
+msgid ""
+"This desktop has no tray for app icons right now, so the tray icon can't "
+"show. {0}"
+msgstr "此桌面目前没有用于应用图标的托盘，因此无法显示托盘图标。{0}"
+
+#: crates/tvc-core/src/engine.rs:177
+msgid "{0} isn't supported by this monitor."
+msgstr "此显示器不支持{0}。"
+
+#: crates/tvc-core/src/engine.rs:668
+msgid "The monitor is asleep or this PC is locked"
+msgstr "显示器处于睡眠状态或此电脑已锁定"
+
+#: crates/tvc-core/src/engine.rs:960
+msgid ""
+"Changes are off for this monitor after repeated failed writes; reconnect it "
+"to try again."
+msgstr "由于多次写入失败，已停止对此显示器进行更改；请重新连接后重试。"
+
+#: crates/tvc-core/src/engine.rs:963
+msgid "The monitor's capabilities haven't been read yet."
+msgstr "尚未读取显示器的功能。"
+
+#: crates/tvc-core/src/engine.rs:993
+msgid "Backup failed — {0} cancelled."
+msgstr "备份失败，已取消{0}。"
+
+#: crates/tvc-core/src/engine.rs:1014
+msgid "{0} remains {1}; the monitor did not apply {2}."
+msgstr "{0}仍为 {1}；显示器未应用 {2}。"
+
+#: crates/tvc-core/src/engine.rs:1065
+msgid "The monitor stayed on {0}"
+msgstr "显示器仍保持为 {0}"
+
+#: crates/tvc-core/src/engine.rs:1187
+msgid "{0} preset"
+msgstr "{0}预设"
+
+#: crates/tvc-core/src/engine.rs:1193
+msgid "No backup found."
+msgstr "未找到备份。"
+
+#: crates/tvc-core/src/engine.rs:1194
+msgid "Couldn't read the backup: {0}"
+msgstr "无法读取备份：{0}"
+
+#: crates/tvc-core/src/engine.rs:1212
+msgid "{0}; restored {1} of {2} settings."
+msgstr "{0}；已还原 {1}/{2} 项设置。"
+
+#: crates/tvc-core/src/engine.rs:1222
+msgid "Backup restored"
+msgstr "已还原备份"
+
+#: crates/tvc-core/src/engine.rs:1223
+msgid "Restored {0} of {1} settings. {2}"
+msgstr "已还原 {1} 项设置中的 {0} 项。{2}"
+
+#: crates/tvc-core/src/engine.rs:1273
+msgid "Monitor not found"
+msgstr "未找到显示器"
+
+#: crates/tvc-core/src/engine.rs:1275
+msgid "The monitor answers but supports none of the controls this app uses"
+msgstr "显示器有响应，但不支持此应用使用的任何控制"
+
+#: crates/tvc-core/src/engine.rs:1277
+msgid "Monitor not responding"
+msgstr "显示器无响应"
+
+#: crates/tvc-core/src/profile.rs:286
+msgid "{0} can't be changed."
+msgstr "无法更改{0}。"
+
+#: crates/tvc-core/src/profile.rs:400
+msgid "Other {0} monitors have this. Not confirmed on yours"
+msgstr "其他 {0} 显示器有此功能。尚未在你的显示器上确认"
+
+#: crates/tvc-core/src/safety.rs:33 crates/tvc-core/src/safety.rs:43
+msgid "{0} is never written."
+msgstr "永远不会写入{0}。"
+
+#: crates/tvc-core/src/safety.rs:37 crates/tvc-core/src/safety.rs:44
+msgid "Unknown setting — identify it with the finder first."
+msgstr "未知设置，请先使用查找工具识别它。"
+
+#: crates/tvc-core/src/safety.rs:40
+msgid "This monitor does not support {0}."
+msgstr "此显示器不支持{0}。"
+
+#: crates/tvc-core/src/safety.rs:46
+msgid "{0} isn't confirmed on this monitor. Try it in the Monitor tab first."
+msgstr "{0} 尚未在此显示器上确认。请先在“显示器”标签页中试用。"
+
+#: crates/tvc-core/src/safety.rs:54
+msgid "The monitor lists no values for {0}."
+msgstr "显示器未列出{0}的任何值。"
+
+#: crates/tvc-core/src/safety.rs:57
+msgid "{0} is not a valid value for {1}."
+msgstr "{0} 不是{1}的有效值。"
+
+#: crates/tvc-core/src/profile/generic.json:25
+#: crates/tvc-core/src/profile/p32p20.json:13
+msgid " — the current colour mode may lock it"
+msgstr "（当前颜色模式可能会锁定亮度）"
+
+#: crates/tvc-core/src/profile/generic.json:24
+#: crates/tvc-core/src/profile/p32p20.json:12
+msgid "Warm"
+msgstr "暖色"
+
+#: crates/tvc-core/src/profile/generic.json:24
+#: crates/tvc-core/src/profile/p32p20.json:12
+#: crates/tvc-core/src/profile/p32p20.json:24
+msgid "Neutral"
+msgstr "中性"
+
+#: crates/tvc-core/src/profile/generic.json:24
+#: crates/tvc-core/src/profile/p32p20.json:12
+msgid "Cool"
+msgstr "冷色"
+
+#: crates/tvc-core/src/profile/generic.json:24
+#: crates/tvc-core/src/profile/p32p20.json:12
+msgid "Custom"
+msgstr "自定义"
+
+#: crates/tvc-core/src/profile/generic.json:31
+#: crates/tvc-core/src/profile/p32p20.json:26
+msgid "sRGB"
+msgstr "sRGB"
+
+#: crates/tvc-core/src/profile/generic.json:31
+msgid "Native"
+msgstr "原生"
+
+#: crates/tvc-core/src/profile/generic.json:31
+msgid "4000 K"
+msgstr "4000 K"
+
+#: crates/tvc-core/src/profile/generic.json:31
+msgid "5000 K"
+msgstr "5000 K"
+
+#: crates/tvc-core/src/profile/generic.json:31
+msgid "6500 K"
+msgstr "6500 K"
+
+#: crates/tvc-core/src/profile/generic.json:31
+msgid "7500 K"
+msgstr "7500 K"
+
+#: crates/tvc-core/src/profile/generic.json:32
+msgid "8200 K"
+msgstr "8200 K"
+
+#: crates/tvc-core/src/profile/generic.json:32
+msgid "9300 K"
+msgstr "9300 K"
+
+#: crates/tvc-core/src/profile/generic.json:32
+msgid "10000 K"
+msgstr "10000 K"
+
+#: crates/tvc-core/src/profile/generic.json:32
+msgid "11500 K"
+msgstr "11500 K"
+
+#: crates/tvc-core/src/profile/generic.json:32
+#: crates/tvc-core/src/profile/generic.json:43
+msgid "User"
+msgstr "用户"
+
+#: crates/tvc-core/src/profile/generic.json:32
+msgid "User 2"
+msgstr "用户 2"
+
+#: crates/tvc-core/src/profile/generic.json:32
+msgid "User 3"
+msgstr "用户 3"
+
+#: crates/tvc-core/src/profile/generic.json:34
+#: crates/tvc-core/src/profile/p32p20.json:32
+msgid "Red gain"
+msgstr "红色增益"
+
+#: crates/tvc-core/src/profile/generic.json:35
+#: crates/tvc-core/src/profile/p32p20.json:34
+msgid "Green gain"
+msgstr "绿色增益"
+
+#: crates/tvc-core/src/profile/generic.json:36
+#: crates/tvc-core/src/profile/p32p20.json:36
+msgid "Blue gain"
+msgstr "蓝色增益"
+
+#: crates/tvc-core/src/profile/generic.json:38
+#: crates/tvc-core/src/profile/p32p20.json:41
+msgid "Switch to {label}?"
+msgstr "要切换到 {label} 吗？"
+
+#: crates/tvc-core/src/profile/generic.json:39
+msgid ""
+"You may not be able to control the monitor from this PC until you switch "
+"back."
+msgstr "在切换回来之前，你可能无法从此电脑控制显示器。"
+
+#: crates/tvc-core/src/profile/generic.json:41
+msgid "Picture mode"
+msgstr "图像模式"
+
+#: crates/tvc-core/src/profile/generic.json:46
+msgid "May also change brightness and colour"
+msgstr "也可能更改亮度和颜色"
+
+#: crates/tvc-core/src/profile/generic.json:43
+msgid "Standard"
+msgstr "标准"
+
+#: crates/tvc-core/src/profile/generic.json:43
+msgid "Productivity"
+msgstr "生产力"
+
+#: crates/tvc-core/src/profile/generic.json:43
+msgid "Mixed"
+msgstr "混合"
+
+#: crates/tvc-core/src/profile/generic.json:43
+msgid "Movie"
+msgstr "电影"
+
+#: crates/tvc-core/src/profile/generic.json:43
+msgid "Games"
+msgstr "游戏"
+
+#: crates/tvc-core/src/profile/generic.json:44
+msgid "Sports"
+msgstr "体育"
+
+#: crates/tvc-core/src/profile/generic.json:44
+msgid "Professional"
+msgstr "专业"
+
+#: crates/tvc-core/src/profile/generic.json:44
+msgid "Standard, less power"
+msgstr "标准，较低功耗"
+
+#: crates/tvc-core/src/profile/generic.json:44
+msgid "Standard, low power"
+msgstr "标准，低功耗"
+
+#: crates/tvc-core/src/profile/generic.json:44
+msgid "Demonstration"
+msgstr "演示"
+
+#: crates/tvc-core/src/profile/generic.json:47
+#: crates/tvc-core/src/profile/p32p20.json:56
+msgid "Menu language"
+msgstr "菜单语言"
+
+#: crates/tvc-core/src/profile/generic.json:53
+#: crates/tvc-core/src/profile/p32p20.json:62
+msgid "The language of the monitor's own menus"
+msgstr "显示器自身菜单的语言"
+
+#: crates/tvc-core/src/profile/generic.json:49
+msgid "Chinese (Traditional)"
+msgstr "繁体中文"
+
+#: crates/tvc-core/src/profile/generic.json:49
+#: crates/tvc-core/src/profile/p32p20.json:58
+msgid "English"
+msgstr "英语"
+
+#: crates/tvc-core/src/profile/generic.json:49
+#: crates/tvc-core/src/profile/p32p20.json:58
+msgid "French"
+msgstr "法语"
+
+#: crates/tvc-core/src/profile/generic.json:49
+#: crates/tvc-core/src/profile/p32p20.json:58
+msgid "German"
+msgstr "德语"
+
+#: crates/tvc-core/src/profile/generic.json:49
+#: crates/tvc-core/src/profile/p32p20.json:58
+msgid "Italian"
+msgstr "意大利语"
+
+#: crates/tvc-core/src/profile/generic.json:50
+#: crates/tvc-core/src/profile/p32p20.json:59
+msgid "Japanese"
+msgstr "日语"
+
+#: crates/tvc-core/src/profile/generic.json:50
+msgid "Korean"
+msgstr "韩语"
+
+#: crates/tvc-core/src/profile/generic.json:50
+msgid "Portuguese (Portugal)"
+msgstr "葡萄牙语（葡萄牙）"
+
+#: crates/tvc-core/src/profile/generic.json:50
+#: crates/tvc-core/src/profile/p32p20.json:59
+msgid "Russian"
+msgstr "俄语"
+
+#: crates/tvc-core/src/profile/generic.json:50
+#: crates/tvc-core/src/profile/p32p20.json:59
+msgid "Spanish"
+msgstr "西班牙语"
+
+#: crates/tvc-core/src/profile/generic.json:51
+msgid "Swedish"
+msgstr "瑞典语"
+
+#: crates/tvc-core/src/profile/generic.json:51
+msgid "Turkish"
+msgstr "土耳其语"
+
+#: crates/tvc-core/src/profile/generic.json:51
+#: crates/tvc-core/src/profile/p32p20.json:59
+msgid "Chinese (Simplified)"
+msgstr "简体中文"
+
+#: crates/tvc-core/src/profile/generic.json:51
+msgid "Portuguese (Brazil)"
+msgstr "葡萄牙语（巴西）"
+
+#: crates/tvc-core/src/profile/generic.json:51
+msgid "Dutch"
+msgstr "荷兰语"
+
+#: crates/tvc-core/src/profile/generic.json:54
+#: crates/tvc-core/src/profile/p32p20.json:63
+msgid "Factory reset"
+msgstr "恢复出厂设置"
+
+#: crates/tvc-core/src/profile/generic.json:56
+#: crates/tvc-core/src/profile/p32p20.json:65
+msgid "Restores every on-screen-menu setting. We save a backup first"
+msgstr "还原所有屏幕菜单设置。会先保存备份"
+
+#: crates/tvc-core/src/profile/generic.json:55
+msgid ""
+"Reset ALL monitor settings to factory defaults? A backup is saved first."
+msgstr "将显示器的所有设置恢复为出厂默认值？会先保存一份备份。"
+
+#: crates/tvc-core/src/profile/generic.json:57
+#: crates/tvc-core/src/profile/p32p20.json:66
+msgid "Reset monitor to factory settings?"
+msgstr "要将显示器恢复出厂设置吗？"
+
+#: crates/tvc-core/src/profile/generic.json:58
+msgid ""
+"This restores every on-screen-menu setting, and it can turn off DDC/CI on "
+"some monitors. We save a backup first."
+msgstr "这会恢复屏幕菜单中的所有设置，并可能在某些显示器上关闭 DDC/CI。我们会先保存一份备份。"
+
+#: crates/tvc-core/src/profile/generic.json:60
+#: crates/tvc-core/src/profile/p32p20.json:69
+msgid "Reset brightness and contrast"
+msgstr "重置亮度和对比度"
+
+#: crates/tvc-core/src/profile/generic.json:61
+#: crates/tvc-core/src/profile/p32p20.json:70
+msgid "Reset brightness and contrast to factory defaults?"
+msgstr "要将亮度和对比度重置为出厂默认值吗？"
+
+#: crates/tvc-core/src/profile/generic.json:62
+#: crates/tvc-core/src/profile/p32p20.json:72
+msgid "Reset brightness and contrast?"
+msgstr "要重置亮度和对比度吗？"
+
+#: crates/tvc-core/src/profile/generic.json:63
+#: crates/tvc-core/src/profile/p32p20.json:73
+msgid "Reset colour"
+msgstr "重置颜色"
+
+#: crates/tvc-core/src/profile/generic.json:64
+#: crates/tvc-core/src/profile/p32p20.json:74
+msgid "Reset colour settings to factory defaults?"
+msgstr "要将颜色设置重置为出厂默认值吗？"
+
+#: crates/tvc-core/src/profile/generic.json:65
+#: crates/tvc-core/src/profile/p32p20.json:76
+msgid "Reset colour settings?"
+msgstr "要重置颜色设置吗？"
+
+#: crates/tvc-core/src/profile/generic.json:66
+#: crates/tvc-core/src/profile/p32p20.json:77
+msgid "OSD enable"
+msgstr "屏幕菜单"
+
+#: crates/tvc-core/src/profile/generic.json:67
+#: crates/tvc-core/src/profile/p32p20.json:78
+msgid "Power"
+msgstr "电源"
+
+#: crates/tvc-core/src/profile/generic.json:68
+#: crates/tvc-core/src/profile/p32p20.json:54
+#: crates/tvc-core/src/profile/p32p20.json:48
+#: crates/tvc-core/src/profile/p32p20.json:79
+msgid "On"
+msgstr "开"
+
+#: crates/tvc-core/src/profile/generic.json:68
+#: crates/tvc-core/src/profile/p32p20.json:79
+msgid "Standby"
+msgstr "待机"
+
+#: crates/tvc-core/src/profile/generic.json:68
+#: crates/tvc-core/src/profile/p32p20.json:48
+#: crates/tvc-core/src/profile/p32p20.json:54
+#: crates/tvc-core/src/profile/p32p20.json:79
+msgid "Off"
+msgstr "关"
+
+#: crates/tvc-core/src/profile/generic.json:4
+#: crates/tvc-core/src/profile/p32p20.json:6
+msgid "HDMI"
+msgstr "HDMI"
+
+#: crates/tvc-core/src/profile/generic.json:5
+msgid "HDMI 2"
+msgstr "HDMI 2"
+
+#: crates/tvc-core/src/profile/generic.json:6
+#: crates/tvc-core/src/profile/p32p20.json:7
+msgid "DisplayPort"
+msgstr "DisplayPort"
+
+#: crates/tvc-core/src/profile/generic.json:7
+msgid "DisplayPort 2"
+msgstr "DisplayPort 2"
+
+#: crates/tvc-core/src/profile/generic.json:8
+#: crates/tvc-core/src/profile/p32p20.json:8
+msgid "USB-C"
+msgstr "USB-C"
+
+#: crates/tvc-core/src/profile/generic.json:9
+msgid "DVI"
+msgstr "DVI"
+
+#: crates/tvc-core/src/profile/generic.json:10
+msgid "DVI 2"
+msgstr "DVI 2"
+
+#: crates/tvc-core/src/profile/generic.json:11
+msgid "VGA"
+msgstr "VGA"
+
+#: crates/tvc-core/src/profile/generic.json:12
+msgid "VGA 2"
+msgstr "VGA 2"
+
+#: crates/tvc-core/src/profile/generic.json:13
+msgid "Composite"
+msgstr "复合视频"
+
+#: crates/tvc-core/src/profile/generic.json:14
+msgid "Composite 2"
+msgstr "复合视频 2"
+
+#: crates/tvc-core/src/profile/generic.json:15
+msgid "S-Video"
+msgstr "S-Video"
+
+#: crates/tvc-core/src/profile/generic.json:16
+msgid "S-Video 2"
+msgstr "S-Video 2"
+
+#: crates/tvc-core/src/profile/generic.json:17
+msgid "Component"
+msgstr "分量视频"
+
+#: crates/tvc-core/src/profile/generic.json:18
+msgid "Component 2"
+msgstr "分量视频 2"
+
+#: crates/tvc-core/src/profile/generic.json:19
+msgid "Component 3"
+msgstr "分量视频 3"
+
+#: crates/tvc-core/src/profile/p32p20.json:31
+msgid "Changes apply straight away"
+msgstr "更改会立即生效"
+
+#: crates/tvc-core/src/profile/p32p20.json:22
+msgid "DCI-P3"
+msgstr "DCI-P3"
+
+#: crates/tvc-core/src/profile/p32p20.json:23
+msgid "Bluish"
+msgstr "偏蓝"
+
+#: crates/tvc-core/src/profile/p32p20.json:25
+msgid "Low Blue Light"
+msgstr "低蓝光"
+
+#: crates/tvc-core/src/profile/p32p20.json:27
+msgid "Reddish"
+msgstr "偏红"
+
+#: crates/tvc-core/src/profile/p32p20.json:28
+msgid "BT.709"
+msgstr "BT.709"
+
+#: crates/tvc-core/src/profile/p32p20.json:29
+msgid "User / Custom"
+msgstr "用户/自定义"
+
+#: crates/tvc-core/src/profile/p32p20.json:42
+msgid ""
+"You won't be able to control the monitor from this PC until you switch back."
+msgstr "在切换回来之前，你将无法从此电脑控制显示器。"
+
+#: crates/tvc-core/src/profile/p32p20.json:44
+msgid "Over Drive"
+msgstr "过驱动"
+
+#: crates/tvc-core/src/profile/p32p20.json:46
+msgid "Reduces motion blur. Extreme can leave trails behind moving objects"
+msgstr "减少动态模糊。“极限”可能会使移动物体留下拖影"
+
+#: crates/tvc-core/src/profile/p32p20.json:50
+msgid "Normal"
+msgstr "正常"
+
+#: crates/tvc-core/src/profile/p32p20.json:45
+msgid "Extreme"
+msgstr "极限"
+
+#: crates/tvc-core/src/profile/p32p20.json:47
+msgid "Dynamic Contrast"
+msgstr "动态对比度"
+
+#: crates/tvc-core/src/profile/p32p20.json:49
+msgid "Adjusts contrast to match what's on screen"
+msgstr "根据屏幕内容调整对比度"
+
+#: crates/tvc-core/src/profile/p32p20.json:50
+msgid "Aspect ratio"
+msgstr "宽高比"
+
+#: crates/tvc-core/src/profile/p32p20.json:52
+msgid ""
+"The monitor greys this out at its native resolution and may ignore changes"
+msgstr "在原生分辨率下，显示器会将此项灰显，并可能忽略更改"
+
+#: crates/tvc-core/src/profile/p32p20.json:51
+msgid "Full screen"
+msgstr "全屏"
+
+#: crates/tvc-core/src/profile/p32p20.json:51
+msgid "Original aspect ratio"
+msgstr "原始宽高比"
+
+#: crates/tvc-core/src/profile/p32p20.json:53
+msgid "USB Charging"
+msgstr "USB 充电"
+
+#: crates/tvc-core/src/profile/p32p20.json:55
+msgid "Charge devices from the monitor's USB ports while it's in standby"
+msgstr "显示器待机时，通过其 USB 端口为设备充电"
+
+#: crates/tvc-core/src/profile/p32p20.json:64
+msgid ""
+"Reset ALL monitor settings to factory defaults? This may switch DDC/CI off, "
+"which would stop this app working until it is turned back on with the Exit "
+"button (hold 10 s). A backup is saved first."
+msgstr ""
+"要将显示器的所有设置重置为出厂默认值吗？这可能会关闭 DDC/CI，导致此应用无法工作，直到用 Exit 按钮（按住 10 秒）重新开启。会先保存备份。"
+
+#: crates/tvc-core/src/profile/p32p20.json:67
+msgid ""
+"This restores every on-screen-menu setting, and it can turn off DDC/CI on "
+"some Lenovo monitors. We save a backup first."
+msgstr "此操作会还原所有屏幕菜单设置，并可能在部分 Lenovo 显示器上关闭 DDC/CI。会先保存备份。"
+
+#: crates/tvc-core/src/hotkey.rs:164
+msgid "Brightness up"
+msgstr "调高亮度"
+
+#: crates/tvc-core/src/hotkey.rs:165
+msgid "Brightness down"
+msgstr "调低亮度"
+
+#: crates/tvc-core/src/hotkey.rs:166
+msgid "Contrast up"
+msgstr "调高对比度"
+
+#: crates/tvc-core/src/hotkey.rs:167
+msgid "Contrast down"
+msgstr "调低对比度"
+
+#: crates/tvc-core/src/hotkey.rs:168
+msgid "Day preset"
+msgstr "日间预设"
+
+#: crates/tvc-core/src/hotkey.rs:169
+msgid "Night preset"
+msgstr "夜间预设"
+
+#: crates/tvc-core/src/hotkey.rs:170
+msgid "Input HDMI"
+msgstr "输入源 HDMI"
+
+#: crates/tvc-core/src/hotkey.rs:171
+msgid "Input DisplayPort"
+msgstr "输入源 DisplayPort"
+
+#: crates/tvc-core/src/hotkey.rs:172
+msgid "Input USB-C"
+msgstr "输入源 USB-C"
+
+#: crates/tvc-core/src/hotkey.rs:173
+msgid "Switch to this PC"
+msgstr "切换到此电脑"
+
+#: crates/tvc-core/src/hotkey.rs:174
+msgid "Open ThinkVision Control"
+msgstr "打开 ThinkVision Control"

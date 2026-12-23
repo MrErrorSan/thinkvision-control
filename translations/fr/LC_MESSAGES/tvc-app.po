@@ -1,0 +1,479 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: fr\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#: crates/tvc-app/ui/background.slint:26
+msgctxt "Tray"
+msgid "Open ThinkVision Control"
+msgstr "Ouvrir ThinkVision Control"
+
+#: crates/tvc-app/ui/background.slint:28
+msgctxt "Tray"
+msgid "Brightness up"
+msgstr "Augmenter la luminosité"
+
+#: crates/tvc-app/ui/background.slint:29
+msgctxt "Tray"
+msgid "Brightness down"
+msgstr "Baisser la luminosité"
+
+#: crates/tvc-app/ui/background.slint:30
+msgctxt "Tray"
+msgid "Day preset"
+msgstr "Préréglage Jour"
+
+#: crates/tvc-app/ui/background.slint:31
+msgctxt "Tray"
+msgid "Night preset"
+msgstr "Préréglage Nuit"
+
+#: crates/tvc-app/ui/background.slint:32
+msgctxt "Tray"
+msgid "Switch to this PC"
+msgstr "Basculer vers ce PC"
+
+#: crates/tvc-app/ui/background.slint:34
+msgctxt "Tray"
+msgid "Exit"
+msgstr "Quitter"
+
+#: crates/tvc-app/ui/controls.slint:107
+msgctxt "ExpandButton"
+msgid "Show {0} for each display"
+msgstr "Afficher {0} pour chaque écran"
+
+#: crates/tvc-app/ui/controls.slint:288
+msgctxt "InputSelector"
+msgid "Input"
+msgstr "Entrée"
+
+#: crates/tvc-app/ui/controls.slint:293
+msgctxt "InputSelector"
+msgid "This PC"
+msgstr "Ce PC"
+
+#: crates/tvc-app/ui/controls.slint:432
+msgctxt "LabelledSwitch"
+msgid "On"
+msgstr "Activé"
+
+#: crates/tvc-app/ui/controls.slint:432
+msgctxt "LabelledSwitch"
+msgid "Off"
+msgstr "Désactivé"
+
+#: crates/tvc-app/ui/controls.slint:706
+msgctxt "DisplayPicker"
+msgid "Displays"
+msgstr "Écrans"
+
+#: crates/tvc-app/ui/main.slint:75
+msgctxt "MainWindow"
+msgid "Choose a display"
+msgstr "Choisir un écran"
+
+#: crates/tvc-app/ui/main.slint:146
+msgctxt "MainWindow"
+msgid "Display"
+msgstr "Écran"
+
+#: crates/tvc-app/ui/main.slint:148
+msgctxt "MainWindow"
+msgid "Monitor"
+msgstr "Moniteur"
+
+#: crates/tvc-app/ui/main.slint:153
+msgctxt "MainWindow"
+msgid "Settings"
+msgstr "Paramètres"
+
+#: crates/tvc-app/ui/pages.slint:72
+msgctxt "DisplayPage"
+msgid "Brightness and contrast"
+msgstr "Luminosité et contraste"
+
+#: crates/tvc-app/ui/pages.slint:72 crates/tvc-app/ui/pages.slint:136
+msgctxt "DisplayPage"
+msgid "Brightness"
+msgstr "Luminosité"
+
+#: crates/tvc-app/ui/pages.slint:81
+msgctxt "DisplayPage"
+msgid "Day and Night"
+msgstr "Jour et Nuit"
+
+#: crates/tvc-app/ui/pages.slint:96
+msgctxt "DisplayPage"
+msgid "Set Day and Night values"
+msgstr "Régler les valeurs Jour et Nuit"
+
+#: crates/tvc-app/ui/pages.slint:129
+msgctxt "DisplayPage"
+msgid "Use what's on now"
+msgstr "Utiliser les réglages actuels"
+
+#: crates/tvc-app/ui/pages.slint:131
+msgctxt "DisplayPage"
+msgid "Use what's on now, {0}"
+msgstr "Utiliser les réglages actuels, {0}"
+
+#: crates/tvc-app/ui/pages.slint:144
+msgctxt "DisplayPage"
+msgid "Contrast"
+msgstr "Contraste"
+
+#: crates/tvc-app/ui/pages.slint:155 crates/tvc-app/ui/pages.slint:163
+msgctxt "DisplayPage"
+msgid "Input"
+msgstr "Entrée"
+
+#: crates/tvc-app/ui/pages.slint:169
+msgctxt "DisplayPage"
+msgid "Colour"
+msgstr "Couleur"
+
+#: crates/tvc-app/ui/pages.slint:178
+msgctxt "DisplayPage"
+msgid "Custom colour"
+msgstr "Couleur personnalisée"
+
+#: crates/tvc-app/ui/pages.slint:244 crates/tvc-app/ui/pages.slint:250
+msgctxt "ShortcutDialog"
+msgid "Edit shortcut"
+msgstr "Modifier le raccourci"
+
+#: crates/tvc-app/ui/pages.slint:252
+msgctxt "ShortcutDialog"
+msgid "Press a combination of keys to change the shortcut for {0}."
+msgstr ""
+"Appuyez sur une combinaison de touches pour modifier le raccourci « {0} »."
+
+#: crates/tvc-app/ui/pages.slint:280 crates/tvc-app/ui/pages.slint:308
+msgctxt "ShortcutDialog"
+msgid "Press keys"
+msgstr "Appuyez sur des touches"
+
+#: crates/tvc-app/ui/pages.slint:280
+msgctxt "ShortcutDialog"
+msgid "Shortcut keys"
+msgstr "Touches du raccourci"
+
+#: crates/tvc-app/ui/pages.slint:333
+msgctxt "ShortcutDialog"
+msgid "Reset to default"
+msgstr "Rétablir par défaut"
+
+#: crates/tvc-app/ui/pages.slint:334
+msgctxt "ShortcutDialog"
+msgid "Clear"
+msgstr "Effacer"
+
+#: crates/tvc-app/ui/pages.slint:336
+msgctxt "ShortcutDialog"
+msgid "Save"
+msgstr "Enregistrer"
+
+#: crates/tvc-app/ui/pages.slint:337
+msgctxt "ShortcutDialog"
+msgid "Cancel"
+msgstr "Annuler"
+
+#: crates/tvc-app/ui/pages.slint:356
+msgctxt "FinderPage"
+msgid "Back to Monitor"
+msgstr "Retour à Moniteur"
+
+#: crates/tvc-app/ui/pages.slint:363
+msgctxt "FinderPage"
+msgid "Find hidden settings: {0}"
+msgstr "Trouver des réglages cachés : {0}"
+
+#: crates/tvc-app/ui/pages.slint:363
+msgctxt "FinderPage"
+msgid "Find hidden settings"
+msgstr "Trouver les paramètres masqués"
+
+#: crates/tvc-app/ui/pages.slint:373
+msgctxt "FinderPage"
+msgid ""
+"This only reads from the monitor; nothing is written here. It compares the "
+"monitor's undocumented codes before and after you change one setting with "
+"the monitor's own buttons, so you can name what each code controls. A named "
+"code then appears in Monitor settings."
+msgstr ""
+"Ceci ne fait que lire le moniteur ; rien n'est écrit ici. Les codes non "
+"documentés du moniteur sont comparés avant et après que vous changez un "
+"réglage avec les boutons du moniteur, pour que vous puissiez nommer ce que "
+"contrôle chaque code. Un code nommé apparaît ensuite dans les réglages du "
+"moniteur."
+
+#: crates/tvc-app/ui/pages.slint:383
+msgctxt "FinderPage"
+msgid "Steps"
+msgstr "Étapes"
+
+#: crates/tvc-app/ui/pages.slint:387
+msgctxt "FinderPage"
+msgid "1. Take a snapshot"
+msgstr "1. Prendre un instantané"
+
+#: crates/tvc-app/ui/pages.slint:390
+msgctxt "FinderPage"
+msgid "Take snapshot"
+msgstr "Prendre un instantané"
+
+#: crates/tvc-app/ui/pages.slint:396
+msgctxt "FinderPage"
+msgid "2. Change one setting with the monitor's buttons"
+msgstr "2. Modifier un paramètre avec les boutons du moniteur"
+
+#: crates/tvc-app/ui/pages.slint:397
+msgctxt "FinderPage"
+msgid "Pick any one in the monitor's own menu. Change only one, then compare."
+msgstr ""
+"Choisissez-en un dans le menu du moniteur. N'en modifiez qu'un seul, puis "
+"comparez."
+
+#: crates/tvc-app/ui/pages.slint:400
+msgctxt "FinderPage"
+msgid "3. Compare"
+msgstr "3. Comparer"
+
+#: crates/tvc-app/ui/pages.slint:401
+msgctxt "FinderPage"
+msgid "Lists the codes whose value changed"
+msgstr "Liste les codes dont la valeur a changé"
+
+#: crates/tvc-app/ui/pages.slint:403
+msgctxt "FinderPage"
+msgid "Compare"
+msgstr "Comparer"
+
+#: crates/tvc-app/ui/pages.slint:410
+msgctxt "FinderPage"
+msgid "Changed"
+msgstr "Modifiés"
+
+#: crates/tvc-app/ui/pages.slint:443
+msgctxt "FinderPage"
+msgid "Name it"
+msgstr "Le nommer"
+
+#: crates/tvc-app/ui/pages.slint:451
+msgctxt "FinderPage"
+msgid "Setting name"
+msgstr "Nom du paramètre"
+
+#: crates/tvc-app/ui/pages.slint:454
+msgctxt "FinderPage"
+msgid "e.g. Local dimming"
+msgstr "p. ex. Gradation locale"
+
+#: crates/tvc-app/ui/pages.slint:463
+msgctxt "FinderPage"
+msgid "Label (optional)"
+msgstr "Libellé (facultatif)"
+
+#: crates/tvc-app/ui/pages.slint:471
+msgctxt "FinderPage"
+msgid "Save"
+msgstr "Enregistrer"
+
+#: crates/tvc-app/ui/pages.slint:488 crates/tvc-app/ui/pages.slint:493
+msgctxt "AutoDayNightCard"
+msgid "Switch presets automatically"
+msgstr "Changer de préréglage automatiquement"
+
+#: crates/tvc-app/ui/pages.slint:491
+msgctxt "AutoDayNightCard"
+msgid "Off"
+msgstr "Désactivé"
+
+#: crates/tvc-app/ui/pages.slint:491
+msgctxt "AutoDayNightCard"
+msgid "At set times"
+msgstr "À heures fixes"
+
+#: crates/tvc-app/ui/pages.slint:491
+msgctxt "AutoDayNightCard"
+msgid "At sunrise and sunset"
+msgstr "Au lever et au coucher du soleil"
+
+#: crates/tvc-app/ui/pages.slint:506
+msgctxt "AutoDayNightCard"
+msgid "Day"
+msgstr "Jour"
+
+#: crates/tvc-app/ui/pages.slint:507
+msgctxt "AutoDayNightCard"
+msgid "Day preset time"
+msgstr "Heure du préréglage Jour"
+
+#: crates/tvc-app/ui/pages.slint:508
+msgctxt "AutoDayNightCard"
+msgid "Night"
+msgstr "Nuit"
+
+#: crates/tvc-app/ui/pages.slint:509
+msgctxt "AutoDayNightCard"
+msgid "Night preset time"
+msgstr "Heure du préréglage Nuit"
+
+#: crates/tvc-app/ui/pages.slint:511 crates/tvc-app/ui/pages.slint:522
+msgctxt "AutoDayNightCard"
+msgid "Save"
+msgstr "Enregistrer"
+
+#: crates/tvc-app/ui/pages.slint:520
+msgctxt "AutoDayNightCard"
+msgid "Latitude, e.g. 31.52"
+msgstr "Latitude, p. ex. 31.52"
+
+#: crates/tvc-app/ui/pages.slint:520
+msgctxt "AutoDayNightCard"
+msgid "Latitude"
+msgstr "Latitude"
+
+#: crates/tvc-app/ui/pages.slint:521
+msgctxt "AutoDayNightCard"
+msgid "Longitude, e.g. 74.36"
+msgstr "Longitude, p. ex. 74.36"
+
+#: crates/tvc-app/ui/pages.slint:521
+msgctxt "AutoDayNightCard"
+msgid "Longitude"
+msgstr "Longitude"
+
+#: crates/tvc-app/ui/pages.slint:529
+msgctxt "SettingsPage"
+msgid "System setup"
+msgstr "Configuration du système"
+
+#: crates/tvc-app/ui/pages.slint:543
+msgctxt "SettingsPage"
+msgid "Copy"
+msgstr "Copier"
+
+#: crates/tvc-app/ui/pages.slint:544
+msgctxt "SettingsPage"
+msgid "Copy the command for: {0}"
+msgstr "Copier la commande pour : {0}"
+
+#. The language names are each in their own language, so only "System" is translated (Rust fills `languages`).
+#: crates/tvc-app/ui/pages.slint:551
+msgctxt "SettingsPage"
+msgid "Language"
+msgstr "Langue"
+
+#: crates/tvc-app/ui/pages.slint:554 crates/tvc-app/ui/pages.slint:559
+msgctxt "SettingsPage"
+msgid "App language"
+msgstr "Langue de l'application"
+
+#: crates/tvc-app/ui/pages.slint:555
+msgctxt "SettingsPage"
+msgid "System follows your computer's language"
+msgstr "Système suit la langue de votre ordinateur"
+
+#: crates/tvc-app/ui/pages.slint:564
+msgctxt "SettingsPage"
+msgid "Startup"
+msgstr "Démarrage"
+
+#: crates/tvc-app/ui/pages.slint:570 crates/tvc-app/ui/pages.slint:574
+msgctxt "SettingsPage"
+msgid "Run in background"
+msgstr "Exécuter en arrière-plan"
+
+#: crates/tvc-app/ui/pages.slint:594
+msgctxt "SettingsPage"
+msgid "This PC's input"
+msgstr "Entrée de ce PC"
+
+#: crates/tvc-app/ui/pages.slint:596
+msgctxt "SettingsPage"
+msgid "We ask before you switch a display away from it"
+msgstr ""
+"Nous vous demandons avant de faire passer un écran sur une autre entrée"
+
+#: crates/tvc-app/ui/pages.slint:606
+msgctxt "SettingsPage"
+msgid "Automatic Day/Night"
+msgstr "Jour/Nuit automatique"
+
+#: crates/tvc-app/ui/pages.slint:610
+msgctxt "SettingsPage"
+msgid "Applies to"
+msgstr "S'applique à"
+
+#: crates/tvc-app/ui/pages.slint:611
+msgctxt "SettingsPage"
+msgid "Each display uses its own Day and Night values"
+msgstr "Chaque écran utilise ses propres valeurs Jour et Nuit"
+
+#: crates/tvc-app/ui/pages.slint:613
+msgctxt "SettingsPage"
+msgid "Every display"
+msgstr "Tous les écrans"
+
+#: crates/tvc-app/ui/pages.slint:613
+msgctxt "SettingsPage"
+msgid "Display chosen in the app"
+msgstr "Écran choisi dans l'application"
+
+#: crates/tvc-app/ui/pages.slint:615
+msgctxt "SettingsPage"
+msgid "Automatic Day/Night applies to"
+msgstr "Jour/Nuit automatique s'applique à"
+
+#: crates/tvc-app/ui/pages.slint:620
+msgctxt "SettingsPage"
+msgid "Keyboard shortcuts"
+msgstr "Raccourcis clavier"
+
+#: crates/tvc-app/ui/pages.slint:630 crates/tvc-app/ui/pages.slint:635
+msgctxt "SettingsPage"
+msgid "Shortcuts control"
+msgstr "Les raccourcis contrôlent"
+
+#: crates/tvc-app/ui/pages.slint:631
+msgctxt "SettingsPage"
+msgid "Also the tray menu"
+msgstr "Le menu de la zone de notification aussi"
+
+#: crates/tvc-app/ui/pages.slint:644
+msgctxt "SettingsPage"
+msgid "Brightness keys"
+msgstr "Touches de luminosité"
+
+#: crates/tvc-app/ui/pages.slint:645
+msgctxt "SettingsPage"
+msgid ""
+"The brightness keys of your laptop or keyboard also change your monitors. "
+"Monitors follow the laptop's screen while it's on"
+msgstr ""
+"Les touches de luminosité de votre portable ou clavier modifient aussi vos "
+"moniteurs. Les moniteurs suivent l'écran du portable tant qu'il est allumé"
+
+#: crates/tvc-app/ui/pages.slint:648
+msgctxt "SettingsPage"
+msgid "Brightness keys also change your monitors"
+msgstr "Les touches de luminosité modifient aussi vos moniteurs"
+
+#: crates/tvc-app/ui/pages.slint:675
+msgctxt "SettingsPage"
+msgid "Not set"
+msgstr "Non défini"
+
+#: crates/tvc-app/ui/pages.slint:683
+msgctxt "SettingsPage"
+msgid "Edit shortcut: {0}"
+msgstr "Modifier le raccourci : {0}"
+
+#: crates/tvc-app/ui/pages.slint:700
+msgctxt "SettingsPage"
+msgid "About"
+msgstr "À propos"

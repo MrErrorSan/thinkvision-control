@@ -1,0 +1,1629 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: ThinkVision Control 0.1.0\n"
+"POT-Creation-Date: 2026-12-23 19:21+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: \n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: crates/tvc-app/src/controller.rs:923
+msgid "{0} has no input to switch"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:924
+msgid "Choose this PC's input for {0} in Settings first"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:938
+msgid "{0} has no {1} input"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1093
+msgid "{0} display"
+msgid_plural "{0} displays"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tvc-app/src/controller.rs:1152 crates/tvc-app/src/controller.rs:2187
+msgid "Couldn't save: {0}"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1287
+msgid "Automatic Day/Night: {0}"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1328
+msgid "Your laptop kept brightness at {0}"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1329
+msgid "Your monitor kept brightness at {0}"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1330
+msgid "Your monitor kept contrast at {0}"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1350
+msgid "{0} done. You can undo it with Restore backup."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1393
+msgid "all displays"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1393
+msgid "{0} displays"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1398
+#: crates/tvc-core/src/profile/generic.json:27
+#: crates/tvc-core/src/profile/p32p20.json:16
+#: crates/tvc-core/src/profile/panel.json:5
+msgid "Brightness"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1398
+#: crates/tvc-core/src/profile/generic.json:28
+#: crates/tvc-core/src/profile/p32p20.json:18
+msgid "Contrast"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1412
+msgid "Input switched on {0}"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1462
+msgid "Working…"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1482 crates/tvc-app/src/view.rs:332
+msgid "Checking…"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1514
+msgid "Setup done"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1692
+msgid "{0} on {1}"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1694
+msgid "Switch to {0}?"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1696
+#: crates/tvc-core/src/profile/generic.json:40
+#: crates/tvc-core/src/profile/p32p20.json:43
+msgid "Switch"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1699 crates/tvc-app/src/controller.rs:1815
+#: crates/tvc-app/src/controller.rs:1833 crates/tvc-app/src/controller.rs:1849
+msgid "Cancel"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1807
+msgid "Try \"{0}\"?"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1808
+msgid ""
+"On other {0} monitors this code is \"{1}\". On your {2} it may do something else. Add it, change it once and watch the screen. If it's wrong, choose Stop under Suggested settings."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1814
+msgid "Add it"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1827 crates/tvc-core/src/safety.rs:62
+msgid "Change {0}?"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1829
+msgid "Only for {0}. {1}"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1830
+msgid "Continue"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1842
+msgid ""
+"{0} goes back to the settings saved on {1}, before the last reset. Its input doesn't change."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1846
+msgid "Restore the backup?"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1848
+msgid "Restore"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1893
+msgid "Saved as Night"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1893
+msgid "Saved as Day"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:1915
+msgid "Couldn't save settings: {0}"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2023
+msgid "This key can't be used"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2024
+msgid ""
+"Use a letter, number, arrow, Home, End, Page Up, Page Down, Insert, Delete or function key."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2029
+msgid "This shortcut isn't valid"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2029
+msgid "Start with {0}."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2036
+msgid "{0} already uses this shortcut"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2036
+msgid "Choose a different combination."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2074
+msgid "Shortcuts start with {0}, and can include Shift."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2113
+msgid "{0} can't use its default shortcut"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2114
+msgid "{0} already uses {1}. Change that shortcut first."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2120
+msgid "OK"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2160
+msgid "Take a snapshot first."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2163
+msgid ""
+"Safe mode is on, so the finder doesn't read the monitor. Leave safe mode first."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2164
+msgid "The monitor is asleep or this PC is locked. Try again once it's awake."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2165
+msgid "The monitor didn't answer. Try again."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2171
+msgid ""
+"Nothing changed. Make sure the setting really changed on screen, then compare again."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2173
+msgid "Select a change to name it."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2186
+msgid "Saved \"{0}\" ({1}). It now appears in Monitor settings."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2215
+msgid "{0} (before)"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2217
+msgid "{0} (now)"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2241
+msgid "Enter a name for the setting first."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2311
+msgid "Enter your latitude and longitude, then Save."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2325
+msgid "Use 24-hour times like 07:00 and 19:30."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2330
+msgid "Day and Night need different times."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2349
+msgid ""
+"Latitude is -90 to 90 and longitude -180 to 180, in degrees (north and east are positive)."
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2422
+msgid "No display is connected"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2428
+msgid "{0} isn't responding. DDC/CI may be off"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2430
+msgid "{0} isn't connected"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2433
+msgid "None of the displays is responding. DDC/CI may be off"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2471
+msgid "Control, Option or Command"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2473
+msgid "Ctrl, Alt or Super"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2475
+msgid "Ctrl, Alt or the Windows key"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2645
+msgid "Copied"
+msgstr ""
+
+#: crates/tvc-app/src/controller.rs:2645
+msgid "Couldn't copy"
+msgstr ""
+
+#: crates/tvc-app/src/state.rs:407
+msgid "This laptop"
+msgstr ""
+
+#: crates/tvc-app/src/tray.rs:13
+msgid "Connecting"
+msgstr ""
+
+#: crates/tvc-app/src/tray.rs:14
+msgid "Not connected"
+msgstr ""
+
+#: crates/tvc-app/src/tray.rs:15
+msgid "Not responding"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:162
+msgid "This laptop doesn't let apps change its brightness"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:164
+msgid "Brightness changes are blocked. See Settings → System setup"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:166
+msgid "{0} isn't answering"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:175 crates/tvc-app/src/view.rs:918
+msgid "Asleep"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:177 crates/tvc-app/src/view.rs:205
+msgid "Connected"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:179
+msgid "Looking for its controls…"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:180
+msgid "DDC/CI looks off"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:181
+msgid "Blocked by the system"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:182
+msgid "This connection can't control it"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:183
+msgid "Not answering yet"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:194
+msgid "No display connected"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:194
+msgid "Controls turn on when you connect one"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:196
+msgid "Looking for displays…"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:196
+msgid "Controls turn on as soon as one answers"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:202
+msgid "Firmware {0}"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:204
+msgid "This laptop's screen"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:206
+msgid "Connected over {0}"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:216
+msgid "{0} connected"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:220
+msgid "{0} needs DDC/CI turned on"
+msgid_plural "{0} need DDC/CI turned on"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tvc-app/src/view.rs:222
+msgid "{0} needs attention"
+msgid_plural "{0} need attention"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tvc-app/src/view.rs:227 crates/tvc-app/src/view.rs:239
+#: crates/tvc-app/src/view.rs:1065
+msgid "All displays"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:240
+msgid "Change them together or one by one"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:250 crates/tvc-app/src/view.rs:854
+msgid "Brightness {0}"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:277
+msgid "No display found"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:277
+msgid "Connect one and it shows up here by itself."
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:277
+msgid "Check again"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:284
+msgid "Safe mode"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:285
+msgid ""
+"ThinkVision Control closed while reading the monitor's details last time, so it's using the saved copy and the hidden-settings finder is off."
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:286
+msgid "Read them now"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:291
+msgid "Your display is asleep"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:291
+msgid "Changes wait until it wakes up or you unlock this PC."
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:293
+msgid "Your displays are asleep"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:293
+msgid "Changes wait until they wake up or you unlock this PC."
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:306
+msgid "This app isn't allowed to use the monitor controls"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:307
+msgid ""
+"Your system blocks access to the monitor's DDC/CI bus. See Settings → System setup."
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:308 crates/tvc-app/src/view.rs:313
+#: crates/tvc-app/src/view.rs:322
+msgid "Try again"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:311
+msgid "Monitor controls aren't turned on in your system"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:312
+msgid ""
+"The i2c-dev kernel module isn't loaded, so the monitor can't be reached. See Settings → System setup."
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:316
+msgid "This connection can't control {0}"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:318
+msgid ""
+"Connect the monitor to a USB-C or Thunderbolt port. See Settings → System setup."
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:320
+msgid ""
+"A dock, adapter or KVM may be blocking DDC/CI. Try a direct cable or another port."
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:325
+msgid "Turn on DDC/CI on your {0}"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:326
+msgid ""
+"Use the monitor's own menu, often under Setup or Other. Already on? Try a direct cable instead of an adapter."
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:327
+msgid "Check now"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:330
+msgid "Still no answer from {0}"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:343
+msgid "Reading the settings of {0}…"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:344
+msgid "Reading the displays' settings…"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:380 crates/tvc-app/src/view.rs:753
+msgid "Only on {0}"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:426
+msgid "Keeps the difference"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:484
+msgid "Different"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:548 crates/tvc-core/src/profile/generic.json:59
+#: crates/tvc-core/src/profile/generic.json:62
+#: crates/tvc-core/src/profile/generic.json:65
+#: crates/tvc-core/src/profile/p32p20.json:68
+#: crates/tvc-core/src/profile/p32p20.json:72
+#: crates/tvc-core/src/profile/p32p20.json:76
+msgid "Reset"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:570
+msgid "Open to reset one display"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:571
+msgid "Open to set each display"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:607 crates/tvc-app/src/view.rs:616
+#: crates/tvc-core/src/profile/generic.json:29
+#: crates/tvc-core/src/profile/p32p20.json:20
+msgid "Colour mode"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:638 crates/tvc-app/src/view.rs:650
+#: crates/tvc-core/src/profile/generic.json:37
+#: crates/tvc-core/src/profile/p32p20.json:38
+msgid "Input"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:653
+msgid "All showing this PC"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:654
+msgid "Some show another device"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:659
+msgid "All to this PC"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:676
+msgid "{0} (this PC)"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:705
+msgid "Picture"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:706
+msgid "Ports"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:707
+msgid "On-screen menu"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:708
+msgid "More settings"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:709
+msgid "Reset and restore"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:710
+msgid "Suggested settings"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:711
+msgid "Tools"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:765
+msgid "Open to restore one display"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:765
+msgid "Open to choose a display"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:800
+msgid "Try…"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:806
+msgid "Stop using suggested settings"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:806
+msgid "Stop"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:815
+msgid "Saved {0}, before the last reset"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:816
+msgid "No backup yet. One is saved before each reset"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:818
+msgid "Restore backup"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:818
+msgid "Restore…"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:820
+msgid "Look for settings your monitor supports but doesn't list"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:821
+msgid "Find hidden settings"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:821
+msgid "Open"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:853
+msgid "contrast {0}"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:861
+msgid "Each display's own values"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:870 crates/tvc-core/src/store.rs:93
+msgid "Day"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:871 crates/tvc-core/src/store.rs:94
+msgid "Night"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:877
+msgid "For each display on its own"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:878
+msgid "Set each display so they look equally bright"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:879
+msgid "For {0} only"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:935
+msgid "Laptop screens only offer brightness."
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:959
+msgid "Red"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:959
+msgid "Green"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:959
+msgid "Blue"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:968
+msgid "Red, green and blue gain"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:970
+msgid "Available in {0} colour mode"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1000
+msgid ""
+"Keep the menu bar icon and keyboard shortcuts running after you close the window"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1002
+msgid ""
+"Keep the tray icon and keyboard shortcuts running after you close the window"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1006
+msgid "Starts in the background when you sign in"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1007
+msgid "Starts in the background when you log in"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1008
+msgid "Opens the window when you sign in"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1009
+msgid "Opens the window when you log in"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1030
+msgid ""
+"This desktop doesn't let apps register global shortcuts. See System setup above."
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1032
+msgid "Shortcuts work whenever ThinkVision Control is running."
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1034
+msgid "Shortcuts work while Run in background is on. Turn it on to use them."
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1038
+msgid "Built with Slint"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1047
+msgid "System"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1064
+msgid "Display chosen in the app"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1066
+msgid "Display under the pointer"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1080
+msgid "Another app is using this shortcut"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1114
+msgid "Reading the monitor…"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1119
+msgid "Snapshot taken ({0} codes)"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1120
+msgid "Reads the current value of every code the monitor reports"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1129
+msgid "Unknown {0}"
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1167
+msgid "Day preset at {0}, Night preset at {1}."
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1174
+msgid "Today: Day preset at sunrise {0}, Night preset at sunset {1}."
+msgstr ""
+
+#: crates/tvc-app/src/view.rs:1176
+msgid "No sunrise or sunset there today; nothing changes until there is."
+msgstr ""
+
+#: crates/tvc-app/src/platform/autostart.rs:8
+msgid "Start with Windows"
+msgstr ""
+
+#: crates/tvc-app/src/platform/autostart.rs:10
+msgid "Start when you log in"
+msgstr ""
+
+#: crates/tvc-app/src/platform/privileged.rs:35
+msgid "You closed the password prompt."
+msgstr ""
+
+#: crates/tvc-app/src/platform/privileged.rs:36
+msgid ""
+"No password prompt is available on this desktop (no polkit agent). Run the command above in a terminal instead."
+msgstr ""
+
+#: crates/tvc-app/src/platform/privileged.rs:38
+msgid ""
+"No password prompt is available (pkexec isn't installed). Run the command above in a terminal instead."
+msgstr ""
+
+#: crates/tvc-app/src/platform/privileged.rs:40
+msgid "Authentication failed or isn't allowed."
+msgstr ""
+
+#: crates/tvc-app/src/platform/privileged.rs:41
+msgid "The command failed."
+msgstr ""
+
+#: crates/tvc-app/src/platform/privileged.rs:42
+msgid ""
+"The command failed:\n"
+"{0}"
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:224
+msgid "Use a USB-C or Thunderbolt port for this monitor"
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:225
+msgid ""
+"The built-in HDMI port on M1 and base M2 Macs doesn't pass monitor controls through. Connect the monitor with USB-C or Thunderbolt (or a USB-C to DisplayPort cable) instead."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:264
+msgid "Allow brightness control for the built-in display"
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:265
+msgid ""
+"Your user can't change the built-in display's brightness, and the login manager didn't do it for the app either. Allow access to add your user to the video group, which the app's udev rule lets write the brightness."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:269
+#: crates/tvc-app/src/platform/setup.rs:285
+msgid "Allow access"
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:274
+msgid "Your user is in the video group now; log out and back in to use it."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:281
+msgid "Allow access to monitor controls"
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:282
+msgid ""
+"Your user can't open the monitor's I²C bus. Allow access to install a udev rule that opens it to your login session (your distribution's ddcutil package ships an equivalent rule)."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:287
+msgid ""
+"Access is set up; log out and back in if the monitor still isn't found."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:294
+msgid "Load the i2c-dev kernel module"
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:295
+msgid ""
+"There are no /dev/i2c-* devices, so the i2c-dev module isn't loaded. Load it now and at every boot."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:297
+msgid "Load the module"
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:299
+msgid ""
+"The module is loaded; restart the computer if the monitor still isn't found."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:306
+msgid "Turn on monitor controls in the NVIDIA driver"
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:307
+msgid ""
+"NVIDIA's driver isn't offering this monitor's control channel. Check that kernel modesetting is on (the nvidia-drm.modeset=1 kernel option, the default on recent drivers). If the monitor still can't be reached, add the driver option below and restart the computer (on some systems, rebuild the initramfs first)."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:318
+msgid "The ddcci kernel driver also controls the monitor"
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:319
+msgid ""
+"The ddcci driver (ddcci-dkms) drives the monitor's brightness itself, so its changes and this app's fight each other. Unload it while you use this app; to keep it from loading at boot, uninstall it or blacklist it in /etc/modprobe.d."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:323
+msgid "Unload the driver"
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:325
+msgid "The driver is unloaded; restart the computer if it comes back."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:332
+msgid "KDE's power manager also controls monitor brightness"
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:333
+msgid ""
+"PowerDevil talks to the monitor over DDC/CI too, so the two fight over the bus and brightness changes don't stick. Turn off its DDC control (the same override `systemctl --user edit plasma-powerdevil.service` makes); laptop screen brightness keeps working."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:337
+msgid "Turn off PowerDevil's DDC"
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:348
+msgid ""
+"PowerDevil's DDC control is off; log out and back in if brightness changes still don't stick."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:355
+msgid "Another app also controls the monitor"
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:356
+msgid ""
+"{0} talks to the monitor over DDC/CI too, so the two can fight over the bus and changes may not stick. Quit it, or turn off its monitor control, while you use this app."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:374
+msgid "Set desktop shortcuts"
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:375
+msgid ""
+"This desktop doesn't let apps register global shortcuts. Add these commands as custom shortcuts instead: GNOME: Settings → Keyboard → Custom Shortcuts; KDE: System Settings → Shortcuts → Add Command."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:382
+msgid ""
+"{0} No password prompt seems to be running on this desktop; if none appears, run the command in a terminal instead."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:396
+msgid "Install the AppIndicator extension to see the tray icon"
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:402
+msgid ""
+"GNOME shows tray icons only through the AppIndicator extension. Ubuntu ships it; turn it back on."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:404
+msgid "Turn on"
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:406
+msgid ""
+"The extension is turned on; log out and back in if the tray icon doesn't appear."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:415
+msgid ""
+"GNOME shows tray icons only through the AppIndicator extension. Install it with your package manager (usually as gnome-shell-extension-appindicator) or from extensions.gnome.org, log out and back in, then turn it on."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:424
+msgid ""
+"GNOME shows tray icons only through the AppIndicator extension. Install it and turn it on."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:426
+msgid "Install and turn on"
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:428
+msgid ""
+"The extension is installed and turned on; log out and back in to see the tray icon."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:437
+msgid ""
+"Add the XApp Status applet to a panel, and check that xapp-sn-watcher is running."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:439
+msgid ""
+"Add the Status Tray plugin to a panel (Panel → Panel Preferences → Items)."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:441
+msgid "Add the System Tray widget to a panel."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:443
+msgid "Use a bar with a tray, such as Waybar with its tray module."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:445
+msgid "Add a system tray (status notifier) to your panel."
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:449
+msgid "Add a system tray to see the tray icon"
+msgstr ""
+
+#: crates/tvc-app/src/platform/setup.rs:450
+msgid ""
+"This desktop has no tray for app icons right now, so the tray icon can't show. {0}"
+msgstr ""
+
+#: crates/tvc-core/src/engine.rs:177
+msgid "{0} isn't supported by this monitor."
+msgstr ""
+
+#: crates/tvc-core/src/engine.rs:668
+msgid "The monitor is asleep or this PC is locked"
+msgstr ""
+
+#: crates/tvc-core/src/engine.rs:960
+msgid ""
+"Changes are off for this monitor after repeated failed writes; reconnect it to try again."
+msgstr ""
+
+#: crates/tvc-core/src/engine.rs:963
+msgid "The monitor's capabilities haven't been read yet."
+msgstr ""
+
+#: crates/tvc-core/src/engine.rs:993
+msgid "Backup failed — {0} cancelled."
+msgstr ""
+
+#: crates/tvc-core/src/engine.rs:1014
+msgid "{0} remains {1}; the monitor did not apply {2}."
+msgstr ""
+
+#: crates/tvc-core/src/engine.rs:1065
+msgid "The monitor stayed on {0}"
+msgstr ""
+
+#: crates/tvc-core/src/engine.rs:1187
+msgid "{0} preset"
+msgstr ""
+
+#: crates/tvc-core/src/engine.rs:1193
+msgid "No backup found."
+msgstr ""
+
+#: crates/tvc-core/src/engine.rs:1194
+msgid "Couldn't read the backup: {0}"
+msgstr ""
+
+#: crates/tvc-core/src/engine.rs:1212
+msgid "{0}; restored {1} of {2} settings."
+msgstr ""
+
+#: crates/tvc-core/src/engine.rs:1222
+msgid "Backup restored"
+msgstr ""
+
+#: crates/tvc-core/src/engine.rs:1223
+msgid "Restored {0} of {1} settings. {2}"
+msgstr ""
+
+#: crates/tvc-core/src/engine.rs:1273
+msgid "Monitor not found"
+msgstr ""
+
+#: crates/tvc-core/src/engine.rs:1275
+msgid "The monitor answers but supports none of the controls this app uses"
+msgstr ""
+
+#: crates/tvc-core/src/engine.rs:1277
+msgid "Monitor not responding"
+msgstr ""
+
+#: crates/tvc-core/src/profile.rs:286
+msgid "{0} can't be changed."
+msgstr ""
+
+#: crates/tvc-core/src/profile.rs:400
+msgid "Other {0} monitors have this. Not confirmed on yours"
+msgstr ""
+
+#: crates/tvc-core/src/safety.rs:33 crates/tvc-core/src/safety.rs:43
+msgid "{0} is never written."
+msgstr ""
+
+#: crates/tvc-core/src/safety.rs:37 crates/tvc-core/src/safety.rs:44
+msgid "Unknown setting — identify it with the finder first."
+msgstr ""
+
+#: crates/tvc-core/src/safety.rs:40
+msgid "This monitor does not support {0}."
+msgstr ""
+
+#: crates/tvc-core/src/safety.rs:46
+msgid "{0} isn't confirmed on this monitor. Try it in the Monitor tab first."
+msgstr ""
+
+#: crates/tvc-core/src/safety.rs:54
+msgid "The monitor lists no values for {0}."
+msgstr ""
+
+#: crates/tvc-core/src/safety.rs:57
+msgid "{0} is not a valid value for {1}."
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:25
+#: crates/tvc-core/src/profile/p32p20.json:13
+msgid " — the current colour mode may lock it"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:24
+#: crates/tvc-core/src/profile/p32p20.json:12
+msgid "Warm"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:24
+#: crates/tvc-core/src/profile/p32p20.json:12
+#: crates/tvc-core/src/profile/p32p20.json:24
+msgid "Neutral"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:24
+#: crates/tvc-core/src/profile/p32p20.json:12
+msgid "Cool"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:24
+#: crates/tvc-core/src/profile/p32p20.json:12
+msgid "Custom"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:31
+#: crates/tvc-core/src/profile/p32p20.json:26
+msgid "sRGB"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:31
+msgid "Native"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:31
+msgid "4000 K"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:31
+msgid "5000 K"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:31
+msgid "6500 K"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:31
+msgid "7500 K"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:32
+msgid "8200 K"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:32
+msgid "9300 K"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:32
+msgid "10000 K"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:32
+msgid "11500 K"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:32
+#: crates/tvc-core/src/profile/generic.json:43
+msgid "User"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:32
+msgid "User 2"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:32
+msgid "User 3"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:34
+#: crates/tvc-core/src/profile/p32p20.json:32
+msgid "Red gain"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:35
+#: crates/tvc-core/src/profile/p32p20.json:34
+msgid "Green gain"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:36
+#: crates/tvc-core/src/profile/p32p20.json:36
+msgid "Blue gain"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:38
+#: crates/tvc-core/src/profile/p32p20.json:41
+msgid "Switch to {label}?"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:39
+msgid ""
+"You may not be able to control the monitor from this PC until you switch back."
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:41
+msgid "Picture mode"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:46
+msgid "May also change brightness and colour"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:43
+msgid "Standard"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:43
+msgid "Productivity"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:43
+msgid "Mixed"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:43
+msgid "Movie"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:43
+msgid "Games"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:44
+msgid "Sports"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:44
+msgid "Professional"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:44
+msgid "Standard, less power"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:44
+msgid "Standard, low power"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:44
+msgid "Demonstration"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:47
+#: crates/tvc-core/src/profile/p32p20.json:56
+msgid "Menu language"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:53
+#: crates/tvc-core/src/profile/p32p20.json:62
+msgid "The language of the monitor's own menus"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:49
+msgid "Chinese (Traditional)"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:49
+#: crates/tvc-core/src/profile/p32p20.json:58
+msgid "English"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:49
+#: crates/tvc-core/src/profile/p32p20.json:58
+msgid "French"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:49
+#: crates/tvc-core/src/profile/p32p20.json:58
+msgid "German"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:49
+#: crates/tvc-core/src/profile/p32p20.json:58
+msgid "Italian"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:50
+#: crates/tvc-core/src/profile/p32p20.json:59
+msgid "Japanese"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:50
+msgid "Korean"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:50
+msgid "Portuguese (Portugal)"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:50
+#: crates/tvc-core/src/profile/p32p20.json:59
+msgid "Russian"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:50
+#: crates/tvc-core/src/profile/p32p20.json:59
+msgid "Spanish"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:51
+msgid "Swedish"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:51
+msgid "Turkish"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:51
+#: crates/tvc-core/src/profile/p32p20.json:59
+msgid "Chinese (Simplified)"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:51
+msgid "Portuguese (Brazil)"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:51
+msgid "Dutch"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:54
+#: crates/tvc-core/src/profile/p32p20.json:63
+msgid "Factory reset"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:56
+#: crates/tvc-core/src/profile/p32p20.json:65
+msgid "Restores every on-screen-menu setting. We save a backup first"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:55
+msgid ""
+"Reset ALL monitor settings to factory defaults? A backup is saved first."
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:57
+#: crates/tvc-core/src/profile/p32p20.json:66
+msgid "Reset monitor to factory settings?"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:58
+msgid ""
+"This restores every on-screen-menu setting, and it can turn off DDC/CI on some monitors. We save a backup first."
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:60
+#: crates/tvc-core/src/profile/p32p20.json:69
+msgid "Reset brightness and contrast"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:61
+#: crates/tvc-core/src/profile/p32p20.json:70
+msgid "Reset brightness and contrast to factory defaults?"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:62
+#: crates/tvc-core/src/profile/p32p20.json:72
+msgid "Reset brightness and contrast?"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:63
+#: crates/tvc-core/src/profile/p32p20.json:73
+msgid "Reset colour"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:64
+#: crates/tvc-core/src/profile/p32p20.json:74
+msgid "Reset colour settings to factory defaults?"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:65
+#: crates/tvc-core/src/profile/p32p20.json:76
+msgid "Reset colour settings?"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:66
+#: crates/tvc-core/src/profile/p32p20.json:77
+msgid "OSD enable"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:67
+#: crates/tvc-core/src/profile/p32p20.json:78
+msgid "Power"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:68
+#: crates/tvc-core/src/profile/p32p20.json:54
+#: crates/tvc-core/src/profile/p32p20.json:48
+#: crates/tvc-core/src/profile/p32p20.json:79
+msgid "On"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:68
+#: crates/tvc-core/src/profile/p32p20.json:79
+msgid "Standby"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:68
+#: crates/tvc-core/src/profile/p32p20.json:48
+#: crates/tvc-core/src/profile/p32p20.json:54
+#: crates/tvc-core/src/profile/p32p20.json:79
+msgid "Off"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:4
+#: crates/tvc-core/src/profile/p32p20.json:6
+msgid "HDMI"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:5
+msgid "HDMI 2"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:6
+#: crates/tvc-core/src/profile/p32p20.json:7
+msgid "DisplayPort"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:7
+msgid "DisplayPort 2"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:8
+#: crates/tvc-core/src/profile/p32p20.json:8
+msgid "USB-C"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:9
+msgid "DVI"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:10
+msgid "DVI 2"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:11
+msgid "VGA"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:12
+msgid "VGA 2"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:13
+msgid "Composite"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:14
+msgid "Composite 2"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:15
+msgid "S-Video"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:16
+msgid "S-Video 2"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:17
+msgid "Component"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:18
+msgid "Component 2"
+msgstr ""
+
+#: crates/tvc-core/src/profile/generic.json:19
+msgid "Component 3"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:31
+msgid "Changes apply straight away"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:22
+msgid "DCI-P3"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:23
+msgid "Bluish"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:25
+msgid "Low Blue Light"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:27
+msgid "Reddish"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:28
+msgid "BT.709"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:29
+msgid "User / Custom"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:42
+msgid ""
+"You won't be able to control the monitor from this PC until you switch back."
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:44
+msgid "Over Drive"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:46
+msgid "Reduces motion blur. Extreme can leave trails behind moving objects"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:50
+msgid "Normal"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:45
+msgid "Extreme"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:47
+msgid "Dynamic Contrast"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:49
+msgid "Adjusts contrast to match what's on screen"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:50
+msgid "Aspect ratio"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:52
+msgid ""
+"The monitor greys this out at its native resolution and may ignore changes"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:51
+msgid "Full screen"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:51
+msgid "Original aspect ratio"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:53
+msgid "USB Charging"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:55
+msgid "Charge devices from the monitor's USB ports while it's in standby"
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:64
+msgid ""
+"Reset ALL monitor settings to factory defaults? This may switch DDC/CI off, which would stop this app working until it is turned back on with the Exit button (hold 10 s). A backup is saved first."
+msgstr ""
+
+#: crates/tvc-core/src/profile/p32p20.json:67
+msgid ""
+"This restores every on-screen-menu setting, and it can turn off DDC/CI on some Lenovo monitors. We save a backup first."
+msgstr ""
+
+#: crates/tvc-core/src/hotkey.rs:164
+msgid "Brightness up"
+msgstr ""
+
+#: crates/tvc-core/src/hotkey.rs:165
+msgid "Brightness down"
+msgstr ""
+
+#: crates/tvc-core/src/hotkey.rs:166
+msgid "Contrast up"
+msgstr ""
+
+#: crates/tvc-core/src/hotkey.rs:167
+msgid "Contrast down"
+msgstr ""
+
+#: crates/tvc-core/src/hotkey.rs:168
+msgid "Day preset"
+msgstr ""
+
+#: crates/tvc-core/src/hotkey.rs:169
+msgid "Night preset"
+msgstr ""
+
+#: crates/tvc-core/src/hotkey.rs:170
+msgid "Input HDMI"
+msgstr ""
+
+#: crates/tvc-core/src/hotkey.rs:171
+msgid "Input DisplayPort"
+msgstr ""
+
+#: crates/tvc-core/src/hotkey.rs:172
+msgid "Input USB-C"
+msgstr ""
+
+#: crates/tvc-core/src/hotkey.rs:173
+msgid "Switch to this PC"
+msgstr ""
+
+#: crates/tvc-core/src/hotkey.rs:174
+msgid "Open ThinkVision Control"
+msgstr ""

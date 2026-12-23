@@ -3,6 +3,8 @@
 
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 
+use tvc_core::i18n::{tr, trf};
+
 use super::setup::Fix;
 
 /// How a fix run ended.
@@ -30,16 +32,14 @@ impl Outcome {
         Some(match self {
             Outcome::Done => return None,
             Outcome::AfterLogin => still.into(),
-            Outcome::Cancelled => "You closed the password prompt.".into(),
-            Outcome::NoAgent => "No password prompt is available on this desktop (no polkit agent). Run the command \
-                                 above in a terminal instead."
-                .into(),
-            Outcome::NoPkexec => "No password prompt is available (pkexec isn't installed). Run the command above in a \
-                                  terminal instead."
-                .into(),
-            Outcome::NotAllowed => "Authentication failed or isn't allowed.".into(),
-            Outcome::Failed(tail) if tail.is_empty() => "The command failed.".into(),
-            Outcome::Failed(tail) => format!("The command failed:\n{tail}"),
+            Outcome::Cancelled => tr("You closed the password prompt."),
+            Outcome::NoAgent => tr("No password prompt is available on this desktop (no polkit agent). Run the command \
+                                    above in a terminal instead."),
+            Outcome::NoPkexec => tr("No password prompt is available (pkexec isn't installed). Run the command above in \
+                                     a terminal instead."),
+            Outcome::NotAllowed => tr("Authentication failed or isn't allowed."),
+            Outcome::Failed(tail) if tail.is_empty() => tr("The command failed."),
+            Outcome::Failed(tail) => trf("The command failed:\n{0}", &[tail]),
         })
     }
 }

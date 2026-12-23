@@ -404,7 +404,7 @@ impl State {
     /// decides between the two.
     pub fn connection(&self, d: &Display) -> String {
         if d.info.built_in {
-            return "This laptop".into();
+            return tvc_core::i18n::tr("This laptop");
         }
         let usb_c = || {
             let code = self.this_pc(d)?;

@@ -11,6 +11,7 @@ pub mod fake;
 pub mod finder;
 pub mod group;
 pub mod hotkey;
+pub mod i18n;
 pub mod link;
 pub mod log;
 pub mod mccs;

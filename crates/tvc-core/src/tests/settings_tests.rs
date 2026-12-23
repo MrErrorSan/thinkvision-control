@@ -483,3 +483,17 @@ fn stores_write_atomically_and_leave_no_temporary_files() {
     assert_eq!(names.len(), 4, "{names:?}");
     assert!(!names.iter().any(|n| n.ends_with(".tmp")), "{names:?}");
 }
+
+#[test]
+fn language_round_trips_and_unknown_follows_the_system() {
+    let dir = TempDir::new();
+    let store = SettingsStore::new(dir.path());
+    assert_eq!(store.load().language, None);
+    let settings = Settings { language: Some("de".into()), ..Settings::default() };
+    store.save(&settings).unwrap();
+    assert_eq!(store.load().language.as_deref(), Some("de"));
+    for (value, expected) in [(r#""System""#, None), (r#""klingon""#, None), ("7", None), (r#""zh_CN""#, Some("zh_CN"))] {
+        std::fs::write(dir.path().join("settings.json"), format!(r#"{{ "Displays": {{}}, "Language": {value} }}"#)).unwrap();
+        assert_eq!(store.load().language.as_deref(), expected, "{value}");
+    }
+}

@@ -22,6 +22,7 @@ use tvc_core::engine::{
     Command, Engine, EngineHandle, Event, FinderEvent, MonitorStatus, Origin, PowerState, WriteOutcome, WriteResult,
 };
 use tvc_core::hotkey::{Action, Gesture};
+use tvc_core::i18n::{self, tr, trf, trn};
 use tvc_core::link::{LinkFailure, MonitorLink};
 use tvc_core::log;
 use tvc_core::profile::{ControlDefinition, ControlKind, ProfileStore, SafetyClass, Section};
@@ -231,6 +232,7 @@ impl Controller {
     pub fn new(backend: Backend, data_dir: PathBuf, scheme: i32, demo: bool) -> Rc<Self> {
         let store = SettingsStore::new(&data_dir);
         let settings = store.load();
+        crate::set_language(settings.language.as_deref());
         Rc::new(Self {
             backend,
             engines: RefCell::new(vec![]),
@@ -680,7 +682,7 @@ impl Controller {
     fn report_missing(&self, display: usize) {
         let (text, status) = {
             let st = self.st.borrow();
-            (not_connected_text(&st, &[display]), st.displays[display].status)
+            (i18n::english(|| not_connected_text(&st, &[display])), st.displays[display].status)
         };
         let kind = if status == MonitorStatus::NotFound { ResultKind::NotFound } else { ResultKind::NotResponding };
         let json = self.json_line(display, format!("\"error\":{}", json_str(&text)));
@@ -812,7 +814,7 @@ impl Controller {
             Ok(targets) if targets.is_empty() => {
                 let text = match &parsed.display {
                     Some(name) if !name.eq_ignore_ascii_case(ALL_DISPLAYS) => format!("No display called \"{name}\" is connected"),
-                    _ => not_connected_text(&self.st.borrow(), &[]),
+                    _ => i18n::english(|| not_connected_text(&self.st.borrow(), &[])),
                 };
                 return self.cli_error(&text, tvc_cli::exit_code(Some(ResultKind::NotFound), true));
             }
@@ -882,7 +884,8 @@ impl Controller {
             let command = {
                 let st = self.st.borrow();
                 let d = &st.displays[*i];
-                d.ready().then(|| make(&st, d))
+                // A command-line verb's refusal is its answer, so English.
+                d.ready().then(|| if origin == Origin::Cli { i18n::english(|| make(&st, d)) } else { make(&st, d) })
             };
             match command {
                 Some(Ok(command)) => sent.push((*i, command)),
@@ -917,8 +920,8 @@ impl Controller {
         self.act(targets, origin, |st, d| match st.this_pc(d) {
             // Shortcut, link or command line: asked for on purpose.
             Some(code) => Ok(Command::Set { code: INPUT, value: code.into(), confirmed: true, origin }),
-            None if d.def(INPUT).is_none() => Err(format!("{} has no input to switch", d.info.name)),
-            None => Err(format!("Choose this PC's input for {} in Settings first", d.info.name)),
+            None if d.def(INPUT).is_none() => Err(trf("{0} has no input to switch", &[&d.info.name])),
+            None => Err(trf("Choose this PC's input for {0} in Settings first", &[&d.info.name])),
         });
     }
 
@@ -932,7 +935,7 @@ impl Controller {
                     "dp" => "DisplayPort",
                     _ => "USB-C",
                 };
-                Err(format!("{} has no {name} input", d.info.name))
+                Err(trf("{0} has no {1} input", &[&d.info.name, &name]))
             }
         });
     }
@@ -1053,6 +1056,7 @@ impl Controller {
             log::write("Tray: could not create the icon");
             return;
         };
+        crate::select_ui_language();
         tray.set_brightness_items(cfg!(target_os = "linux"));
         tray.on_open(|| with(|c| c.show_window()));
         tray.on_preset(|i| with(|c| c.apply_preset(c.shortcut_targets(None), i == 1, Origin::Tray)));
@@ -1085,7 +1089,8 @@ impl Controller {
                 .unwrap_or(MonitorStatus::NotFound)
         };
         let ready: Vec<&str> = displays.iter().filter(|d| d.ready()).map(|d| d.info.name.as_str()).collect();
-        let name = if let [only] = ready[..] { only.to_string() } else { format!("{} displays", ready.len()) };
+        let n = ready.len();
+        let name = if let [only] = ready[..] { only.to_string() } else { trn("{0} display", "{0} displays", n as u64, &[&n]) };
         tray.set_connected(!ready.is_empty());
         tray.set_tip(crate::tray::tooltip(status, &name).into());
         tray.set_image(crate::tray::icon(tray, status, platform::taskbar::is_light()));
@@ -1144,7 +1149,7 @@ impl Controller {
             Event::Result { origin, code, preset, result } => self.on_result(i, origin, code, preset, result),
             Event::NotSaved(why) => {
                 log::write(&format!("Profile not saved: {why}"));
-                self.show_toast(&format!("Couldn't save: {why}"));
+                self.show_toast(&trf("Couldn't save: {0}", &[&why]));
             }
             Event::Finder(f) => {
                 if self.st.borrow().finder_display == Some(i) {
@@ -1279,7 +1284,7 @@ impl Controller {
                     if result.outcome == WriteOutcome::NotResponding || result.kind == ResultKind::Asleep {
                         self.st.borrow_mut().displays[i].auto_phase = None;
                     }
-                    self.show_toast(&format!("Automatic Day/Night: {}", self.named(i, &result.message)));
+                    self.show_toast(&trf("Automatic Day/Night: {0}", &[&self.named(i, &result.message)]));
                 } else if self.st.borrow_mut().remember_phase(i) {
                     self.save_file();
                 }
@@ -1319,10 +1324,13 @@ impl Controller {
                     match (result.outcome, result.kept) {
                         (WriteOutcome::Ok, _) => drop(d.notes.remove(&c)),
                         (WriteOutcome::Blocked, Some(kept)) => {
-                            let name = if c == BRIGHTNESS { "brightness" } else { "contrast" };
-                            let lock = if c == BRIGHTNESS { d.profile.brightness_lock_note.as_str() } else { "" };
-                            let what = if d.info.built_in { "laptop" } else { "monitor" };
-                            let note = format!("Your {what} kept {name} at {kept}{lock}");
+                            let note = match (c == BRIGHTNESS, d.info.built_in) {
+                                (true, true) => trf("Your laptop kept brightness at {0}", &[&kept]),
+                                (true, false) => trf("Your monitor kept brightness at {0}", &[&kept]),
+                                (false, _) => trf("Your monitor kept contrast at {0}", &[&kept]),
+                            };
+                            let lock = if c == BRIGHTNESS { tr(&d.profile.brightness_lock_note) } else { String::new() };
+                            let note = format!("{note}{lock}");
                             d.notes.insert(c, note);
                         }
                         (WriteOutcome::NotResponding, _) => {}
@@ -1339,7 +1347,7 @@ impl Controller {
                             let dir = display_dir(&self.data_dir, &d.info.id, &d.info.edid_id);
                             d.backup = BackupStore::new(dir).latest_time();
                             toast = true;
-                            message = format!("{name} done. You can undo it with Restore backup.");
+                            message = trf("{0} done. You can undo it with Restore backup.", &[&tr(&name)]);
                             // A reset changes many values: re-read every non-action card.
                             let defs = d.controls.controls.values();
                             let codes = defs.filter(|d| d.kind != ControlKind::Action && d.section != Section::Hidden).map(|d| d.code);
@@ -1382,13 +1390,13 @@ impl Controller {
             return;
         }
         let who = match st.present().len() {
-            _ if several => if asked.len() == st.present().len() { "all displays".to_string() } else { format!("{} displays", asked.len()) },
+            _ if several => if asked.len() == st.present().len() { tr("all displays") } else { trf("{0} displays", &[&asked.len()]) },
             0 | 1 => String::new(),
             _ => d.info.name.clone(),
         };
         if let (Some(c @ (BRIGHTNESS | CONTRAST)), true, Some(value)) = (code, ok, result.value) {
-            let (glyph, label) = if c == BRIGHTNESS { (glyph::SUN, "Brightness") } else { (glyph::CONTRAST, "Contrast") };
-            let label = if who.is_empty() { label.to_string() } else { format!("{label} · {who}") };
+            let (glyph, label) = if c == BRIGHTNESS { (glyph::SUN, tr("Brightness")) } else { (glyph::CONTRAST, tr("Contrast")) };
+            let label = if who.is_empty() { label } else { format!("{label} · {who}") };
             let (value, max) = if several {
                 let levels: Vec<i32> = asked.iter().filter_map(|i| st.displays[*i].percent(c)).collect();
                 ((levels.iter().sum::<i32>() / levels.len().max(1) as i32) as u16, 100)
@@ -1401,7 +1409,7 @@ impl Controller {
         }
         let msg = match (several && ok, who.is_empty()) {
             // each display has its own input or value here, so say what was asked for
-            (true, _) if code == Some(INPUT) => format!("Input switched on {who}"),
+            (true, _) if code == Some(INPUT) => trf("Input switched on {0}", &[&who]),
             (_, true) => result.message.clone(),
             (true, _) => format!("{} · {who}", result.message),
             _ => format!("{}: {}", d.info.name, result.message),
@@ -1451,7 +1459,7 @@ impl Controller {
             if run.running || run.checking {
                 return;
             }
-            *run = SetupRun { running: true, result: "Working…".into(), ..SetupRun::default() };
+            *run = SetupRun { running: true, result: tr("Working…"), ..SetupRun::default() };
             (id, fix)
         };
         self.render();
@@ -1471,7 +1479,7 @@ impl Controller {
         log::write(&format!("Setup fix {id}: {outcome:?}"));
         let run = match outcome.text(still) {
             Some(result) => SetupRun { result, ..SetupRun::default() },
-            None => SetupRun { checking: true, result: "Checking…".into(), ..SetupRun::default() },
+            None => SetupRun { checking: true, result: tr("Checking…"), ..SetupRun::default() },
         };
         self.st.borrow_mut().setup_runs.insert(id, run);
         if matches!(outcome, Outcome::Done | Outcome::AfterLogin) {
@@ -1503,7 +1511,7 @@ impl Controller {
             }
         };
         if fixed {
-            self.show_toast("Setup done");
+            self.show_toast(&tr("Setup done"));
         }
         self.render();
     }
@@ -1523,6 +1531,7 @@ impl Controller {
                 return;
             };
             ui.set_forced_scheme(self.scheme);
+            crate::select_ui_language();
             wire(&ui);
             ui.window().on_close_requested(|| {
                 with(|c| c.on_window_closed());
@@ -1679,15 +1688,15 @@ impl Controller {
             set(self);
             return;
         }
-        let label = view::input_label(d, code);
-        let label = if st.present().len() > 1 { format!("{label} on {}", d.info.name) } else { label };
+        let label = tr(&view::input_label(d, code));
+        let label = if st.present().len() > 1 { trf("{0} on {1}", &[&label, &d.info.name]) } else { label };
         let def = d.def(INPUT);
-        let title = def.and_then(|d| d.confirm_title.clone()).unwrap_or_else(|| "Switch to {label}?".into()).replace("{label}", &label);
-        let body = def.and_then(|d| d.confirm_body.clone()).unwrap_or_default();
-        let button = def.and_then(|d| d.confirm_button.clone()).unwrap_or_else(|| "Switch".into());
+        let title = def.and_then(|d| d.confirm_title.as_deref()).map_or_else(|| trf("Switch to {0}?", &[&label]), |t| tr(t).replace("{label}", &label));
+        let body = def.and_then(|d| d.confirm_body.as_deref()).map(tr).unwrap_or_default();
+        let button = def.and_then(|d| d.confirm_button.as_deref()).map_or_else(|| tr("Switch"), tr);
         drop(st);
         self.ask(
-            Dialog { title: title.into(), message: body.into(), primary: button.into(), secondary: "Cancel".into(), visible: true },
+            Dialog { title: title.into(), message: body.into(), primary: button.into(), secondary: tr("Cancel").into(), visible: true },
             Box::new(set),
         );
     }
@@ -1795,15 +1804,15 @@ impl Controller {
         if def.safety == SafetyClass::Suggested {
             let brand = def.suggested_by.as_deref().unwrap_or_default();
             let dialog = Dialog {
-                title: format!("Try \"{}\"?", def.name).into(),
-                message: format!(
-                    "On other {brand} monitors this code is \"{}\". On your {} it may do something else. Add it, change it \
+                title: trf("Try \"{0}\"?", &[&tr(&def.name)]).into(),
+                message: trf(
+                    "On other {0} monitors this code is \"{1}\". On your {2} it may do something else. Add it, change it \
                      once and watch the screen. If it's wrong, choose Stop under Suggested settings.",
-                    def.name, st.displays[i].info.name
+                    &[&brand, &tr(&def.name), &st.displays[i].info.name],
                 )
                 .into(),
-                primary: "Add it".into(),
-                secondary: "Cancel".into(),
+                primary: tr("Add it").into(),
+                secondary: tr("Cancel").into(),
                 visible: true,
             };
             drop(st);
@@ -1815,13 +1824,13 @@ impl Controller {
             send(self);
             return;
         }
-        let title = def.confirm_title.clone().or_else(|| def.confirm_message.clone()).unwrap_or_else(|| format!("Change {}?", def.name));
-        let body = def.confirm_body.clone().unwrap_or_default();
-        let body = if st.present().len() > 1 { format!("Only for {}. {body}", st.displays[i].info.name) } else { body };
-        let button = def.confirm_button.clone().unwrap_or_else(|| "Continue".into());
+        let title = def.confirm_title.as_deref().or(def.confirm_message.as_deref()).map_or_else(|| trf("Change {0}?", &[&tr(&def.name)]), tr);
+        let body = def.confirm_body.as_deref().map(tr).unwrap_or_default();
+        let body = if st.present().len() > 1 { trf("Only for {0}. {1}", &[&st.displays[i].info.name, &body]) } else { body };
+        let button = def.confirm_button.as_deref().map_or_else(|| tr("Continue"), tr);
         drop(st);
         self.ask(
-            Dialog { title: title.into(), message: body.trim_end().into(), primary: button.into(), secondary: "Cancel".into(), visible: true },
+            Dialog { title: title.into(), message: body.trim_end().into(), primary: button.into(), secondary: tr("Cancel").into(), visible: true },
             Box::new(send),
         );
     }
@@ -1830,14 +1839,14 @@ impl Controller {
         let message = {
             let st = self.st.borrow();
             let Some((d, time)) = st.displays.get(i).and_then(|d| Some((d, d.backup.as_ref()?))) else { return };
-            format!("{} goes back to the settings saved on {time}, before the last reset. Its input doesn't change.", d.info.name)
+            trf("{0} goes back to the settings saved on {1}, before the last reset. Its input doesn't change.", &[&d.info.name, time])
         };
         self.ask(
             Dialog {
-                title: "Restore the backup?".into(),
+                title: tr("Restore the backup?").into(),
                 message: message.into(),
-                primary: "Restore".into(),
-                secondary: "Cancel".into(),
+                primary: tr("Restore").into(),
+                secondary: tr("Cancel").into(),
                 visible: true,
             },
             Box::new(move |c| c.send(i, Command::RestoreBackup { origin: Origin::Window })),
@@ -1881,9 +1890,9 @@ impl Controller {
             };
         });
         drop(st);
-        let name = if night { "Night" } else { "Day" };
+        let saved = if night { tr("Saved as Night") } else { tr("Saved as Day") };
         if self.save_file() {
-            self.show_toast(&self.named(i, &format!("Saved as {name}")));
+            self.show_toast(&self.named(i, &saved));
         }
         self.render();
     }
@@ -1903,7 +1912,7 @@ impl Controller {
         let result = self.store.save(&self.st.borrow().settings);
         if let Err(e) = &result {
             log::write(&format!("Settings save failed: {e}"));
-            self.show_toast(&format!("Couldn't save settings: {e}"));
+            self.show_toast(&trf("Couldn't save settings: {0}", &[&e]));
         }
         result.is_ok()
     }
@@ -1913,6 +1922,23 @@ impl Controller {
         self.save_file();
         self.apply_settings();
         self.render();
+    }
+
+    /// Settings → Language: 0 = follow the system, else `i18n::LANGUAGES[index - 1]`. Saved, then applied at once:
+    /// the Rust text (setup cards, tray tip, window) is built again and Slint switches its own.
+    fn set_language(self: &Rc<Self>, index: i32) {
+        let code = usize::try_from(index)
+            .ok()
+            .and_then(|i| i.checked_sub(1))
+            .and_then(|i| i18n::LANGUAGES.get(i))
+            .map(|(code, _)| (*code).to_string());
+        self.st.borrow_mut().settings.language = code.clone();
+        crate::set_language(code.as_deref());
+        crate::select_ui_language();
+        self.refresh_setup_hints();
+        self.save_settings();
+        self.update_tray();
+        self.render_editor();
     }
 
     /// The banner's button: leave safe mode, or look for the displays again.
@@ -1991,30 +2017,23 @@ impl Controller {
     }
 
     fn editor_validation(&self, ed: &EditorState) -> (Severity, String, String, bool) {
-        let keys_hint = if cfg!(target_os = "macos") {
-            "Control, Option or Command"
-        } else if cfg!(target_os = "linux") {
-            "Ctrl, Alt or Super"
-        } else {
-            "Ctrl, Alt or the Windows key"
-        };
         if ed.result == "!key" {
             return (
                 Severity::Error,
-                "This key can't be used".into(),
-                "Use a letter, number, arrow, Home, End, Page Up, Page Down, Insert, Delete or function key.".into(),
+                tr("This key can't be used"),
+                tr("Use a letter, number, arrow, Home, End, Page Up, Page Down, Insert, Delete or function key."),
                 false,
             );
         }
         if ed.result.starts_with('!') {
-            return (Severity::Error, "This shortcut isn't valid".into(), format!("Start with {keys_hint}."), false);
+            return (Severity::Error, tr("This shortcut isn't valid"), trf("Start with {0}.", &[&keys_hint()]), false);
         }
         let st = self.st.borrow();
         if !ed.result.is_empty() {
             if let Some(other) = Action::ALL.iter().find(|a| {
                 **a != ed.action && st.settings.hotkeys.get(a).is_some_and(|g| g.eq_ignore_ascii_case(&ed.result))
             }) {
-                return (Severity::Warning, format!("{} already uses this shortcut", other.label()), "Choose a different combination.".into(), false);
+                return (Severity::Warning, trf("{0} already uses this shortcut", &[&tr(other.label())]), tr("Choose a different combination."), false);
             }
         }
         let changed = !ed.result.eq_ignore_ascii_case(&ed.original);
@@ -2044,16 +2063,15 @@ impl Controller {
         } else {
             view::keycaps(&ed.result)
         };
-        let keys_hint = if cfg!(target_os = "macos") { "Control, Option or Command" } else if cfg!(target_os = "linux") { "Ctrl, Alt or Super" } else { "Ctrl, Alt or the Windows key" };
         app.set_editor(ShortcutEditor {
             visible: true,
-            action: ed.action.label().into(),
+            action: tr(ed.action.label()).into(),
             keys: ModelRc::new(VecModel::from(keys.into_iter().map(SharedString::from).collect::<Vec<_>>())),
             live,
             severity,
             error_title: title.into(),
             error_message: message.into(),
-            hint: format!("Shortcuts start with {keys_hint}, and can include Shift.").into(),
+            hint: trf("Shortcuts start with {0}, and can include Shift.", &[&keys_hint()]).into(),
             can_save,
             can_clear: !ed.result.is_empty() && !ed.original.is_empty(),
         });
@@ -2092,15 +2110,14 @@ impl Controller {
             // The conflict dialog: one OK button, the result is left unchanged.
             let dialog = Dialog {
                 visible: true,
-                title: format!("{} can't use its default shortcut", this.label()).into(),
-                message: format!(
-                    "{} already uses {}. Change that shortcut first.",
-                    other.label(),
-                    view::keycaps(this.default_gesture()).join("+")
+                title: trf("{0} can't use its default shortcut", &[&tr(this.label())]).into(),
+                message: trf(
+                    "{0} already uses {1}. Change that shortcut first.",
+                    &[&tr(other.label()), &view::keycaps(this.default_gesture()).join("+")],
                 )
                 .into(),
                 primary: SharedString::new(),
-                secondary: "OK".into(),
+                secondary: tr("OK").into(),
             };
             self.ask(dialog, Box::new(|_| {}));
         }
@@ -2140,20 +2157,20 @@ impl Controller {
                 f.snapshot_count = Some(count);
                 f.status = None;
             }
-            FinderEvent::NoSnapshot => f.status = Some((Severity::Warning, "Take a snapshot first.".into())),
+            FinderEvent::NoSnapshot => f.status = Some((Severity::Warning, tr("Take a snapshot first."))),
             FinderEvent::Refused(kind) => {
                 let text = match kind {
-                    ResultKind::SafeMode => "Safe mode is on, so the finder doesn't read the monitor. Leave safe mode first.",
-                    ResultKind::Asleep => "The monitor is asleep or this PC is locked. Try again once it's awake.",
-                    _ => "The monitor didn't answer. Try again.",
+                    ResultKind::SafeMode => tr("Safe mode is on, so the finder doesn't read the monitor. Leave safe mode first."),
+                    ResultKind::Asleep => tr("The monitor is asleep or this PC is locked. Try again once it's awake."),
+                    _ => tr("The monitor didn't answer. Try again."),
                 };
-                f.status = Some((Severity::Warning, text.into()));
+                f.status = Some((Severity::Warning, text));
             }
             FinderEvent::Changes(changes) => {
                 f.status = Some(if changes.is_empty() {
-                    (Severity::Info, "Nothing changed. Make sure the setting really changed on screen, then compare again.".into())
+                    (Severity::Info, tr("Nothing changed. Make sure the setting really changed on screen, then compare again."))
                 } else {
-                    (Severity::Info, "Select a change to name it.".into())
+                    (Severity::Info, tr("Select a change to name it."))
                 });
                 f.changes = changes;
                 f.selected = None;
@@ -2166,8 +2183,8 @@ impl Controller {
             FinderEvent::Saved { code, result } => {
                 let name = f.name.clone();
                 f.status = Some(match result {
-                    Ok(()) => (Severity::Success, format!("Saved \"{name}\" (0x{code:02X}). It now appears in Monitor settings.")),
-                    Err(e) => (Severity::Error, format!("Couldn't save: {e}")),
+                    Ok(()) => (Severity::Success, trf("Saved \"{0}\" ({1}). It now appears in Monitor settings.", &[&name, &format!("0x{code:02X}")])),
+                    Err(e) => (Severity::Error, trf("Couldn't save: {0}", &[&e])),
                 });
             }
         }
@@ -2193,9 +2210,16 @@ impl Controller {
         let rows = values
             .into_iter()
             .map(|v| {
-                let tag = if v == change.before { " (before)" } else if v == change.after { " (now)" } else { "" };
+                let hex = format!("0x{v:02X}");
+                let caption = if v == change.before {
+                    trf("{0} (before)", &[&hex])
+                } else if v == change.after {
+                    trf("{0} (now)", &[&hex])
+                } else {
+                    hex
+                };
                 let label = named.and_then(|d| u8::try_from(v).ok().and_then(|b| d.value_labels.get(&b).cloned())).unwrap_or_default();
-                (v, format!("0x{v:02X}{tag}"), label)
+                (v, caption, label)
             })
             .collect();
         let f = &mut st.finder;
@@ -2214,7 +2238,7 @@ impl Controller {
         let Some(change) = f.selected.and_then(|i| f.changes.get(i)).cloned() else { return };
         let name = f.name.trim().to_string();
         if name.is_empty() {
-            f.status = Some((Severity::Warning, "Enter a name for the setting first.".into()));
+            f.status = Some((Severity::Warning, tr("Enter a name for the setting first.")));
             drop(st);
             self.render();
             return;
@@ -2284,7 +2308,7 @@ impl Controller {
                 2 => match st.settings.auto_location {
                     Some((lat, lon)) => AutoMode::Sun { lat, lon },
                     None => {
-                        st.auto_note = "Enter your latitude and longitude, then Save.".into();
+                        st.auto_note = tr("Enter your latitude and longitude, then Save.");
                         AutoMode::Off
                     }
                 },
@@ -2298,12 +2322,12 @@ impl Controller {
 
     fn save_auto_times(self: &Rc<Self>, day: &str, night: &str) {
         let (Some(day), Some(night)) = (parse_hhmm(day), parse_hhmm(night)) else {
-            self.st.borrow_mut().auto_note = "Use 24-hour times like 07:00 and 19:30.".into();
+            self.st.borrow_mut().auto_note = tr("Use 24-hour times like 07:00 and 19:30.");
             self.render();
             return;
         };
         if day == night {
-            self.st.borrow_mut().auto_note = "Day and Night need different times.".into();
+            self.st.borrow_mut().auto_note = tr("Day and Night need different times.");
             self.render();
             return;
         }
@@ -2322,7 +2346,7 @@ impl Controller {
         let parse = |t: &str, limit: f64| t.trim().replace(',', ".").parse::<f64>().ok().filter(|v| v.abs() <= limit);
         let (Some(lat), Some(lon)) = (parse(lat, 90.0), parse(lon, 180.0)) else {
             self.st.borrow_mut().auto_note =
-                "Latitude is -90 to 90 and longitude -180 to 180, in degrees (north and east are positive).".into();
+                tr("Latitude is -90 to 90 and longitude -180 to 180, in degrees (north and east are positive).");
             self.render();
             return;
         };
@@ -2392,21 +2416,21 @@ pub fn list_output(found: Result<Vec<DisplayInfo>, String>, json: bool) -> Reply
     Reply { stdout: format!("{stdout}\n"), ..Reply::default() }
 }
 
-/// Why nothing can be done with `targets`.
+/// Why nothing can be done with `targets`. The command line asks inside `i18n::english`.
 fn not_connected_text(st: &State, targets: &[usize]) -> String {
     match targets {
-        [] => "No display is connected".into(),
+        [] => tr("No display is connected"),
         [i] => {
             let d = &st.displays[*i];
             if d.info.built_in {
                 view::no_panel_text(d)
             } else if d.status == MonitorStatus::NotResponding {
-                format!("{} isn't responding. DDC/CI may be off", d.info.name)
+                trf("{0} isn't responding. DDC/CI may be off", &[&d.info.name])
             } else {
-                format!("{} isn't connected", d.info.name)
+                trf("{0} isn't connected", &[&d.info.name])
             }
         }
-        _ => "None of the displays is responding. DDC/CI may be off".into(),
+        _ => tr("None of the displays is responding. DDC/CI may be off"),
     }
 }
 
@@ -2439,6 +2463,17 @@ fn result_line(name: &str, origin: Origin, result: &WriteResult) -> String {
         Origin::Schedule => "automatic Day/Night",
     };
     format!("{name}: {} ({from}): {:?}", result.message, result.kind)
+}
+
+/// The modifier keys a shortcut starts with, by OS.
+fn keys_hint() -> String {
+    if cfg!(target_os = "macos") {
+        tr("Control, Option or Command")
+    } else if cfg!(target_os = "linux") {
+        tr("Ctrl, Alt or Super")
+    } else {
+        tr("Ctrl, Alt or the Windows key")
+    }
 }
 
 /// "7:05" / "07:05" → minutes after midnight.
@@ -2560,6 +2595,7 @@ fn wire(ui: &MainWindow) {
             c.save_settings();
         })
     });
+    app.on_set_language(|i| with(|c| c.set_language(i)));
     app.on_set_follow_laptop(|on| {
         with(|c| {
             c.st.borrow_mut().settings.follow_laptop = on;
@@ -2587,7 +2623,7 @@ fn wire(ui: &MainWindow) {
     });
     app.on_set_shortcut_target(|i| {
         with(|c| {
-            if let Some((target, _)) = view::TARGETS.get(i as usize) {
+            if let Some(target) = view::TARGETS.get(i as usize) {
                 c.st.borrow_mut().settings.shortcut_target = *target;
             }
             c.save_file();
@@ -2606,7 +2642,7 @@ fn wire(ui: &MainWindow) {
     app.on_copy_text(|text| {
         with(|c| {
             let ok = crate::clipboard::set(&text);
-            c.show_toast(if ok { "Copied" } else { "Couldn't copy" });
+            c.show_toast(&if ok { tr("Copied") } else { tr("Couldn't copy") });
         })
     });
     app.on_edit_hotkey(|i| with(|c| c.edit_hotkey(i as usize)));

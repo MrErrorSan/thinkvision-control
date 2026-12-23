@@ -1,0 +1,469 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: zh_CN\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: crates/tvc-app/ui/background.slint:26
+msgctxt "Tray"
+msgid "Open ThinkVision Control"
+msgstr "打开 ThinkVision Control"
+
+#: crates/tvc-app/ui/background.slint:28
+msgctxt "Tray"
+msgid "Brightness up"
+msgstr "调高亮度"
+
+#: crates/tvc-app/ui/background.slint:29
+msgctxt "Tray"
+msgid "Brightness down"
+msgstr "调低亮度"
+
+#: crates/tvc-app/ui/background.slint:30
+msgctxt "Tray"
+msgid "Day preset"
+msgstr "日间预设"
+
+#: crates/tvc-app/ui/background.slint:31
+msgctxt "Tray"
+msgid "Night preset"
+msgstr "夜间预设"
+
+#: crates/tvc-app/ui/background.slint:32
+msgctxt "Tray"
+msgid "Switch to this PC"
+msgstr "切换到此电脑"
+
+#: crates/tvc-app/ui/background.slint:34
+msgctxt "Tray"
+msgid "Exit"
+msgstr "退出"
+
+#: crates/tvc-app/ui/controls.slint:107
+msgctxt "ExpandButton"
+msgid "Show {0} for each display"
+msgstr "为每台显示器显示{0}"
+
+#: crates/tvc-app/ui/controls.slint:288
+msgctxt "InputSelector"
+msgid "Input"
+msgstr "输入源"
+
+#: crates/tvc-app/ui/controls.slint:293
+msgctxt "InputSelector"
+msgid "This PC"
+msgstr "此电脑"
+
+#: crates/tvc-app/ui/controls.slint:432
+msgctxt "LabelledSwitch"
+msgid "On"
+msgstr "开"
+
+#: crates/tvc-app/ui/controls.slint:432
+msgctxt "LabelledSwitch"
+msgid "Off"
+msgstr "关"
+
+#: crates/tvc-app/ui/controls.slint:706
+msgctxt "DisplayPicker"
+msgid "Displays"
+msgstr "显示器"
+
+#: crates/tvc-app/ui/main.slint:75
+msgctxt "MainWindow"
+msgid "Choose a display"
+msgstr "选择显示器"
+
+#: crates/tvc-app/ui/main.slint:146
+msgctxt "MainWindow"
+msgid "Display"
+msgstr "显示"
+
+#: crates/tvc-app/ui/main.slint:148
+msgctxt "MainWindow"
+msgid "Monitor"
+msgstr "显示器"
+
+#: crates/tvc-app/ui/main.slint:153
+msgctxt "MainWindow"
+msgid "Settings"
+msgstr "设置"
+
+#: crates/tvc-app/ui/pages.slint:72
+msgctxt "DisplayPage"
+msgid "Brightness and contrast"
+msgstr "亮度和对比度"
+
+#: crates/tvc-app/ui/pages.slint:72 crates/tvc-app/ui/pages.slint:136
+msgctxt "DisplayPage"
+msgid "Brightness"
+msgstr "亮度"
+
+#: crates/tvc-app/ui/pages.slint:81
+msgctxt "DisplayPage"
+msgid "Day and Night"
+msgstr "日间和夜间"
+
+#: crates/tvc-app/ui/pages.slint:96
+msgctxt "DisplayPage"
+msgid "Set Day and Night values"
+msgstr "设置日间和夜间的值"
+
+#: crates/tvc-app/ui/pages.slint:129
+msgctxt "DisplayPage"
+msgid "Use what's on now"
+msgstr "使用当前设置"
+
+#: crates/tvc-app/ui/pages.slint:131
+msgctxt "DisplayPage"
+msgid "Use what's on now, {0}"
+msgstr "使用当前设置，{0}"
+
+#: crates/tvc-app/ui/pages.slint:144
+msgctxt "DisplayPage"
+msgid "Contrast"
+msgstr "对比度"
+
+#: crates/tvc-app/ui/pages.slint:155 crates/tvc-app/ui/pages.slint:163
+msgctxt "DisplayPage"
+msgid "Input"
+msgstr "输入源"
+
+#: crates/tvc-app/ui/pages.slint:169
+msgctxt "DisplayPage"
+msgid "Colour"
+msgstr "颜色"
+
+#: crates/tvc-app/ui/pages.slint:178
+msgctxt "DisplayPage"
+msgid "Custom colour"
+msgstr "自定义颜色"
+
+#: crates/tvc-app/ui/pages.slint:244 crates/tvc-app/ui/pages.slint:250
+msgctxt "ShortcutDialog"
+msgid "Edit shortcut"
+msgstr "编辑快捷键"
+
+#: crates/tvc-app/ui/pages.slint:252
+msgctxt "ShortcutDialog"
+msgid "Press a combination of keys to change the shortcut for {0}."
+msgstr "按下组合键以更改“{0}”的快捷键。"
+
+#: crates/tvc-app/ui/pages.slint:280 crates/tvc-app/ui/pages.slint:308
+msgctxt "ShortcutDialog"
+msgid "Press keys"
+msgstr "请按键"
+
+#: crates/tvc-app/ui/pages.slint:280
+msgctxt "ShortcutDialog"
+msgid "Shortcut keys"
+msgstr "快捷键"
+
+#: crates/tvc-app/ui/pages.slint:333
+msgctxt "ShortcutDialog"
+msgid "Reset to default"
+msgstr "重置为默认值"
+
+#: crates/tvc-app/ui/pages.slint:334
+msgctxt "ShortcutDialog"
+msgid "Clear"
+msgstr "清除"
+
+#: crates/tvc-app/ui/pages.slint:336
+msgctxt "ShortcutDialog"
+msgid "Save"
+msgstr "保存"
+
+#: crates/tvc-app/ui/pages.slint:337
+msgctxt "ShortcutDialog"
+msgid "Cancel"
+msgstr "取消"
+
+#: crates/tvc-app/ui/pages.slint:356
+msgctxt "FinderPage"
+msgid "Back to Monitor"
+msgstr "返回“显示器”"
+
+#: crates/tvc-app/ui/pages.slint:363
+msgctxt "FinderPage"
+msgid "Find hidden settings: {0}"
+msgstr "查找隐藏设置：{0}"
+
+#: crates/tvc-app/ui/pages.slint:363
+msgctxt "FinderPage"
+msgid "Find hidden settings"
+msgstr "查找隐藏设置"
+
+#: crates/tvc-app/ui/pages.slint:373
+msgctxt "FinderPage"
+msgid ""
+"This only reads from the monitor; nothing is written here. It compares the "
+"monitor's undocumented codes before and after you change one setting with "
+"the monitor's own buttons, so you can name what each code controls. A named "
+"code then appears in Monitor settings."
+msgstr ""
+"这里只从显示器读取，不会写入任何内容。它会在你用显示器自身的按钮更改某项设置前后，比较显示器未公开的代码，让你为每个代码所控制的功能命名。命名后的代码会出现在显示器设置中。"
+
+#: crates/tvc-app/ui/pages.slint:383
+msgctxt "FinderPage"
+msgid "Steps"
+msgstr "步骤"
+
+#: crates/tvc-app/ui/pages.slint:387
+msgctxt "FinderPage"
+msgid "1. Take a snapshot"
+msgstr "1. 拍摄快照"
+
+#: crates/tvc-app/ui/pages.slint:390
+msgctxt "FinderPage"
+msgid "Take snapshot"
+msgstr "拍摄快照"
+
+#: crates/tvc-app/ui/pages.slint:396
+msgctxt "FinderPage"
+msgid "2. Change one setting with the monitor's buttons"
+msgstr "2. 用显示器按钮更改一项设置"
+
+#: crates/tvc-app/ui/pages.slint:397
+msgctxt "FinderPage"
+msgid "Pick any one in the monitor's own menu. Change only one, then compare."
+msgstr "在显示器自身的菜单中任选一项。只更改一项，然后进行比较。"
+
+#: crates/tvc-app/ui/pages.slint:400
+msgctxt "FinderPage"
+msgid "3. Compare"
+msgstr "3. 比较"
+
+#: crates/tvc-app/ui/pages.slint:401
+msgctxt "FinderPage"
+msgid "Lists the codes whose value changed"
+msgstr "列出值已更改的代码"
+
+#: crates/tvc-app/ui/pages.slint:403
+msgctxt "FinderPage"
+msgid "Compare"
+msgstr "比较"
+
+#: crates/tvc-app/ui/pages.slint:410
+msgctxt "FinderPage"
+msgid "Changed"
+msgstr "已更改"
+
+#: crates/tvc-app/ui/pages.slint:443
+msgctxt "FinderPage"
+msgid "Name it"
+msgstr "命名"
+
+#: crates/tvc-app/ui/pages.slint:451
+msgctxt "FinderPage"
+msgid "Setting name"
+msgstr "设置名称"
+
+#: crates/tvc-app/ui/pages.slint:454
+msgctxt "FinderPage"
+msgid "e.g. Local dimming"
+msgstr "例如：局部调光"
+
+#: crates/tvc-app/ui/pages.slint:463
+msgctxt "FinderPage"
+msgid "Label (optional)"
+msgstr "标签（可选）"
+
+#: crates/tvc-app/ui/pages.slint:471
+msgctxt "FinderPage"
+msgid "Save"
+msgstr "保存"
+
+#: crates/tvc-app/ui/pages.slint:488 crates/tvc-app/ui/pages.slint:493
+msgctxt "AutoDayNightCard"
+msgid "Switch presets automatically"
+msgstr "自动切换预设"
+
+#: crates/tvc-app/ui/pages.slint:491
+msgctxt "AutoDayNightCard"
+msgid "Off"
+msgstr "关"
+
+#: crates/tvc-app/ui/pages.slint:491
+msgctxt "AutoDayNightCard"
+msgid "At set times"
+msgstr "在设定时间"
+
+#: crates/tvc-app/ui/pages.slint:491
+msgctxt "AutoDayNightCard"
+msgid "At sunrise and sunset"
+msgstr "在日出和日落时"
+
+#: crates/tvc-app/ui/pages.slint:506
+msgctxt "AutoDayNightCard"
+msgid "Day"
+msgstr "日间"
+
+#: crates/tvc-app/ui/pages.slint:507
+msgctxt "AutoDayNightCard"
+msgid "Day preset time"
+msgstr "日间预设时间"
+
+#: crates/tvc-app/ui/pages.slint:508
+msgctxt "AutoDayNightCard"
+msgid "Night"
+msgstr "夜间"
+
+#: crates/tvc-app/ui/pages.slint:509
+msgctxt "AutoDayNightCard"
+msgid "Night preset time"
+msgstr "夜间预设时间"
+
+#: crates/tvc-app/ui/pages.slint:511 crates/tvc-app/ui/pages.slint:522
+msgctxt "AutoDayNightCard"
+msgid "Save"
+msgstr "保存"
+
+#: crates/tvc-app/ui/pages.slint:520
+msgctxt "AutoDayNightCard"
+msgid "Latitude, e.g. 31.52"
+msgstr "纬度，例如 31.52"
+
+#: crates/tvc-app/ui/pages.slint:520
+msgctxt "AutoDayNightCard"
+msgid "Latitude"
+msgstr "纬度"
+
+#: crates/tvc-app/ui/pages.slint:521
+msgctxt "AutoDayNightCard"
+msgid "Longitude, e.g. 74.36"
+msgstr "经度，例如 74.36"
+
+#: crates/tvc-app/ui/pages.slint:521
+msgctxt "AutoDayNightCard"
+msgid "Longitude"
+msgstr "经度"
+
+#: crates/tvc-app/ui/pages.slint:529
+msgctxt "SettingsPage"
+msgid "System setup"
+msgstr "系统配置"
+
+#: crates/tvc-app/ui/pages.slint:543
+msgctxt "SettingsPage"
+msgid "Copy"
+msgstr "复制"
+
+#: crates/tvc-app/ui/pages.slint:544
+msgctxt "SettingsPage"
+msgid "Copy the command for: {0}"
+msgstr "复制以下项目的命令：{0}"
+
+#. The language names are each in their own language, so only "System" is translated (Rust fills `languages`).
+#: crates/tvc-app/ui/pages.slint:551
+msgctxt "SettingsPage"
+msgid "Language"
+msgstr "语言"
+
+#: crates/tvc-app/ui/pages.slint:554 crates/tvc-app/ui/pages.slint:559
+msgctxt "SettingsPage"
+msgid "App language"
+msgstr "应用语言"
+
+#: crates/tvc-app/ui/pages.slint:555
+msgctxt "SettingsPage"
+msgid "System follows your computer's language"
+msgstr "“系统”表示跟随电脑的语言"
+
+#: crates/tvc-app/ui/pages.slint:564
+msgctxt "SettingsPage"
+msgid "Startup"
+msgstr "启动"
+
+#: crates/tvc-app/ui/pages.slint:570 crates/tvc-app/ui/pages.slint:574
+msgctxt "SettingsPage"
+msgid "Run in background"
+msgstr "在后台运行"
+
+#: crates/tvc-app/ui/pages.slint:594
+msgctxt "SettingsPage"
+msgid "This PC's input"
+msgstr "此电脑的输入源"
+
+#: crates/tvc-app/ui/pages.slint:596
+msgctxt "SettingsPage"
+msgid "We ask before you switch a display away from it"
+msgstr "在将显示器切换离开此输入源前会先询问你"
+
+#: crates/tvc-app/ui/pages.slint:606
+msgctxt "SettingsPage"
+msgid "Automatic Day/Night"
+msgstr "自动日间/夜间"
+
+#: crates/tvc-app/ui/pages.slint:610
+msgctxt "SettingsPage"
+msgid "Applies to"
+msgstr "应用于"
+
+#: crates/tvc-app/ui/pages.slint:611
+msgctxt "SettingsPage"
+msgid "Each display uses its own Day and Night values"
+msgstr "每台显示器使用自己的日间和夜间值"
+
+#: crates/tvc-app/ui/pages.slint:613
+msgctxt "SettingsPage"
+msgid "Every display"
+msgstr "所有显示器"
+
+#: crates/tvc-app/ui/pages.slint:613
+msgctxt "SettingsPage"
+msgid "Display chosen in the app"
+msgstr "在应用中选择的显示器"
+
+#: crates/tvc-app/ui/pages.slint:615
+msgctxt "SettingsPage"
+msgid "Automatic Day/Night applies to"
+msgstr "自动日间/夜间应用于"
+
+#: crates/tvc-app/ui/pages.slint:620
+msgctxt "SettingsPage"
+msgid "Keyboard shortcuts"
+msgstr "键盘快捷键"
+
+#: crates/tvc-app/ui/pages.slint:630 crates/tvc-app/ui/pages.slint:635
+msgctxt "SettingsPage"
+msgid "Shortcuts control"
+msgstr "快捷键控制"
+
+#: crates/tvc-app/ui/pages.slint:631
+msgctxt "SettingsPage"
+msgid "Also the tray menu"
+msgstr "托盘菜单也是"
+
+#: crates/tvc-app/ui/pages.slint:644
+msgctxt "SettingsPage"
+msgid "Brightness keys"
+msgstr "亮度键"
+
+#: crates/tvc-app/ui/pages.slint:645
+msgctxt "SettingsPage"
+msgid ""
+"The brightness keys of your laptop or keyboard also change your monitors. "
+"Monitors follow the laptop's screen while it's on"
+msgstr "笔记本电脑或键盘上的亮度键也会调整显示器。笔记本屏幕开启时，显示器会跟随它"
+
+#: crates/tvc-app/ui/pages.slint:648
+msgctxt "SettingsPage"
+msgid "Brightness keys also change your monitors"
+msgstr "亮度键也会调整显示器"
+
+#: crates/tvc-app/ui/pages.slint:675
+msgctxt "SettingsPage"
+msgid "Not set"
+msgstr "未设置"
+
+#: crates/tvc-app/ui/pages.slint:683
+msgctxt "SettingsPage"
+msgid "Edit shortcut: {0}"
+msgstr "编辑快捷键：{0}"
+
+#: crates/tvc-app/ui/pages.slint:700
+msgctxt "SettingsPage"
+msgid "About"
+msgstr "关于"

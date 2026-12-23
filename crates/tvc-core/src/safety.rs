@@ -4,6 +4,7 @@
 //! guarded actions and input (0x60).
 
 use crate::hex;
+use crate::i18n::{tr, trf};
 use crate::mccs::MonitorCapabilities;
 use crate::profile::{ControlDefinition, ControlKind, SafetyClass};
 
@@ -29,34 +30,36 @@ pub fn evaluate(def: Option<&ControlDefinition>, caps: &MonitorCapabilities, cod
     confirmed: bool, verified: bool) -> Decision {
     let block = |message: String| Decision { verdict: Verdict::Block, value, message };
     if matches!(code, 0xCA | 0xD6) {
-        return block(format!("{} is never written.", def.map_or_else(|| hex(code), |d| d.name.clone())));
+        return block(trf("{0} is never written.", &[&def.map_or_else(|| hex(code), |d| tr(&d.name))]));
     }
     let named = def.is_some_and(|d| d.safety != SafetyClass::ReadOnlyUntilNamed);
     if !verified && code >= 0xE0 && !named {
-        return block("Unknown setting — identify it with the finder first.".into());
+        return block(tr("Unknown setting — identify it with the finder first."));
     }
     let Some(def) = def.filter(|_| caps.supports(code)) else {
-        return block(format!("This monitor does not support {}.", hex(code)));
+        return block(trf("This monitor does not support {0}.", &[&hex(code)]));
     };
     match def.safety {
-        SafetyClass::NeverWrite => return block(format!("{} is never written.", def.name)),
-        SafetyClass::ReadOnlyUntilNamed => return block("Unknown setting — identify it with the finder first.".into()),
-        SafetyClass::Suggested => return block(format!("{} isn't confirmed on this monitor. Try it in the Monitor tab first.", def.name)),
+        SafetyClass::NeverWrite => return block(trf("{0} is never written.", &[&tr(&def.name)])),
+        SafetyClass::ReadOnlyUntilNamed => return block(tr("Unknown setting — identify it with the finder first.")),
+        SafetyClass::Suggested => {
+            return block(trf("{0} isn't confirmed on this monitor. Try it in the Monitor tab first.", &[&tr(&def.name)]))
+        }
         _ => {}
     }
     let value = match def.kind {
         ControlKind::Action => 1,
         ControlKind::Range => value.min(max.unwrap_or(100)),
         ControlKind::Enum if !verified && caps.vcp.get(&code) == Some(&None) => {
-            return block(format!("The monitor lists no values for {}.", def.name));
+            return block(trf("The monitor lists no values for {0}.", &[&tr(&def.name)]));
         }
         ControlKind::Enum if !caps.allows_value(code, value) => {
-            return block(format!("0x{value:02X} is not a valid value for {}.", def.name));
+            return block(trf("{0} is not a valid value for {1}.", &[&format!("0x{value:02X}"), &tr(&def.name)]));
         }
         ControlKind::Enum => value,
     };
     if (def.safety == SafetyClass::ConfirmRequired || code == INPUT) && !confirmed {
-        let message = def.confirm_message.clone().unwrap_or_else(|| format!("Change {}?", def.name));
+        let message = def.confirm_message.as_deref().map_or_else(|| trf("Change {0}?", &[&tr(&def.name)]), tr);
         return Decision { verdict: Verdict::NeedsConfirmation, value, message };
     }
     Decision { verdict: Verdict::Allow, value, message: String::new() }
