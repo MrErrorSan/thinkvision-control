@@ -17,6 +17,12 @@ pub fn is_ignorable_adapter(adapter_name: &str) -> bool {
     IGNORABLE_ADAPTER_PREFIXES.iter().any(|p| adapter_name.starts_with(p))
 }
 
+/// Codes written once, without the driver's retries: factory resets, actions and the input. A retried write can act
+/// twice.
+pub fn writes_once(code: u8) -> bool {
+    matches!(code, 0x04 | 0x05 | 0x08 | 0x60)
+}
+
 /// A DRM connector folder (`card1-HDMI-A-1`) → how the display is plugged in, and whether it is a built-in panel.
 /// None for anything that isn't a connector.
 pub fn connector(folder: &str) -> Option<(Connection, bool)> {
@@ -78,6 +84,14 @@ mod tests {
         assert_eq!(connector("card0-eDP-1"), Some((Connection::Unknown, true)));
         assert_eq!(connector("card0"), None);
         assert_eq!(connector("renderD128"), None);
+    }
+
+    /// A refused input write went out up to 4 times here, then again on every engine retry.
+    #[test]
+    fn resets_actions_and_input_are_written_once() {
+        assert!([0x04, 0x05, 0x08, 0x60].into_iter().all(writes_once));
+        assert!(!writes_once(0x10));
+        assert!(!writes_once(0x14));
     }
 
     #[test]

@@ -34,6 +34,7 @@ pub(crate) fn find() -> Vec<Found> {
                 name: product_name(id).unwrap_or_default(),
                 connection: Connection::Unknown,
                 built_in,
+                ddc: true,
                 path: id.to_string(),
             })
         })

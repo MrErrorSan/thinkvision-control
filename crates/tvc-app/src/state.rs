@@ -84,6 +84,7 @@ impl Display {
             name: String::new(),
             connection: Connection::Unknown,
             built_in: false,
+            ddc: true,
             path: String::new(),
         };
         let mut display = Self::with_profiles(info, &ProfileStore::new("", "", ""));
@@ -413,6 +414,7 @@ pub(crate) mod tests {
             name: name.into(),
             connection,
             built_in: false,
+            ddc: true,
             path: format!("path-{name}"),
         };
         let profiles = ProfileStore::new("", edid_id, name);
@@ -446,6 +448,7 @@ pub(crate) mod tests {
             name: "Built-in display".into(),
             connection: Connection::Unknown,
             built_in: true,
+            ddc: true,
             path: "path-panel".into(),
         };
         let mut d = Display::with_profiles(info.clone(), &ProfileStore::for_display("", &info));

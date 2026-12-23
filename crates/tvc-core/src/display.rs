@@ -1,5 +1,6 @@
 //! The displays attached to this PC, as the OS reports them (no DDC/CI needed), and their stable ids.
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -55,6 +56,8 @@ pub struct DisplayInfo {
     pub connection: Connection,
     /// The laptop's own panel: no DDC/CI, the OS sets its brightness.
     pub built_in: bool,
+    /// False when the connection never carries DDC/CI (DisplayLink, Miracast, virtual screens).
+    pub ddc: bool,
     /// The OS's address for it (device path, connector, display number).
     pub path: String,
 }
@@ -67,6 +70,7 @@ pub struct Found {
     pub name: String,
     pub connection: Connection,
     pub built_in: bool,
+    pub ddc: bool,
     pub path: String,
 }
 
@@ -103,9 +107,9 @@ pub fn identify(found: Vec<Found>) -> Vec<DisplayInfo> {
 
 /// Gives every display an id and a name of its own. The id is the EDID id plus a hash of the serial. Displays that
 /// still collide (same model, no serial) keep the id `known` has for their port (`path`); new ones get the first free
-/// number, in `path` order. External displays come first.
+/// number, in natural `path` order. External displays come first.
 pub fn identify_with(mut found: Vec<Found>, known: &mut BTreeMap<String, String>) -> Vec<DisplayInfo> {
-    found.sort_by(|a, b| (a.built_in, &a.path).cmp(&(b.built_in, &b.path)));
+    found.sort_by(|a, b| a.built_in.cmp(&b.built_in).then_with(|| natural_cmp(&a.path, &b.path)));
     let bases: Vec<String> = found
         .iter()
         .map(|f| {
@@ -141,7 +145,7 @@ pub fn identify_with(mut found: Vec<Found>, known: &mut BTreeMap<String, String>
                 (None, "") => format!("Display {}", f.edid_id),
                 (None, name) => name.into(),
             };
-            DisplayInfo { id, edid_id: f.edid_id, name, connection: f.connection, built_in: f.built_in, path: f.path }
+            DisplayInfo { id, edid_id: f.edid_id, name, connection: f.connection, built_in: f.built_in, ddc: f.ddc, path: f.path }
         })
         .collect();
     let mut totals: BTreeMap<String, usize> = BTreeMap::new();
@@ -155,6 +159,28 @@ pub fn identify_with(mut found: Vec<Found>, known: &mut BTreeMap<String, String>
         d.name = format!("{} ({n})", d.name);
     }
     displays
+}
+
+/// Compares runs of digits as numbers, so `DP-2` comes before `DP-10`.
+fn natural_cmp(a: &str, b: &str) -> Ordering {
+    let digits = |s: &str| s.len() - s.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let (mut x, mut y) = (a, b);
+    loop {
+        let (dx, dy) = (digits(x), digits(y));
+        let step = if dx > 0 && dy > 0 {
+            let (nx, ny) = (x[..dx].trim_start_matches('0'), y[..dy].trim_start_matches('0'));
+            (nx.len().cmp(&ny.len()).then_with(|| nx.cmp(ny)), dx, dy)
+        } else {
+            match (x.chars().next(), y.chars().next()) {
+                (Some(cx), Some(cy)) => (cx.cmp(&cy), cx.len_utf8(), cy.len_utf8()),
+                _ => return x.len().cmp(&y.len()).then_with(|| a.cmp(b)),
+            }
+        };
+        if step.0 != Ordering::Equal {
+            return step.0;
+        }
+        (x, y) = (&x[step.1..], &y[step.2..]);
+    }
 }
 
 fn fnv1a(text: &str) -> u32 {

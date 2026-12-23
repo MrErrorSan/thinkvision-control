@@ -795,7 +795,7 @@ fn a_gone_connection_is_not_retried_and_reconnects_at_once() {
 #[test]
 fn input_switch_is_skipped_when_already_there() {
     let (_dir, h) = connected();
-    let result = h.set(0x60, 0x11, false);
+    let result = h.set(0x60, 0x11, true);
     assert_eq!((result.kind, result.message.as_str()), (ResultKind::Ok, "Input → HDMI"));
     assert!(h.link.state().writes.is_empty());
 }
@@ -805,7 +805,7 @@ fn input_switch_writes_once_and_confirms_with_a_re_read() {
     let (_dir, h) = connected();
     let reads = h.link.state().reads.len();
 
-    let events = h.run(Command::Set { code: 0x60, value: 0x0F, confirmed: false, origin: Origin::Window });
+    let events = h.run(Command::Set { code: 0x60, value: 0x0F, confirmed: true, origin: Origin::Window });
 
     assert_eq!(results(&events)[0].message, "Input → DisplayPort");
     assert_eq!(values(&events), [(0x60, reading(0x0F, 49))]);
@@ -818,7 +818,7 @@ fn input_switch_reports_when_the_monitor_stayed() {
     let (_dir, h) = connected();
     h.link.state().ignored_writes.insert(0x60);
 
-    let result = h.set(0x60, 0x0F, false);
+    let result = h.set(0x60, 0x0F, true);
 
     assert_eq!((result.outcome, result.kind), (WriteOutcome::Blocked, ResultKind::Kept));
     assert_eq!(result.message, "The monitor stayed on HDMI");
@@ -832,7 +832,7 @@ fn input_switch_counts_a_silent_monitor_afterwards_as_done() {
     // This PC can't read the input at all, as when the monitor shows the other PC.
     link.script().read.insert(0x60, LinkError::Transient("no reply".into()));
 
-    let events = h.run(Command::Set { code: 0x60, value: 0x0F, confirmed: false, origin: Origin::Window });
+    let events = h.run(Command::Set { code: 0x60, value: 0x0F, confirmed: true, origin: Origin::Window });
 
     let result = &results(&events)[0];
     assert_eq!((result.kind, result.message.as_str()), (ResultKind::Ok, "Input → DisplayPort"));

@@ -22,6 +22,7 @@ pub fn backend(scene: &str) -> Backend {
         name: name.into(),
         connection,
         built_in,
+        ddc: true,
         path: format!("demo-{edid}-{serial}"),
     };
     let hp = found("HPN3469", "CNK1", "HP E243", Connection::Hdmi, false);

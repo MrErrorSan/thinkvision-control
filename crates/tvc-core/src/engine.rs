@@ -781,7 +781,7 @@ impl Worker {
         let def = self.controls.get(&code).cloned();
         let cached = self.cache.get(&code).copied();
         let max = cached.filter(|_| def.as_ref().is_some_and(|d| d.kind == ControlKind::Range)).map(|c| c.max);
-        let decision = safety::evaluate(def.as_ref(), &self.caps, code, value, max, confirmed);
+        let decision = safety::evaluate(def.as_ref(), &self.caps, code, value, max, confirmed, self.profiles.profile().verified);
         let def = match (decision.verdict, def) {
             (Verdict::Allow, Some(def)) => def,
             (Verdict::NeedsConfirmation, _) => {
@@ -918,7 +918,7 @@ impl Worker {
 
     fn evaluate_drag(&self, code: u8, value: u16) -> Option<u16> {
         let max = self.cache.get(&code).map(|c| c.max);
-        let d = safety::evaluate(self.controls.get(&code), &self.caps, code, value, max, false);
+        let d = safety::evaluate(self.controls.get(&code), &self.caps, code, value, max, false, self.profiles.profile().verified);
         (d.verdict == Verdict::Allow).then_some(d.value)
     }
 
@@ -1170,7 +1170,7 @@ impl Worker {
 }
 
 fn basic_capabilities(codes: impl IntoIterator<Item = u8>) -> MonitorCapabilities {
-    MonitorCapabilities { model: String::new(), vcp: codes.into_iter().map(|c| (c, None)).collect() }
+    MonitorCapabilities { vcp: codes.into_iter().map(|c| (c, None)).collect(), ..MonitorCapabilities::default() }
 }
 
 fn describe(def: &ControlDefinition, value: u16) -> String {

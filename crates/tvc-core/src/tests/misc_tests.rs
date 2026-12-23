@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use crate::fake::P32P20_CAPABILITIES;
 use crate::finder::{diff, snapshot_codes, CodeChange};
 use crate::mccs;
-use crate::profile::ProfileStore;
+use crate::profile::{ControlDefinition, ControlKind, ProfileStore, SafetyClass, Section};
 use crate::safety::{evaluate, Decision, Verdict};
 
 use super::TempDir;
@@ -14,7 +14,68 @@ fn eval(code: u8, value: u16, max: Option<u16>, confirmed: bool) -> Decision {
     let caps = mccs::parse(P32P20_CAPABILITIES).unwrap();
     let dir = TempDir::new();
     let controls = ProfileStore::new(dir.path(), "LEN62A2", "").resolve(&caps);
-    evaluate(controls.get(&code), &caps, code, value, max, confirmed)
+    evaluate(controls.get(&code), &caps, code, value, max, confirmed, true)
+}
+
+/// A write to a monitor resolved through `edid_id`'s profile, verified only when that profile is the model's own.
+fn eval_on(edid_id: &str, vcp: &str, code: u8, value: u16, confirmed: bool) -> Decision {
+    let caps = mccs::parse(&format!("(vcp({vcp}))")).unwrap();
+    let dir = TempDir::new();
+    let store = ProfileStore::new(dir.path(), edid_id, "");
+    let controls = store.resolve(&caps);
+    evaluate(controls.get(&code), &caps, code, value, None, confirmed, store.profile().verified)
+}
+
+fn normal(code: u8, name: &str) -> ControlDefinition {
+    ControlDefinition::new(code, name, ControlKind::Enum, Section::Advanced, SafetyClass::Normal,
+        BTreeMap::from([(1, "On".to_string()), (5, "Off".to_string())]))
+}
+
+#[test]
+fn osd_enable_and_power_stay_blocked_whatever_the_profile_says() {
+    let caps = mccs::parse(P32P20_CAPABILITIES).unwrap();
+    for verified in [true, false] {
+        let d = evaluate(Some(&normal(0xD6, "Power")), &caps, 0xD6, 5, None, true, verified);
+        assert_eq!((d.verdict, d.message.as_str()), (Verdict::Block, "Power is never written."));
+        let d = evaluate(Some(&normal(0xCA, "OSD")), &caps, 0xCA, 1, None, true, verified);
+        assert_eq!((d.verdict, d.message.as_str()), (Verdict::Block, "OSD is never written."));
+    }
+}
+
+#[test]
+fn unnamed_vendor_codes_are_blocked_on_unverified_monitors() {
+    let unknown = "Unknown setting — identify it with the finder first.";
+    let d = eval_on("XYZ0001", "10 E0(00 01)", 0xE0, 1, true);
+    assert_eq!((d.verdict, d.message.as_str()), (Verdict::Block, unknown));
+    let caps = mccs::parse("(vcp(10 E0(00 01)))").unwrap();
+    let d = evaluate(None, &caps, 0xE0, 1, None, true, false);
+    assert_eq!((d.verdict, d.message.as_str()), (Verdict::Block, unknown));
+    // Named by the user (or a profile), it may be written.
+    assert_eq!(evaluate(Some(&normal(0xE0, "Eco")), &caps, 0xE0, 1, None, true, false).verdict, Verdict::Allow);
+}
+
+#[test]
+fn enum_without_values_is_blocked_on_unverified_monitors() {
+    let d = eval_on("XYZ0001", "10 14 60(11 0F)", 0x14, 0x0B, false);
+    assert_eq!((d.verdict, d.message.as_str()), (Verdict::Block, "The monitor lists no values for Colour mode."));
+    let d = eval_on("LEN62A2", "10 14 60(11 0F)", 0x14, 0x0B, false);
+    assert_eq!((d.verdict, d.value), (Verdict::Allow, 0x0B));
+}
+
+#[test]
+fn input_switch_needs_confirmation() {
+    let d = eval(0x60, 0x31, None, false);
+    assert_eq!((d.verdict, d.message.as_str()), (Verdict::NeedsConfirmation, "Change Input?"));
+    assert_eq!(eval_on("XYZ0001", "60(11 0F)", 0x60, 0x0F, false).verdict, Verdict::NeedsConfirmation);
+    assert_eq!(eval_on("XYZ0001", "60(11 0F)", 0x60, 0x0F, true).verdict, Verdict::Allow);
+}
+
+/// Decision 2: factory reset stays allowed on any monitor whose capability list names it, after confirmation.
+#[test]
+fn factory_reset_stays_allowed_after_confirmation_on_unverified_monitors() {
+    assert_eq!(eval_on("XYZ0001", "04 10", 0x04, 1, false).verdict, Verdict::NeedsConfirmation);
+    assert_eq!(eval_on("XYZ0001", "04 10", 0x04, 1, true).verdict, Verdict::Allow);
+    assert_eq!(eval_on("XYZ0001", "10", 0x04, 1, true).verdict, Verdict::Block);
 }
 
 #[test]
@@ -65,8 +126,8 @@ fn unsupported_code_is_blocked() {
 }
 
 #[test]
-fn valid_input_is_allowed() {
-    assert_eq!(eval(0x60, 0x31, None, false).verdict, Verdict::Allow);
+fn confirmed_valid_input_is_allowed() {
+    assert_eq!(eval(0x60, 0x31, None, true).verdict, Verdict::Allow);
 }
 
 #[test]

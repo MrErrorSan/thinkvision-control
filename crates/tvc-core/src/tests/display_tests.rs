@@ -12,7 +12,7 @@ use crate::profile::{ControlDefinition, ControlKind, SafetyClass, Section, P32P2
 use crate::store::{display_dir, DisplaySettings, Preset, Settings, SettingsStore, Target};
 
 fn found(edid_id: &str, serial: Option<&str>, name: &str, path: &str, built_in: bool) -> Found {
-    Found { edid_id: edid_id.into(), serial: serial.map(Into::into), name: name.into(), connection: Connection::Hdmi, built_in, path: path.into() }
+    Found { edid_id: edid_id.into(), serial: serial.map(Into::into), name: name.into(), connection: Connection::Hdmi, built_in, ddc: true, path: path.into() }
 }
 
 /// An engine for an HP E243, which has no profile of its own.
@@ -60,6 +60,24 @@ fn identical_displays_keep_their_ids_when_one_is_unplugged() {
     assert_eq!((ids(&mut known, &["a"]), ids(&mut known, &["c"])), (vec!["HPN3469".into()], vec!["HPN3469".into()]));
     // Another model on a remembered port gets its own id.
     assert_eq!(identify_with(vec![found("DEL41D9", None, "", "a", false)], &mut known)[0].id, "DEL41D9");
+}
+
+/// Identical monitors are numbered in port order, and DP-2 comes before DP-10.
+#[test]
+fn identical_displays_are_numbered_in_natural_port_order() {
+    let twin = |path| found("HPN3469", None, "HP E243", path, false);
+    let d = identify_with(vec![twin("/sys/class/drm/card0-DP-10"), twin("/sys/class/drm/card0-DP-2")], &mut BTreeMap::new());
+    assert_eq!((d[0].path.as_str(), d[0].id.as_str()), ("/sys/class/drm/card0-DP-2", "HPN3469"));
+    assert_eq!((d[1].path.as_str(), d[1].id.as_str()), ("/sys/class/drm/card0-DP-10", "HPN3469-2"));
+}
+
+/// A connection that never carries DDC/CI (DisplayLink, Miracast) says so on the display.
+#[test]
+fn the_no_ddc_flag_reaches_the_display() {
+    let mut f = found("DEL41D9", None, "", "a", false);
+    f.ddc = false;
+    assert!(!identify_with(vec![f], &mut BTreeMap::new())[0].ddc);
+    assert!(identify_with(vec![found("DEL41D9", None, "", "a", false)], &mut BTreeMap::new())[0].ddc);
 }
 
 /// Night at brightness 0 made a new monitor look broken; Day should be how the user already has it.

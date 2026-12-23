@@ -1,5 +1,5 @@
-//! DDC/CI over the kernel's i2c-dev nodes. Displays come from `/sys/class/drm`; the bus is the one whose
-//! EDID at 0x50 is the connector's. Then it talks
+//! DDC/CI over the kernel's i2c-dev nodes. Displays come from `/sys/class/drm`; the bus is the connector's own when
+//! the kernel names it, else the one whose EDID at 0x50 is the connector's (NVIDIA names none). Then it talks
 //! MCCS at 0x37 with plain write/read. Each write–sleep–read sequence holds an advisory `flock` on the device file (what
 //! ddcutil 2.x locks too), so cooperating DDC clients don't interleave on the bus.
 
@@ -13,16 +13,15 @@ use std::time::{Duration, Instant};
 use tvc_core::display::Found;
 use tvc_core::link::{LinkError, LinkFailure, MonitorLink, VcpReading};
 
-use super::{bus_name, candidate_buses, connector, is_ignorable_adapter};
-use crate::{ascii, edid, not_connected, packet};
+use super::{bus_name, candidate_buses, connector, is_ignorable_adapter, writes_once};
+use crate::{edid, not_connected, packet};
 
 const REPLY_DELAY: Duration = Duration::from_millis(50); // spec minimum is 40 ms between request and reply
 const RETRY_GAP: Duration = Duration::from_millis(50);
 const READ_ATTEMPTS: u32 = 10; // ddcutil's write-read default
-const WRITE_ATTEMPTS: u32 = 4; // ddcutil's write-only default
+const WRITE_ATTEMPTS: u32 = 4; // ddcutil's write-only default; 1 for `writes_once` codes
 const FRAGMENT_ATTEMPTS: u32 = 8; // ddcutil's multi-part default
 const PROBE_ATTEMPTS: u32 = 3;
-const MAX_CAPABILITIES_LEN: usize = 1024;
 const LOCK_TIMEOUT: Duration = Duration::from_secs(2);
 const PROBE_CODE: u8 = 0x10; // brightness: every MCCS monitor answers it
 const EDID_ADDRESS: u16 = 0x50;
@@ -68,7 +67,18 @@ impl MonitorLink for I2cLink {
         };
         let connector = Path::new(&display.path);
         let Some(wanted) = connector_edid(connector) else { return Err(LinkFailure::NotFound) };
-        let own = connector_bus(connector);
+
+        // The kernel ties the connector to its bus: bind to that one.
+        if let Some(path) = connector_bus(connector).map(|bus| format!("/dev/{bus}")) {
+            match open_fresh(&path) {
+                Ok(file) => {
+                    self.held = Some(Bus { file, path });
+                    return Ok(());
+                }
+                Err(e) if is_permission(errno_of(&e)) => return Err(LinkFailure::PermissionDenied),
+                Err(_) => {} // no node for it: look for the EDID on every bus
+            }
+        }
 
         let nodes = device_nodes();
         if nodes.is_empty() {
@@ -91,17 +101,12 @@ impl MonitorLink for I2cLink {
             }
         }
 
-        // Two identical monitors can have the same EDID: the connector's own bus tells them apart.
-        if let Some(own) = own.and_then(|own| matches.iter().find(|b| bus_name(b) == own).cloned()) {
-            matches = vec![own];
-        }
-
         // Behind an MST hub the same EDID can show up on more than one bus while only one carries DDC/CI:
         // keep the first that answers a brightness read, else the first that opened.
         let mut opened = Vec::new();
         let mut chosen = None;
         for path in &matches {
-            let file = match open_rw(path) {
+            let file = match open_fresh(path) {
                 Ok(f) => f,
                 Err(e) => {
                     permission_denied |= is_permission(errno_of(&e));
@@ -149,6 +154,7 @@ fn read_vcp(bus: &Bus, code: u8) -> Result<VcpReading, LinkError> {
     let mut reply = [0u8; packet::VCP_REPLY_LEN];
     let mut last_errno = 0;
     let mut last_error = String::from("no valid reply");
+    let mut nulls = packet::NullReplies::default();
     {
         let _lock = lock(bus)?;
         for attempt in 1..=READ_ATTEMPTS {
@@ -169,6 +175,9 @@ fn read_vcp(bus: &Bus, code: u8) -> Result<VcpReading, LinkError> {
             if packet::is_unsupported_reply(&reply, code) {
                 return Err(LinkError::Unsupported(format!("VCP 0x{code:02X} is not supported by the monitor")));
             }
+            if nulls.limit_reached(&reply) {
+                return Err(LinkError::Unsupported(format!("VCP 0x{code:02X}: the monitor sends only null replies")));
+            }
             last_error = format!("invalid reply {}", hex(&reply));
         }
     }
@@ -181,10 +190,11 @@ fn read_vcp(bus: &Bus, code: u8) -> Result<VcpReading, LinkError> {
 fn write_vcp(bus: &Bus, code: u8, value: u16) -> Result<(), LinkError> {
     // No sleep after the write: the engine's post-write settle covers it.
     let request = request(&packet::set_vcp(code, value, true));
+    let attempts = if writes_once(code) { 1 } else { WRITE_ATTEMPTS };
     let mut last_errno = 0;
     {
         let _lock = lock(bus)?;
-        for attempt in 1..=WRITE_ATTEMPTS {
+        for attempt in 1..=attempts {
             if attempt > 1 {
                 sleep(RETRY_GAP);
             }
@@ -202,7 +212,7 @@ fn write_vcp(bus: &Bus, code: u8, value: u16) -> Result<(), LinkError> {
     }
     Err(fail(
         format!(
-            "Set VCP 0x{code:02X}={value} on {} failed after {WRITE_ATTEMPTS} attempts ({})",
+            "Set VCP 0x{code:02X}={value} on {} failed after {attempts} attempt(s) ({})",
             bus.path,
             describe(last_errno)
         ),
@@ -211,10 +221,10 @@ fn write_vcp(bus: &Bus, code: u8, value: u16) -> Result<(), LinkError> {
 }
 
 fn read_capabilities(bus: &Bus) -> Result<String, LinkError> {
-    let mut text = Vec::new();
+    let mut text = packet::CapabilitiesText::default();
     let mut reply = [0u8; packet::FRAGMENT_REPLY_LEN];
-    while text.len() < MAX_CAPABILITIES_LEN {
-        let offset = text.len() as u16;
+    loop {
+        let offset = text.next_offset().map_err(|e| LinkError::Transient(format!("{e} on {}", bus.path)))?;
         let request = request(&packet::capabilities_request(offset, true));
         let mut last_errno = 0;
         let mut last_error = String::from("no valid reply");
@@ -251,13 +261,11 @@ fn read_capabilities(bus: &Bus) -> Result<String, LinkError> {
                 last_errno,
             ));
         };
-        if fragment.is_empty() {
-            break;
+        if text.add(&fragment) {
+            return Ok(text.finish());
         }
-        text.extend_from_slice(&fragment);
         sleep(RETRY_GAP); // inter-command gap between fragments (the engine only spaces whole operations)
     }
-    Ok(ascii(&text).trim_end_matches('\0').to_owned())
 }
 
 /// Does the bus answer a Get VCP brightness? Used only to choose between buses with the same EDID.
@@ -357,15 +365,20 @@ fn lock(bus: &Bus) -> Result<BusLock<'_>, LinkError> {
     }
 }
 
-/// Reads the 128-byte EDID base block at 0x50: `I2C_SLAVE 0x50`, write offset `00`, read 128. `Ok(None)` on a short
-/// read; `Err(errno)` when a call fails.
+/// Reads the 128-byte EDID base block at 0x50: `I2C_SLAVE 0x50`, write offset `00`, read 128, once more when it is
+/// short or fails its checksum. `Ok(None)` when it still does; `Err(errno)` when a call fails.
 fn read_edid(device: &str) -> Result<Option<Vec<u8>>, i32> {
-    let file = open_rw(device).map_err(|e| errno_of(&e))?;
-    set_slave(&file, EDID_ADDRESS)?;
-    write_all(&file, &[0x00])?;
-    let mut data = vec![0u8; EDID_LEN];
-    let read = (&file).read(&mut data).map_err(|e| errno_of(&e))?;
-    Ok((read == EDID_LEN).then_some(data))
+    let file = open_fresh(device).map_err(|e| errno_of(&e))?;
+    for _ in 0..2 {
+        set_slave(&file, EDID_ADDRESS)?;
+        write_all(&file, &[0x00])?;
+        let mut data = vec![0u8; EDID_LEN];
+        let read = (&file).read(&mut data).map_err(|e| errno_of(&e))?;
+        if read == EDID_LEN && edid::checksum_ok(&data) {
+            return Ok(Some(data));
+        }
+    }
+    Ok(None)
 }
 
 // ----- discovery -----
@@ -388,6 +401,7 @@ pub(crate) fn find() -> Vec<Found> {
                 name: edid::name(&data).unwrap_or_default(),
                 connection,
                 built_in,
+                ddc: true,
                 path: path.to_str()?.to_owned(),
             })
         })
@@ -433,6 +447,28 @@ fn drm_ddc_links() -> Vec<String> {
 fn adapter_name(device: &str) -> String {
     let path = Path::new("/sys/bus/i2c/devices").join(bus_name(device)).join("name");
     fs::read_to_string(path).map(|s| s.trim().to_owned()).unwrap_or_default()
+}
+
+/// Opens the node; a permission error on a node created in the last 10 s (a dock just plugged in) is retried for up to
+/// 2 s, since the hotplug event can arrive before udev has given the session its ACL.
+fn open_fresh(path: &str) -> io::Result<File> {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        match open_rw(path) {
+            Err(e) if is_permission(errno_of(&e)) && is_new_node(path) && Instant::now() < deadline => {
+                sleep(Duration::from_millis(250));
+            }
+            other => return other,
+        }
+    }
+}
+
+/// The node's inode changed (created, or its ACL set) less than 10 s ago.
+fn is_new_node(path: &str) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(meta) = fs::metadata(path) else { return false };
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    now.saturating_sub(u64::try_from(meta.ctime()).unwrap_or(0)) < 10
 }
 
 // ----- errno helpers -----

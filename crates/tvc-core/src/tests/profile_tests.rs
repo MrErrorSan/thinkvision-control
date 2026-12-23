@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use crate::display::{Connection, DisplayInfo};
 use crate::fake::P32P20_CAPABILITIES;
 use crate::mccs::{self, MonitorCapabilities};
 use crate::profile::{ControlDefinition, ControlKind, Group, ProfileStore, SafetyClass, Section};
@@ -28,6 +29,8 @@ fn parses_real_p32p20_string() {
     assert!(caps.allows_value(0x10, 87));
     assert!(!caps.allows_value(0x60, 0x111));
     assert_eq!(caps.firmware().as_deref(), Some("LB1.2"));
+    assert!(caps.warnings.is_empty(), "{:?}", caps.warnings);
+    assert!(caps.writable.is_empty());
 }
 
 #[test]
@@ -39,10 +42,13 @@ fn parses_tokens_without_spaces() {
 }
 
 #[test]
-fn missing_vcp_section_or_bad_syntax_is_an_error() {
+fn missing_vcp_section_is_an_error_and_bad_syntax_is_skipped() {
     assert!(mccs::parse("(prot(monitor)type(LCD))").is_err());
-    assert!(mccs::parse("(vcp(10 12(01)").is_err());
-    assert!(mccs::parse("(vcp(10 1G))").is_err());
+    let unclosed = mccs::parse("(vcp(10 12(01)").unwrap();
+    assert_eq!((codes(&unclosed), unclosed.warnings.len()), (vec![0x10, 0x12], 1));
+    let bad = mccs::parse("(vcp(10 1G))").unwrap();
+    assert_eq!((codes(&bad), bad.warnings.len()), (vec![0x10], 1));
+    assert!(mccs::parse("(vcp(1G))").is_err());
     // "vcp(" inside another name or nested deeper doesn't count.
     assert!(mccs::parse("(xvcp(10))").is_err());
     assert!(mccs::parse("(a(b(vcp(10))))").is_err());
@@ -51,9 +57,72 @@ fn missing_vcp_section_or_bad_syntax_is_an_error() {
 /// Newer HP monitors list codes inside codes. One list the app can't read must not cost the monitor its other controls.
 #[test]
 fn an_unreadable_list_only_loses_its_own_code() {
-    let caps = mccs::parse("(prot(monitor)vcp(10 12 60(0F 11) DC(00(01 02) 04) E9(1 2) CC(02 03)))").unwrap();
-    assert_eq!(caps.vcp.keys().copied().collect::<Vec<_>>(), [0x10, 0x12, 0x60, 0xCC]);
+    let caps = mccs::parse("(prot(monitor)vcp(10 12 60(0F 11) DC(00(01)(02) 04) E9(1G 2) CC(02 03)))").unwrap();
+    assert_eq!(codes(&caps), [0x10, 0x12, 0x60, 0xCC]);
     assert_eq!(mccs::parse("(vcp(vcp(10 60(01 11))))").unwrap().vcp[&0x60], Some(vec![0x01, 0x11]));
+}
+
+/// The P40w-20 nests a list inside F7 and lists 0x60 twice.
+const P40W20_CAPABILITIES: &str = concat!(
+    "(prot(monitor)type(LCD)model(P40w-20)cmds(01 02 03 07 0C E3 F3)vcp(02 04 05 08 10 12 14(01 05 06 08 0B) 16 18 ",
+    "1A 52 60(0F 11 12 1B 31 FF) 62 6C 6E 70 86(01 02 05 0B) 87 8D(01 02) AC AE B2 B6 C0 C6 C8 C9 CA(01 02) ",
+    "CC(02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 12 14 16 17 1A 1E 1F 20 24) D6(01 04 05) DC(00 01 02 03 05 08 0B) DF ",
+    "E0(00 01 02) E9 EA EC F7(04 07 08 12 14(00 02 03) 15 17) 60(0F 11 12 1B 31))mswhql(1)asset_eep(40)mccs_ver(2.2))",
+);
+
+fn codes(caps: &MonitorCapabilities) -> Vec<u8> {
+    caps.vcp.keys().copied().collect()
+}
+
+#[test]
+fn nested_list_keeps_f7_on_the_p40w20() {
+    let caps = mccs::parse(P40W20_CAPABILITIES).unwrap();
+    assert_eq!(caps.model, "P40w-20");
+    assert_eq!(caps.mccs_ver, "2.2");
+    assert_eq!(caps.vcp[&0xF7], Some(vec![0x04, 0x07, 0x08, 0x12, 0x14, 0x15, 0x17]));
+    assert!(caps.warnings.is_empty(), "{:?}", caps.warnings);
+}
+
+#[test]
+fn second_input_list_narrows_what_may_be_written() {
+    let caps = mccs::parse("(vcp(60(0F 11 FF) 60(0F 12)))").unwrap();
+    assert_eq!(caps.vcp[&0x60], Some(vec![0x0F, 0x11, 0x12]));
+    assert!(caps.allows_value(0x60, 0x0F));
+    assert!(!caps.allows_value(0x60, 0x11));
+    assert!(!caps.allows_value(0x60, 0x12));
+    assert!(!caps.allows_value(0x60, 0xFF));
+
+    let p40 = mccs::parse(P40W20_CAPABILITIES).unwrap();
+    assert_eq!(p40.vcp[&0x60], Some(vec![0x0F, 0x11, 0x12, 0x1B, 0x31]));
+    assert!(p40.allows_value(0x60, 0x1B));
+}
+
+#[test]
+fn ff_is_never_an_input() {
+    assert_eq!(mccs::parse("(vcp(60(0F FF)))").unwrap().vcp[&0x60], Some(vec![0x0F]));
+}
+
+#[test]
+fn one_odd_token_costs_only_its_entry() {
+    let three = mccs::parse("(vcp(10 60(011)))").unwrap();
+    assert_eq!((codes(&three), three.warnings.len()), (vec![0x10], 1));
+    assert_eq!(codes(&mccs::parse("(vcp(10 12\0 14))").unwrap()), [0x10, 0x12, 0x14]);
+    assert_eq!(codes(&mccs::parse("(prot(monitor)vcp (10 12))").unwrap()), [0x10, 0x12]);
+    let model = mccs::parse("(prot(monitor)vcp(10 12)model(P40w").unwrap();
+    assert_eq!((model.model.as_str(), model.warnings.len()), ("", 1));
+    assert_eq!(mccs::parse("(vcp(60(1 3 F)))").unwrap().vcp[&0x60], Some(vec![0x01, 0x03, 0x0F]));
+}
+
+#[test]
+fn warning_positions_count_from_the_whole_string() {
+    let s = "(prot(monitor)type(LCD)vcp(10 1G))";
+    let at = format!("position {}", s.find("1G").unwrap());
+    assert!(mccs::parse(s).unwrap().warnings.iter().any(|w| w.contains(&at)));
+}
+
+#[test]
+fn vcpname_is_read() {
+    assert_eq!(mccs::parse("(vcp(E0)vcpname(E0(Over Drive)))").unwrap().names[&0xE0], "Over Drive");
 }
 
 #[test]
@@ -172,6 +241,19 @@ fn brand_files_leave_risky_codes_alone() {
             assert!(control["values"].as_object().unwrap().len() > 1, "{} {code}", file["brand"]);
         }
     }
+}
+
+/// Only a model's own profile unlocks value-less Enums, unnamed vendor codes and the firmware text.
+#[test]
+fn only_an_own_model_profile_is_verified() {
+    let dir = TempDir::new();
+    assert!(ProfileStore::new(dir.path(), "len62a2", "").profile().verified);
+    assert!(!ProfileStore::new(dir.path(), "LEN0001", "Other").profile().verified);
+    assert!(!ProfileStore::new(dir.path(), "DEL41D9", "DELL U2723QE").profile().verified);
+    assert!(!ProfileStore::new(dir.path(), "XYZ0001", "X").profile().verified);
+    let panel = DisplayInfo { id: "a".into(), edid_id: "LEN62A2".into(), name: String::new(), connection: Connection::Unknown,
+        built_in: true, ddc: false, path: String::new() };
+    assert!(!ProfileStore::for_display(dir.path(), &panel).profile().verified);
 }
 
 #[test]

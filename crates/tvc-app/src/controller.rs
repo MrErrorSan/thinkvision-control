@@ -437,7 +437,9 @@ impl Controller {
             let wires = self.wires.clone();
             let watcher = platform::monitor_events::watch(move |event| {
                 let power = match event {
+                    #[cfg(any(windows, target_os = "macos"))]
                     SystemEvent::DisplayOff => Some(PowerState::DisplayOff),
+                    #[cfg(any(windows, target_os = "macos"))]
                     SystemEvent::DisplayOn => Some(PowerState::DisplayOn),
                     SystemEvent::Locked => Some(PowerState::Locked),
                     SystemEvent::Unlocked => Some(PowerState::Unlocked),
@@ -480,18 +482,26 @@ impl Controller {
 
     fn on_system_event(self: &Rc<Self>, event: SystemEvent) {
         match event {
+            #[cfg(windows)]
             SystemEvent::ThemeChanged => self.update_tray(),
+            #[cfg(windows)]
             SystemEvent::SessionEnding => {
                 log::write("Closing: Windows asked (sign-out, shutdown or an installer)");
                 self.quit();
             }
-            SystemEvent::DisplayOff | SystemEvent::Locked | SystemEvent::Suspending => {}
-            SystemEvent::DisplayChanged | SystemEvent::DisplayOn | SystemEvent::Unlocked | SystemEvent::Resumed => {
-                self.scan_unless_asleep();
-                for delay in SCAN_AGAIN {
-                    slint::Timer::single_shot(delay, || with(|c| c.scan_unless_asleep()));
-                }
-            }
+            #[cfg(any(windows, target_os = "macos"))]
+            SystemEvent::DisplayOff => {}
+            SystemEvent::Locked | SystemEvent::Suspending => {}
+            #[cfg(any(windows, target_os = "macos"))]
+            SystemEvent::DisplayOn => self.scan_after_wake(),
+            SystemEvent::DisplayChanged | SystemEvent::Unlocked | SystemEvent::Resumed => self.scan_after_wake(),
+        }
+    }
+
+    fn scan_after_wake(&self) {
+        self.scan_unless_asleep();
+        for delay in SCAN_AGAIN {
+            slint::Timer::single_shot(delay, || with(|c| c.scan_unless_asleep()));
         }
     }
 
@@ -751,7 +761,8 @@ impl Controller {
     fn switch_to_me(&self, targets: Vec<usize>, origin: Origin) {
         platform::wake::nudge();
         self.act(targets, origin, |st, d| match st.this_pc(d) {
-            Some(code) => Ok(Command::Set { code: INPUT, value: code.into(), confirmed: false, origin }),
+            // Shortcut, link or command line: asked for on purpose.
+            Some(code) => Ok(Command::Set { code: INPUT, value: code.into(), confirmed: true, origin }),
             None if d.def(INPUT).is_none() => Err(format!("{} has no input to switch", d.info.name)),
             None => Err(format!("Choose this PC's input for {} in Settings first", d.info.name)),
         });
@@ -760,7 +771,7 @@ impl Controller {
     fn switch_input(&self, targets: Vec<usize>, kind: &str, origin: Origin) {
         platform::wake::nudge();
         self.act(targets, origin, |_, d| match view::inputs(d).into_iter().find(|i| i.kind == kind) {
-            Some(i) => Ok(Command::Set { code: INPUT, value: i.code.into(), confirmed: false, origin }),
+            Some(i) => Ok(Command::Set { code: INPUT, value: i.code.into(), confirmed: true, origin }),
             None => {
                 let name = match kind {
                     "hdmi" => "HDMI",
@@ -1367,7 +1378,8 @@ impl Controller {
         let Some(d) = st.displays.get(i).filter(|d| d.ready() && d.value(INPUT) != Some(code)) else { return };
         let set = move |c: &Rc<Controller>| {
             platform::wake::nudge();
-            c.send(i, Command::Set { code: INPUT, value: code, confirmed: false, origin: Origin::Window });
+            // Confirmed by the dialog below, or this PC's own input.
+            c.send(i, Command::Set { code: INPUT, value: code, confirmed: true, origin: Origin::Window });
         };
         if st.this_pc(d).map(u16::from) == Some(code) {
             drop(st);
@@ -1546,7 +1558,7 @@ impl Controller {
         for i in st.shown_displays() {
             let d = &st.displays[i];
             if let Some(value) = st.this_pc(d).map(u16::from).filter(|v| d.ready() && d.value(INPUT) != Some(*v)) {
-                self.send(i, Command::Set { code: INPUT, value, confirmed: false, origin: Origin::Window });
+                self.send(i, Command::Set { code: INPUT, value, confirmed: true, origin: Origin::Window });
             }
         }
     }

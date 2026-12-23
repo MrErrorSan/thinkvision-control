@@ -3,11 +3,23 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-/// Parsed capability string. A `None` value list means the code is continuous (0..max).
+const INPUT: u8 = 0x60;
+
+/// Parsed capability string. A `None` value list means the code is advertised without one (continuous: 0..max).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MonitorCapabilities {
     pub model: String,
+    /// `vcp(...)`: every advertised code with its top-level values, for display. A code advertised more than once
+    /// holds the union of its lists. 0x60 never lists FF.
     pub vcp: BTreeMap<u8, Option<Vec<u8>>>,
+    /// Values a code advertised more than once may be written with: those present in every occurrence.
+    pub writable: BTreeMap<u8, Vec<u8>>,
+    /// `vcpname(...)`: names the monitor gives its own codes.
+    pub names: BTreeMap<u8, String>,
+    /// `mccs_ver(...)`, e.g. "2.2"; empty when absent.
+    pub mccs_ver: String,
+    /// What the parser skipped, one line each; empty when the string parsed cleanly.
+    pub warnings: Vec<String>,
 }
 
 impl MonitorCapabilities {
@@ -15,11 +27,15 @@ impl MonitorCapabilities {
         self.vcp.contains_key(&code)
     }
 
+    /// Whether the capability string permits writing `value` to `code`. A code advertised without a value list
+    /// permits any value; whether that is safe for an Enum code is the safety layer's decision.
     pub fn allows_value(&self, code: u8, value: u16) -> bool {
-        match self.vcp.get(&code) {
-            None => false,
-            Some(None) => true,
-            Some(Some(values)) => u8::try_from(value).is_ok_and(|v| values.contains(&v)),
+        let Ok(v) = u8::try_from(value) else { return self.vcp.get(&code) == Some(&None) };
+        match (self.writable.get(&code), self.vcp.get(&code)) {
+            (_, None) => false,
+            (Some(values), _) => values.contains(&v),
+            (None, Some(None)) => true,
+            (None, Some(Some(values))) => values.contains(&v),
         }
     }
 
@@ -31,7 +47,7 @@ impl MonitorCapabilities {
     }
 }
 
-/// The capability string has no parsable `vcp(...)` section.
+/// The capability string has no usable `vcp(...)` section.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParseError(pub String);
 
@@ -43,38 +59,152 @@ impl fmt::Display for ParseError {
 
 impl std::error::Error for ParseError {}
 
+/// Parses a capability string. Broken sections and broken `vcp` entries are skipped, listed in `warnings` and logged;
+/// only a string with no usable `vcp` entry is an error. Positions in messages count from the start of the string.
 pub fn parse(capabilities: &str) -> Result<MonitorCapabilities, ParseError> {
     let s = capabilities.as_bytes();
-    let vcp = find_section(s, b"vcp")?.ok_or_else(|| ParseError("Capability string has no vcp(...) section.".into()))?;
-    let vcp = find_section(vcp, b"vcp")?.unwrap_or(vcp); // written twice on some
-    let model = find_section(s, b"model")?
-        .map(|m| String::from_utf8_lossy(m).trim().to_string())
-        .unwrap_or_default();
-    Ok(MonitorCapabilities { model, vcp: parse_vcp(vcp)? })
-}
-
-/// Contents of the first `name(...)` at depth 0 or inside the outer wrapper.
-fn find_section<'a>(s: &'a [u8], name: &[u8]) -> Result<Option<&'a [u8]>, ParseError> {
-    let mut depth = 0i32;
-    for i in 0..s.len() {
-        if depth <= 1
-            && s[i..].starts_with(name)
-            && s.get(i + name.len()) == Some(&b'(')
-            && (i == 0 || !s[i - 1].is_ascii_alphanumeric())
-        {
-            let open = i + name.len();
-            return Ok(Some(&s[open + 1..matching_close(s, open)?]));
-        }
-        match s[i] {
-            b'(' => depth += 1,
-            b')' => depth -= 1,
-            _ => {}
-        }
+    let mut caps = MonitorCapabilities::default();
+    let mut entries = Vec::new();
+    for (open, close) in find_sections(s, b"vcp") {
+        let (open, close) = inner_vcp(s, open).unwrap_or((open, close)); // written twice on some
+        let end = close.unwrap_or_else(|| {
+            caps.warnings.push(format!("vcp(...) at position {open} is not closed; read to the end of the string."));
+            s.len()
+        });
+        parse_vcp(s, open + 1, end, &mut entries, &mut caps.warnings);
     }
-    Ok(None)
+    if entries.is_empty() {
+        return Err(ParseError("Capability string has no vcp(...) section with a usable entry.".into()));
+    }
+    merge(&mut caps, entries);
+    caps.model = text_section(s, b"model", &mut caps.warnings);
+    caps.mccs_ver = text_section(s, b"mccs_ver", &mut caps.warnings);
+    if let Some(contents) = section(s, b"vcpname", &mut caps.warnings) {
+        caps.names = parse_names(s, contents, &mut caps.warnings);
+    }
+    for warning in &caps.warnings {
+        crate::log::write(&format!("Capability string: {warning}"));
+    }
+    Ok(caps)
 }
 
-fn matching_close(s: &[u8], open: usize) -> Result<usize, ParseError> {
+/// `vcp(vcp(...))`: the inner section, when the outer one holds nothing else before it.
+fn inner_vcp(s: &[u8], open: usize) -> Option<(usize, Option<usize>)> {
+    let mut i = open + 1;
+    skip_separators(s, &mut i, s.len());
+    let inner = name_at(s, i, b"vcp")?;
+    Some((inner, matching_close(s, inner)))
+}
+
+/// One `vcp` entry as written: its code and top-level values (a value's sub-list, as in the P40w-20's
+/// `F7(... 14(00 02 03) ...)`, is dropped).
+struct Entry {
+    code: u8,
+    values: Option<Vec<u8>>,
+}
+
+/// A value in a list; `nested` once a sub-list followed it (a second one is an error).
+struct Value {
+    value: u8,
+    nested: bool,
+}
+
+/// Folds the entries into `vcp` and `writable`.
+fn merge(caps: &mut MonitorCapabilities, entries: Vec<Entry>) {
+    let mut by_code: BTreeMap<u8, Vec<Entry>> = BTreeMap::new();
+    for e in entries {
+        by_code.entry(e.code).or_default().push(e);
+    }
+    for (code, mut list) in by_code {
+        let strip_ff = |v: &mut Vec<u8>| if code == INPUT { v.retain(|&b| b != 0xFF) };
+        if list.len() == 1 {
+            let mut values = list.pop().and_then(|e| e.values);
+            if let Some(v) = values.as_mut() {
+                strip_ff(v);
+            }
+            caps.vcp.insert(code, values);
+            continue;
+        }
+        // An occurrence without a list neither widens nor narrows the others.
+        let lists: Vec<&Vec<u8>> = list.iter().filter_map(|e| e.values.as_ref()).collect();
+        if lists.is_empty() {
+            caps.vcp.insert(code, None);
+            continue;
+        }
+        let mut union: Vec<u8> = Vec::new();
+        for &v in lists.iter().copied().flatten() {
+            if !union.contains(&v) {
+                union.push(v);
+            }
+        }
+        let mut common: Vec<u8> = union.iter().copied().filter(|v| lists.iter().all(|l| l.contains(v))).collect();
+        strip_ff(&mut union);
+        strip_ff(&mut common);
+        caps.vcp.insert(code, Some(union));
+        caps.writable.insert(code, common);
+    }
+}
+
+/// Byte range of a section's contents, between its parentheses.
+struct Contents {
+    start: usize,
+    end: usize,
+}
+
+/// Every `name(...)` (or `name (...)`) at depth 0 or inside the outer wrapper, as (index of `(`, index of its `)`).
+/// When there is none and the parentheses don't balance, an earlier section may have swallowed it, so the first one
+/// at any depth counts.
+fn find_sections(s: &[u8], name: &[u8]) -> Vec<(usize, Option<usize>)> {
+    let found = |any_depth: bool| {
+        let mut depth = 0i32;
+        let mut found = Vec::new();
+        for i in 0..s.len() {
+            if let Some(open) = name_at(s, i, name).filter(|_| any_depth || depth <= 1) {
+                found.push((open, matching_close(s, open)));
+                if any_depth {
+                    break;
+                }
+            }
+            match s[i] {
+                b'(' => depth += 1,
+                b')' => depth -= 1,
+                _ => {}
+            }
+        }
+        found
+    };
+    let at_top = found(false);
+    let balanced = s.iter().filter(|&&c| c == b'(').count() == s.iter().filter(|&&c| c == b')').count();
+    if at_top.is_empty() && !balanced { found(true) } else { at_top }
+}
+
+/// The index of the `(` when `name(` or `name (` starts at `i` and isn't the tail of a longer word.
+fn name_at(s: &[u8], i: usize, name: &[u8]) -> Option<usize> {
+    if !s[i..].starts_with(name) || (i > 0 && (s[i - 1].is_ascii_alphanumeric() || s[i - 1] == b'_')) {
+        return None;
+    }
+    let mut open = i + name.len();
+    while s.get(open).is_some_and(|c| c.is_ascii_whitespace()) {
+        open += 1;
+    }
+    (s.get(open) == Some(&b'(')).then_some(open)
+}
+
+/// The first `name(...)` section's contents; an unclosed one is skipped with a warning.
+fn section(s: &[u8], name: &[u8], warnings: &mut Vec<String>) -> Option<Contents> {
+    let (open, close) = *find_sections(s, name).first()?;
+    let Some(close) = close else {
+        warnings.push(format!("{}(...) at position {open} is not closed; ignored.", String::from_utf8_lossy(name)));
+        return None;
+    };
+    Some(Contents { start: open + 1, end: close })
+}
+
+fn text_section(s: &[u8], name: &[u8], warnings: &mut Vec<String>) -> String {
+    section(s, name, warnings).map(|c| String::from_utf8_lossy(&s[c.start..c.end]).trim().to_string()).unwrap_or_default()
+}
+
+fn matching_close(s: &[u8], open: usize) -> Option<usize> {
     let mut depth = 0;
     for (i, &c) in s.iter().enumerate().skip(open) {
         if c == b'(' {
@@ -82,57 +212,131 @@ fn matching_close(s: &[u8], open: usize) -> Result<usize, ParseError> {
         } else if c == b')' {
             depth -= 1;
             if depth == 0 {
-                return Ok(i);
+                return Some(i);
             }
         }
     }
-    Err(ParseError(format!("Unbalanced parentheses at position {open}.")))
+    None
 }
 
-fn parse_vcp(vcp: &[u8]) -> Result<BTreeMap<u8, Option<Vec<u8>>>, ParseError> {
-    let mut result = BTreeMap::new();
-    let mut i = 0;
+/// The entries of `s[start..end]`, a `vcp` section. A broken entry costs only its own code, with a warning.
+fn parse_vcp(s: &[u8], start: usize, end: usize, entries: &mut Vec<Entry>, warnings: &mut Vec<String>) {
+    let mut i = start;
     loop {
-        skip_spaces(vcp, &mut i);
-        if i >= vcp.len() {
-            return Ok(result);
+        skip_separators(s, &mut i, end);
+        if i >= end {
+            return;
         }
-        let code = read_hex_byte(vcp, &mut i)?;
-        skip_spaces(vcp, &mut i);
-        if vcp.get(i) == Some(&b'(') {
-            let close = matching_close(vcp, i)?;
-            // A list in another form (newer HP monitors nest codes) makes this code unusable, not the others.
-            if let Ok(values) = parse_values(&vcp[i + 1..close]) {
-                result.insert(code, Some(values));
+        let at = i;
+        if s[i] == b')' {
+            warnings.push(format!("Skipped a stray ')' at position {at} in vcp(...)."));
+            i += 1;
+            continue;
+        }
+        let codes = if s[i] == b'(' { Err(format!("a value list without a code at position {at}")) } else { read_token(s, &mut i, end) };
+        skip_separators(s, &mut i, end);
+        let mut values = None;
+        if i < end && s[i] == b'(' {
+            let close = matching_close(s, i).filter(|&c| c < end);
+            let mut j = i + 1;
+            let list_end = close.unwrap_or(end);
+            values = Some(parse_list(s, &mut j, list_end).and_then(|list| match close {
+                Some(_) => Ok(list),
+                None => Err(format!("the value list at position {i} is not closed")),
+            }));
+            i = close.map_or(end, |c| c + 1);
+        }
+        let codes = match codes {
+            Ok(codes) => codes,
+            Err(e) => {
+                warnings.push(format!("Skipped a vcp entry: {e}."));
+                continue;
             }
-            i = close + 1;
-        } else {
-            result.insert(code, None);
-        }
+        };
+        let (&code, bare) = codes.split_last().expect("a token has at least one byte");
+        entries.extend(bare.iter().map(|&code| Entry { code, values: None }));
+        let values = match values.transpose() {
+            Ok(values) => values.map(|list| list.into_iter().map(|v| v.value).collect()),
+            Err(e) => {
+                warnings.push(format!("Skipped vcp entry {code:02X}: {e}."));
+                continue;
+            }
+        };
+        entries.push(Entry { code, values });
     }
 }
 
-fn parse_values(s: &[u8]) -> Result<Vec<u8>, ParseError> {
-    let mut values = Vec::new();
-    let mut i = 0;
+/// The values of `s[*i..end]`, a value list. A value may carry its own parenthesised sub-list.
+fn parse_list(s: &[u8], i: &mut usize, end: usize) -> Result<Vec<Value>, String> {
+    let mut values: Vec<Value> = Vec::new();
     loop {
-        skip_spaces(s, &mut i);
-        if i >= s.len() {
+        skip_separators(s, i, end);
+        if *i >= end {
             return Ok(values);
         }
-        values.push(read_hex_byte(s, &mut i)?);
+        match s[*i] {
+            b')' => return Err(format!("unexpected ')' at position {i}")),
+            b'(' => {
+                let open = *i;
+                let last = values.last_mut().filter(|v| !v.nested).ok_or_else(|| format!("unexpected '(' at position {open}"))?;
+                let close = matching_close(s, open).filter(|&c| c < end).ok_or_else(|| format!("the list at position {open} is not closed"))?;
+                *i = open + 1;
+                parse_list(s, i, close)?;
+                last.nested = true;
+                *i = close + 1;
+            }
+            _ => values.extend(read_token(s, i, end)?.into_iter().map(|value| Value { value, nested: false })),
+        }
     }
 }
 
-fn skip_spaces(s: &[u8], i: &mut usize) {
-    while *i < s.len() && s[*i].is_ascii_whitespace() {
+/// `vcpname(14(Colour Preset) E0(Over Drive))`. A broken entry ends the section with a warning.
+fn parse_names(s: &[u8], contents: Contents, warnings: &mut Vec<String>) -> BTreeMap<u8, String> {
+    let mut names = BTreeMap::new();
+    let mut i = contents.start;
+    loop {
+        skip_separators(s, &mut i, contents.end);
+        if i >= contents.end {
+            return names;
+        }
+        let code = read_token(s, &mut i, contents.end).map(|codes| codes[codes.len() - 1]);
+        skip_separators(s, &mut i, contents.end);
+        let close = (s.get(i) == Some(&b'(')).then(|| matching_close(s, i)).flatten().filter(|&c| c < contents.end);
+        let (Ok(code), Some(close)) = (code, close) else {
+            warnings.push(format!("Skipped the rest of vcpname(...) from position {i}."));
+            return names;
+        };
+        let text = &s[i + 1..close];
+        let text = text.iter().position(|&c| c == b'(').map_or(text, |p| &text[..p]);
+        names.insert(code, String::from_utf8_lossy(text).trim().to_string());
+        i = close + 1;
+    }
+}
+
+/// Whitespace, NUL and other control bytes all separate tokens.
+fn skip_separators(s: &[u8], i: &mut usize, end: usize) {
+    while *i < end && is_separator(s[*i]) {
         *i += 1;
     }
 }
 
-fn read_hex_byte(s: &[u8], i: &mut usize) -> Result<u8, ParseError> {
-    let pair = s.get(*i..*i + 2).filter(|p| p.iter().all(u8::is_ascii_hexdigit));
-    let pair = pair.ok_or_else(|| ParseError(format!("Expected a two-digit hex value at position {i} in the vcp section.")))?;
-    *i += 2;
-    Ok(u8::from_str_radix(std::str::from_utf8(pair).unwrap_or_default(), 16).unwrap_or_default())
+fn is_separator(c: u8) -> bool {
+    c <= b' ' || c == 0x7F
+}
+
+/// A run of hex digits: one digit is one byte, an even count is a byte per pair (`0F11` is 0F 11). Any other run
+/// is an error naming its position.
+fn read_token(s: &[u8], i: &mut usize, end: usize) -> Result<Vec<u8>, String> {
+    let at = *i;
+    while *i < end && !is_separator(s[*i]) && s[*i] != b'(' && s[*i] != b')' {
+        *i += 1;
+    }
+    let token = &s[at..*i];
+    let digit = |c: u8| (c as char).to_digit(16).map(|d| d as u8);
+    let digits: Option<Vec<u8>> = token.iter().map(|&c| digit(c)).collect();
+    match digits {
+        Some(d) if d.len() == 1 => Ok(d),
+        Some(d) if !d.is_empty() && d.len() % 2 == 0 => Ok(d.chunks(2).map(|p| p[0] << 4 | p[1]).collect()),
+        _ => Err(format!("'{}' at position {at} is not a hex value", String::from_utf8_lossy(token))),
+    }
 }

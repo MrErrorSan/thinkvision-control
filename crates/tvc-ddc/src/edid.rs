@@ -1,4 +1,4 @@
-//! EDID base-block identification. Pure: no I/O.
+//! EDID identification (base block, plus names in CTA-861 extensions). Pure: no I/O.
 
 const HEADER: [u8; 8] = [0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00];
 
@@ -28,9 +28,23 @@ pub fn serial(edid: &[u8]) -> Option<String> {
     })
 }
 
-/// The text of the 18-byte display descriptor tagged `tag`.
+/// True when the 128-byte base block sums to zero, as byte 127 makes it.
+pub fn checksum_ok(edid: &[u8]) -> bool {
+    edid.len() >= 128 && edid[..128].iter().fold(0u8, |sum, &b| sum.wrapping_add(b)) == 0
+}
+
+/// The text of the first 18-byte display descriptor tagged `tag`, in the base block or a CTA-861 extension.
 fn descriptor(edid: &[u8], tag: u8) -> Option<String> {
-    let block = [54, 72, 90, 108].into_iter().filter_map(|at| edid.get(at..at + 18)).find(|b| b[..3] == [0, 0, 0] && b[3] == tag)?;
+    let base = [54, 72, 90, 108].into_iter().filter_map(|at| edid.get(at..at + 18));
+    // A CTA-861 block (tag 0x02) keeps its detailed descriptors from byte 2's offset up to the checksum byte.
+    let cta = edid
+        .as_chunks::<128>()
+        .0
+        .iter()
+        .skip(1)
+        .filter(|b| b[0] == 0x02 && (4..127).contains(&b[2]))
+        .flat_map(|b| b[usize::from(b[2])..127].as_chunks::<18>().0.iter().map(|d| d.as_slice()));
+    let block = base.chain(cta).find(|b| b[..3] == [0, 0, 0] && b[3] == tag)?;
     let text: String = block[5..].iter().take_while(|&&b| b != b'\n').filter(|b| (0x20..0x7F).contains(*b)).map(|&b| b as char).collect();
     Some(text.trim().to_string()).filter(|t| !t.is_empty())
 }
@@ -70,6 +84,28 @@ mod tests {
         let mut edid = vec![0u8; 128];
         edid[..12].copy_from_slice(&[0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, b8, b9, b10, b11]);
         edid
+    }
+
+    #[test]
+    fn a_corrupt_block_fails_the_checksum() {
+        let mut e = edid_header(0x30, 0xAE, 0xA2, 0x62);
+        e[127] = 0u8.wrapping_sub(e[..127].iter().fold(0u8, |s, &b| s.wrapping_add(b)));
+        assert!(checksum_ok(&e));
+        e[20] ^= 0x10;
+        assert!(!checksum_ok(&e));
+        assert!(!checksum_ok(&e[..127]));
+    }
+
+    /// Some monitors put their name only in the CTA-861 extension block.
+    #[test]
+    fn the_name_is_also_found_in_a_cta_extension() {
+        let mut e = edid_header(0x30, 0xAE, 0xA2, 0x62);
+        e.resize(256, 0);
+        e[128..132].copy_from_slice(&[0x02, 0x03, 0x04, 0x00]);
+        e[132 + 18..132 + 36].copy_from_slice(b"\0\0\0\xFC\0P32p-20\n     ");
+        assert_eq!(name(&e).as_deref(), Some("P32p-20"));
+        e[128] = 0x70; // not a CTA block
+        assert_eq!(name(&e), None);
     }
 
     #[test]

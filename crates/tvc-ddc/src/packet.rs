@@ -15,6 +15,10 @@ pub const HOST_SOURCE: u8 = 0x51;
 pub const VCP_REPLY_LEN: usize = 11;
 /// Bytes read back for one capabilities fragment (header 3 + up to 32 data + offset 2 + checksum 1).
 pub const FRAGMENT_REPLY_LEN: usize = 3 + 32 + 3;
+/// Null replies after which a Get VCP counts as unsupported (ddcutil's `ddcrc_null_response_max`).
+pub const NULL_REPLY_LIMIT: u32 = 3;
+/// The longest capability string read fragment by fragment. Longer is an error, never a silent cut.
+pub const MAX_CAPABILITIES_LEN: usize = 8192;
 
 const DESTINATION_WRITE: u8 = 0x6E;
 const DESTINATION_READ: u8 = 0x50;
@@ -58,6 +62,52 @@ pub fn parse_vcp_reply(reply: &[u8], expected_code: u8) -> Option<VcpReading> {
         current: u16::from_be_bytes([reply[8], reply[9]]),
         max: u16::from_be_bytes([reply[6], reply[7]]),
     })
+}
+
+/// True for the DDC/CI null message `6E 80 BE`: the monitor has nothing to say.
+pub fn is_null_message(reply: &[u8]) -> bool {
+    reply.starts_with(&[0x6E, LENGTH_FLAG, 0xBE]) // checksum 0x50 ^ 0x6E ^ 0x80
+}
+
+/// Counts the null messages among the replies to one request.
+#[derive(Default)]
+pub struct NullReplies(u32);
+
+impl NullReplies {
+    /// True when `reply` is the [`NULL_REPLY_LIMIT`]th null message: the monitor doesn't implement the code.
+    pub fn limit_reached(&mut self, reply: &[u8]) -> bool {
+        if !is_null_message(reply) {
+            return false;
+        }
+        self.0 += 1;
+        self.0 == NULL_REPLY_LIMIT
+    }
+}
+
+/// A capability string read fragment by fragment.
+#[derive(Default)]
+pub struct CapabilitiesText(Vec<u8>);
+
+impl CapabilitiesText {
+    /// The offset of the next fragment; an error once the string is longer than [`MAX_CAPABILITIES_LEN`].
+    pub fn next_offset(&self) -> Result<u16, String> {
+        match u16::try_from(self.0.len()) {
+            Ok(offset) if self.0.len() <= MAX_CAPABILITIES_LEN => Ok(offset),
+            _ => Err(format!("capabilities longer than {MAX_CAPABILITIES_LEN} bytes")),
+        }
+    }
+
+    /// Adds a fragment's data. True when it ends the string (no data).
+    pub fn add(&mut self, data: &[u8]) -> bool {
+        self.0.extend_from_slice(data);
+        data.is_empty()
+    }
+
+    /// The text up to the first NUL.
+    pub fn finish(self) -> String {
+        let end = self.0.iter().position(|&b| b == 0).unwrap_or(self.0.len());
+        crate::ascii(&self.0[..end])
+    }
 }
 
 /// True for a well-formed Get VCP reply whose result code is 1: the monitor doesn't implement `code`.
@@ -186,5 +236,47 @@ mod tests {
         let mut bad = r.clone();
         *bad.last_mut().unwrap() ^= 1;
         assert_eq!(parse_capabilities_fragment(&bad, 0x20), None);
+    }
+
+    /// A monitor that answers a code it lacks with null messages was retried ~50 times, then counted as lost.
+    #[test]
+    fn the_third_null_reply_makes_a_code_unsupported() {
+        let null = [0x6E, 0x80, 0xBE, 0, 0, 0, 0, 0, 0, 0, 0];
+        let valid = reply(&[0x6E, 0x88, 0x02, 0x00, 0x10, 0x00, 0x00, 0x64, 0x00, 0x28]);
+        assert!(is_null_message(&null));
+        assert!(!is_null_message(&valid));
+        let mut nulls = NullReplies::default();
+        assert!(!nulls.limit_reached(&null));
+        assert!(!nulls.limit_reached(&valid));
+        assert!(!nulls.limit_reached(&null));
+        assert!(nulls.limit_reached(&null));
+    }
+
+    /// Reads a capability string `len` bytes long from a fake monitor, 32 bytes a fragment.
+    fn read_capabilities_of(len: usize) -> Result<String, String> {
+        let caps: Vec<u8> = (0..len).map(|i| b'a' + (i % 26) as u8).collect();
+        let mut text = CapabilitiesText::default();
+        loop {
+            let offset = usize::from(text.next_offset()?);
+            let chunk = &caps[offset.min(len)..(offset + 32).min(len)];
+            if text.add(chunk) {
+                return Ok(text.finish());
+            }
+        }
+    }
+
+    /// Linux and macOS cut capability strings at 1024 bytes without saying so.
+    #[test]
+    fn a_long_capability_string_is_read_whole_and_too_long_is_an_error() {
+        assert_eq!(read_capabilities_of(2000).map(|t| t.len()), Ok(2000));
+        assert_eq!(read_capabilities_of(MAX_CAPABILITIES_LEN).map(|t| t.len()), Ok(MAX_CAPABILITIES_LEN));
+        assert!(read_capabilities_of(MAX_CAPABILITIES_LEN + 1).is_err());
+    }
+
+    #[test]
+    fn capability_text_ends_at_the_first_nul() {
+        let mut text = CapabilitiesText::default();
+        assert!(!text.add(b"(vcp(10))\0\0"));
+        assert_eq!(text.finish(), "(vcp(10))");
     }
 }

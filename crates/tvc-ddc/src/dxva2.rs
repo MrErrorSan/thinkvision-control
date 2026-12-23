@@ -68,13 +68,23 @@ impl MonitorLink for Dxva2Link {
         let Some(display) = crate::find_by_id(&self.target).filter(|d| !d.built_in) else {
             return Err(LinkFailure::NotFound);
         };
+        let names: Vec<(String, String)> = target_names()
+            .iter()
+            .map(|t| (wide_to_string(&t.monitorDevicePath), wide_to_string(&t.monitorFriendlyDeviceName)))
+            .collect();
+        let friendly = |path: &str| names.iter().find(|(p, _)| p.eq_ignore_ascii_case(path)).map_or("", |(_, n)| n.as_str());
         let mut all: Vec<PHYSICAL_MONITOR> = Vec::new();
         let mut target = None;
         for monitor in enumerate_monitors() {
-            // An HMONITOR has several displays when they mirror each other; both lists are in the same order.
-            let Some(i) = device_ids(monitor).iter().position(|id| id.eq_ignore_ascii_case(&display.path)) else { continue };
+            // An HMONITOR has several displays when they mirror each other; nothing says its lists share an order.
+            let ids = device_ids(monitor);
+            if !ids.iter().any(|id| id.eq_ignore_ascii_case(&display.path)) {
+                continue;
+            }
             all = physical_monitors(monitor);
-            target = (i < all.len()).then_some(i);
+            let descriptions: Vec<String> = all.iter().map(description).collect();
+            let targets: Vec<&str> = ids.iter().map(|id| friendly(id)).collect();
+            target = pick_physical(&descriptions, &targets, friendly(&display.path));
             break;
         }
 
@@ -86,7 +96,7 @@ impl MonitorLink for Dxva2Link {
         if self.held.is_some() {
             Ok(())
         } else {
-            Err(LinkFailure::UnsupportedPort) // attached, but Windows offers no DDC/CI channel (wireless, DisplayLink)
+            Err(LinkFailure::UnsupportedPort) // attached, but no DDC/CI channel could be matched to it (none offered, or an ambiguous clone)
         }
     }
 
@@ -167,6 +177,29 @@ fn physical(handle: HANDLE) -> PHYSICAL_MONITOR {
     PHYSICAL_MONITOR { hPhysicalMonitor: handle, szPhysicalMonitorDescription: [0; 128] }
 }
 
+fn description(monitor: &PHYSICAL_MONITOR) -> String {
+    let description = { monitor.szPhysicalMonitorDescription }; // copy out of the packed struct
+    wide_to_string(&description)
+}
+
+/// Which of an HMONITOR's physical monitors (by `descriptions`) is the display named `own`, where `names` are the
+/// friendly names of every display on that HMONITOR (a clone has several). One of each pairs directly; otherwise the
+/// one description equal to the name, when no other display has that name. None: ambiguous, don't guess.
+fn pick_physical(descriptions: &[String], names: &[&str], own: &str) -> Option<usize> {
+    if descriptions.len() == 1 && names.len() == 1 {
+        return Some(0);
+    }
+    let own = own.trim();
+    if own.is_empty() || names.iter().filter(|n| n.trim().eq_ignore_ascii_case(own)).count() != 1 {
+        return None;
+    }
+    let mut hits = descriptions.iter().enumerate().filter(|(_, d)| d.trim().eq_ignore_ascii_case(own)).map(|(i, _)| i);
+    match (hits.next(), hits.next()) {
+        (Some(i), None) => Some(i),
+        _ => None,
+    }
+}
+
 fn destroy(monitors: &[PHYSICAL_MONITOR]) {
     if !monitors.is_empty() {
         // SAFETY: every entry holds a handle we own and no longer use.
@@ -201,7 +234,7 @@ fn physical_monitors(monitor: HMONITOR) -> Vec<PHYSICAL_MONITOR> {
 }
 
 /// The device interface paths of the monitors on this HMONITOR's adapter output, e.g.
-/// `\\?\DISPLAY#LEN62A2#5&...#{e6f07b5f-...}`, in the same order as its physical monitors.
+/// `\\?\DISPLAY#LEN62A2#5&...#{e6f07b5f-...}`. Windows documents no order, so they're paired by name, not index.
 fn device_ids(monitor: HMONITOR) -> Vec<String> {
     let mut ids = Vec::new();
     // SAFETY: zeroed POD structs with their size fields set; MONITORINFOEXW starts with MONITORINFO.
@@ -227,32 +260,51 @@ fn device_ids(monitor: HMONITOR) -> Vec<String> {
 /// The active displays: device path, name and connector from the display configuration, serial from the EDID that
 /// Windows keeps in the registry.
 pub(crate) fn find() -> Vec<Found> {
+    target_names()
+        .iter()
+        .filter_map(|target| {
+            let device = wide_to_string(&target.monitorDevicePath);
+            let edid = stored_edid(&device).filter(|e| edid::checksum_ok(e)).unwrap_or_default();
+            let technology = target.outputTechnology as u32;
+            let (connection, built_in) = connector(technology);
+            let name = wide_to_string(&target.monitorFriendlyDeviceName);
+            Some(Found {
+                edid_id: edid::model_id(&edid).or_else(|| edid_id_from_path(&device))?,
+                serial: edid::serial(&edid),
+                name: if name.trim().is_empty() { edid::name(&edid).unwrap_or_default() } else { name },
+                connection,
+                built_in,
+                ddc: carries_ddc(technology),
+                path: device,
+            })
+        })
+        .collect()
+}
+
+/// What DisplayConfig names each active target: device path, friendly name, connector.
+fn target_names() -> Vec<DISPLAYCONFIG_TARGET_DEVICE_NAME> {
     active_paths()
         .iter()
         .filter_map(|path| {
             // SAFETY: a zeroed POD request with its header filled in, as the API asks.
-            let target = unsafe {
+            unsafe {
                 let mut t: DISPLAYCONFIG_TARGET_DEVICE_NAME = std::mem::zeroed();
                 t.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
                 t.header.size = size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>() as u32;
                 t.header.adapterId = path.targetInfo.adapterId;
                 t.header.id = path.targetInfo.id;
-                (DisplayConfigGetDeviceInfo(&mut t.header) == 0).then_some(t)?
-            };
-            let device = wide_to_string(&target.monitorDevicePath);
-            let edid = stored_edid(&device).unwrap_or_default();
-            let (connection, built_in) = connector(target.outputTechnology as u32);
-            let name = wide_to_string(&target.monitorFriendlyDeviceName);
-            Some(Found {
-                edid_id: edid::model_id(&edid).or_else(|| device.split('#').nth(1).map(str::to_ascii_uppercase))?,
-                serial: edid::serial(&edid),
-                name: if name.trim().is_empty() { edid::name(&edid).unwrap_or_default() } else { name },
-                connection,
-                built_in,
-                path: device,
-            })
+                (DisplayConfigGetDeviceInfo(&mut t.header) == 0).then_some(t)
+            }
         })
         .collect()
+}
+
+/// "LEN62A2" from `\\?\DISPLAY#LEN62A2#5&2a1b&0&UID4352#{…}`: only three letters and four hex digits count.
+fn edid_id_from_path(path: &str) -> Option<String> {
+    let id = path.split('#').nth(1)?.to_ascii_uppercase();
+    let (pnp, product) = id.split_at_checked(3)?;
+    let valid = pnp.bytes().all(|b| b.is_ascii_uppercase()) && product.len() == 4 && product.bytes().all(|b| b.is_ascii_hexdigit());
+    valid.then_some(id)
 }
 
 pub(crate) fn path_at_pointer() -> Option<String> {
@@ -308,6 +360,11 @@ fn connector(technology: u32) -> (Connection, bool) {
     }
 }
 
+/// False for Miracast and indirect displays (DisplayLink, IddCx virtual screens): Windows gives them no DDC/CI.
+fn carries_ddc(technology: u32) -> bool {
+    !matches!(technology, 15..=17)
+}
+
 /// The EDID of `\\?\DISPLAY#HPN3469#5&…#{…}`, from `HKLM\SYSTEM\CurrentControlSet\Enum\DISPLAY`.
 fn stored_edid(device_path: &str) -> Option<Vec<u8>> {
     let mut parts = device_path.split('#');
@@ -350,6 +407,52 @@ mod tests {
             LinkError::Unsupported(_) => "unsupported",
             LinkError::Gone(_) => "gone",
         }
+    }
+
+    fn strings(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn one_physical_monitor_for_one_display_pairs_directly() {
+        assert_eq!(pick_physical(&strings(&["Generic PnP Monitor"]), &["P32p-20"], "P32p-20"), Some(0));
+        assert_eq!(pick_physical(&strings(&["Generic PnP Monitor"]), &[""], ""), Some(0));
+    }
+
+    #[test]
+    fn a_clone_pairs_by_its_unique_description() {
+        let descriptions = strings(&["DELL U2720Q", "P32p-20"]);
+        assert_eq!(pick_physical(&descriptions, &["DELL U2720Q", "P32p-20"], "P32p-20"), Some(1));
+        assert_eq!(pick_physical(&descriptions, &["DELL U2720Q", "P32p-20"], "DELL U2720Q"), Some(0));
+        assert_eq!(pick_physical(&strings(&["dell u2720q ", "p32p-20"]), &["DELL U2720Q", " P32p-20"], " P32P-20 "), Some(1));
+    }
+
+    /// Pairing by index could hold one monitor's handle and write to the other.
+    #[test]
+    fn an_ambiguous_clone_gives_none() {
+        let twins = strings(&["P32p-20", "P32p-20"]);
+        assert_eq!(pick_physical(&twins, &["P32p-20", "P32p-20"], "P32p-20"), None);
+        assert_eq!(pick_physical(&twins, &["P32p-20", "DELL U2720Q"], "P32p-20"), None);
+        let generic = strings(&["Generic PnP Monitor", "Generic PnP Monitor"]);
+        assert_eq!(pick_physical(&generic, &["P32p-20", "DELL U2720Q"], "P32p-20"), None);
+        assert_eq!(pick_physical(&strings(&["A", "B"]), &["", "B"], ""), None);
+        assert_eq!(pick_physical(&[], &["P32p-20"], "P32p-20"), None);
+    }
+
+    #[test]
+    fn the_edid_id_from_a_path_must_look_like_one() {
+        assert_eq!(edid_id_from_path(r"\\?\display#len62a2#5&1&0&UID1#{x}").as_deref(), Some("LEN62A2"));
+        assert_eq!(edid_id_from_path(r"\\?\DISPLAY#Default_Monitor#1&2&0&UID0#{x}"), None);
+        assert_eq!(edid_id_from_path(r"\\?\DISPLAY#LEN62G2#1&2&0&UID0#{x}"), None);
+        assert_eq!(edid_id_from_path(r"\\?\DISPLAY#LE162A2#1&2&0&UID0#{x}"), None);
+        assert_eq!(edid_id_from_path(r"\\?\DISPLAY#LEN62A20#1&2&0&UID0#{x}"), None);
+        assert_eq!(edid_id_from_path("garbage"), None);
+    }
+
+    #[test]
+    fn miracast_and_indirect_displays_have_no_ddc() {
+        assert!([15, 16, 17].into_iter().all(|t| !carries_ddc(t)));
+        assert!([0, 5, 10, 11, 18].into_iter().all(carries_ddc));
     }
 
     #[test]

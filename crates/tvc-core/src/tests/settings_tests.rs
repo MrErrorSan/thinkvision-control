@@ -13,10 +13,10 @@ fn missing_file_gives_defaults() {
     let dir = TempDir::new();
     let s = SettingsStore::new(dir.path()).load();
 
-    assert_eq!(s.hotkeys[&Action::BrightnessUp], "Ctrl+Alt+Up");
-    assert_eq!(s.hotkeys[&Action::BrightnessDown], "Ctrl+Alt+Down");
-    assert_eq!(s.hotkeys[&Action::ContrastUp], "Ctrl+Alt+Left");
-    assert_eq!(s.hotkeys[&Action::ContrastDown], "Ctrl+Alt+Right");
+    assert_eq!(s.hotkeys[&Action::BrightnessUp], Action::BrightnessUp.default_gesture());
+    assert_eq!(s.hotkeys[&Action::BrightnessDown], Action::BrightnessDown.default_gesture());
+    assert_eq!(s.hotkeys[&Action::ContrastUp], Action::ContrastUp.default_gesture());
+    assert_eq!(s.hotkeys[&Action::ContrastDown], Action::ContrastDown.default_gesture());
     assert_eq!(s.hotkeys.len(), Action::ALL.len());
     assert_eq!(s.night, Preset { name: "Night".into(), brightness: 30,contrast: 70, colour_mode: None });
     assert_eq!(s.day, Preset { name: "Day".into(), brightness: 60, contrast: 70, colour_mode: None });
@@ -121,10 +121,10 @@ fn replaces_legacy_default_slider_shortcuts_but_preserves_custom_shortcuts() {
 
     let loaded = store.load();
 
-    assert_eq!(loaded.hotkeys[&Action::BrightnessUp], "Ctrl+Alt+Up");
-    assert_eq!(loaded.hotkeys[&Action::BrightnessDown], "Ctrl+Alt+Down");
-    assert_eq!(loaded.hotkeys[&Action::ContrastUp], "Ctrl+Alt+Left");
-    assert_eq!(loaded.hotkeys[&Action::ContrastDown], "Ctrl+Alt+Right");
+    assert_eq!(loaded.hotkeys[&Action::BrightnessUp], Action::BrightnessUp.default_gesture());
+    assert_eq!(loaded.hotkeys[&Action::BrightnessDown], Action::BrightnessDown.default_gesture());
+    assert_eq!(loaded.hotkeys[&Action::ContrastUp], Action::ContrastUp.default_gesture());
+    assert_eq!(loaded.hotkeys[&Action::ContrastDown], Action::ContrastDown.default_gesture());
     assert_eq!(loaded.hotkeys[&Action::DayPreset], "Ctrl+Shift+D");
     assert_eq!(loaded.hotkeys[&Action::OpenPanel], "Ctrl+Alt+O"); // a missing action gets its default
 }
@@ -156,6 +156,28 @@ fn gestures_create_only_supported_modified_keys() {
     assert!(Gesture::try_create(0, 0x26).is_none());
     assert!(Gesture::try_create(Gesture::MOD_CONTROL, 0x00).is_none());
     assert!(Gesture::try_create(0x10, 0x26).is_none());
+    assert!(Gesture::try_create(Gesture::MOD_SHIFT, 0x26).is_none());
+}
+
+#[test]
+fn gestures_need_ctrl_alt_or_win() {
+    for text in ["Shift+A", "Shift+F5", "shift+pageup"] {
+        assert_eq!(Gesture::parse(text), None, "{text}");
+    }
+    assert!(Gesture::parse("Shift+Win+A").is_some());
+}
+
+#[test]
+fn linux_defaults_avoid_console_and_workspace_keys() {
+    let reserved: Vec<Gesture> = ["Ctrl+Alt+F1", "Ctrl+Alt+F2", "Ctrl+Alt+F3", "Ctrl+Alt+Up", "Ctrl+Alt+Down",
+        "Ctrl+Alt+Left", "Ctrl+Alt+Right"].into_iter().map(|t| Gesture::parse(t).unwrap()).collect();
+    let mut seen = std::collections::HashSet::new();
+    for action in Action::ALL {
+        let gesture = Gesture::parse(action.default_gesture_for(true)).unwrap();
+        assert!(!reserved.contains(&gesture), "{action:?}: {gesture}");
+        assert!(seen.insert(gesture), "{action:?} repeats {gesture}");
+    }
+    assert_eq!(Action::BrightnessUp.default_gesture_for(false), "Ctrl+Alt+Up");
 }
 
 #[test]

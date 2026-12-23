@@ -163,6 +163,8 @@ pub struct Profile {
     /// Appended to "Your monitor kept brightness at {n}".
     pub brightness_lock_note: String,
     pub timing: Timing,
+    /// The model's own profile (`MODELS`), tested by hand. Brand, generic and panel profiles are not.
+    pub verified: bool,
 }
 
 /// Embedded profile plus the user overlay in `user_dir`. Cheap to clone.
@@ -180,21 +182,21 @@ impl ProfileStore {
     /// The definitions for the model `edid_id`, called `name` unless the model's own profile names it.
     pub fn new(user_dir: impl Into<PathBuf>, edid_id: &str, name: &str) -> Self {
         match MODELS.iter().find(|(id, _)| id.eq_ignore_ascii_case(edid_id)) {
-            Some((_, text)) => Self::embedded(text, vec![], user_dir.into(), edid_id, name),
-            None => Self::embedded(GENERIC, brand_layers(edid_id, name), user_dir.into(), edid_id, name),
+            Some((_, text)) => Self::embedded(text, vec![], user_dir.into(), edid_id, name, true),
+            None => Self::embedded(GENERIC, brand_layers(edid_id, name), user_dir.into(), edid_id, name, false),
         }
     }
 
     /// The definitions for an attached display; a laptop's own panel has only brightness.
     pub fn for_display(user_dir: impl Into<PathBuf>, info: &DisplayInfo) -> Self {
         if info.built_in {
-            Self::embedded(PANEL, vec![], user_dir.into(), &info.edid_id, &info.name)
+            Self::embedded(PANEL, vec![], user_dir.into(), &info.edid_id, &info.name, false)
         } else {
             Self::new(user_dir, &info.edid_id, &info.name)
         }
     }
 
-    fn embedded(text: &str, layers: Vec<(String, Layer)>, dir: PathBuf, edid_id: &str, name: &str) -> Self {
+    fn embedded(text: &str, layers: Vec<(String, Layer)>, dir: PathBuf, edid_id: &str, name: &str, verified: bool) -> Self {
         let mut file: ProfileFile = serde_json::from_str(text).expect("embedded profile is valid");
         let codes = |list: Option<Vec<String>>| -> Vec<u8> { list.unwrap_or_default().iter().filter_map(|c| parse_hex(c)).collect() };
         let mut control_order: Vec<u8> = file.controls.iter().filter_map(|c| parse_hex(&c.code)).collect();
@@ -241,6 +243,7 @@ impl ProfileStore {
             control_order,
             brightness_lock_note: file.brightness_lock_note.unwrap_or_default(),
             timing: timing.unwrap_or_default(),
+            verified,
         };
         Self { dir, profile: Arc::new(profile), embedded: Arc::new(embedded), assumed_inputs }
     }
@@ -272,7 +275,7 @@ impl ProfileStore {
             };
             (d.code, values)
         }).collect();
-        MonitorCapabilities { model: String::new(), vcp }
+        MonitorCapabilities { vcp, ..MonitorCapabilities::default() }
     }
 
     /// Adds or replaces one definition in the user overlay. Codes the embedded profile marks NeverWrite

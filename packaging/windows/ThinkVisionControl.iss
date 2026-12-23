@@ -81,18 +81,52 @@ Filename: "{app}\{#AppExe}"; Parameters: "--startup"; Flags: nowait runasorigina
 
 [Code]
 const
-  // The app's single-instance mutex (platform/instance.rs) and hidden event window (platform/monitor_events.rs).
-  AppMutexName = 'ThinkVisionControl.SingleInstance';
+  // The app's single-instance mutex, prefix + user SID (platform/instance.rs), and its hidden event window
+  // (platform/monitor_events.rs).
+  AppMutexPrefix = 'ThinkVisionControl.Instance.';
   EventsWindowClass = 'ThinkVisionControl.MonitorEvents';
   WM_ENDSESSION = $0016;
   ENDSESSION_CLOSEAPP = 1;
 
 var
   WasRunning: Boolean;
+  AppMutexName: String;
+
+// The SID of the account setup runs as, from `whoami /user /fo csv /nh`: "domain\user","S-1-5-21-...".
+function UserSid(): String;
+var
+  Output: TExecOutput;
+  ResultCode, I: Integer;
+  Line: String;
+begin
+  Result := '';
+  if ExecAndCaptureOutput(ExpandConstant('{sys}\whoami.exe'), '/user /fo csv /nh', '', SW_HIDE,
+       ewWaitUntilTerminated, ResultCode, Output) and (ResultCode = 0) and (GetArrayLength(Output.StdOut) > 0) then
+  begin
+    Line := Trim(Output.StdOut[0]);
+    I := Pos('","', Line);
+    if I > 0 then
+      Result := Copy(Line, I + 3, Length(Line) - I - 3);
+  end;
+end;
+
+// The mutex finds a copy run by the account setup runs as (the usual UAC prompt). When an admin elevates for a
+// standard user the SIDs differ; the event window, found in this session whoever runs it, covers that case.
+function IsAppRunning(): Boolean;
+begin
+  Result := CheckForMutexes(AppMutexName) or (FindWindowByClassName(EventsWindowClass) <> 0);
+end;
 
 function InitializeSetup(): Boolean;
 begin
-  WasRunning := CheckForMutexes(AppMutexName);
+  AppMutexName := AppMutexPrefix + UserSid();
+  WasRunning := IsAppRunning();
+  Result := True;
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  AppMutexName := AppMutexPrefix + UserSid();
   Result := True;
 end;
 
@@ -107,14 +141,14 @@ var
   Wnd: HWND;
   I: Integer;
 begin
-  if not CheckForMutexes(AppMutexName) then
+  if not IsAppRunning() then
     Exit;
   Wnd := FindWindowByClassName(EventsWindowClass);
   if Wnd <> 0 then
     PostMessage(Wnd, WM_ENDSESSION, 1, ENDSESSION_CLOSEAPP);
   for I := 1 to 50 do
   begin
-    if not CheckForMutexes(AppMutexName) then
+    if not IsAppRunning() then
       Exit;
     Sleep(100);
   end;

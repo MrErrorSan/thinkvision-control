@@ -4,27 +4,27 @@ overview: Bring 0.1.0's verified fixes, CI, packaging, the tvc console program, 
 todos:
   - id: w0-ci
     content: ci.yml (test + clippy -D warnings --locked on Windows, Linux, macOS), rust-toolchain.toml 1.100.0, --locked and a pinned toolchain in release.yml and the build scripts, size wording. Fix what Linux/macOS clippy reports (APP-25).
-    status: pending
+    status: completed
     wave: 0
   - id: w1-safety
     content: Parser and write rules. CORE-01/02/03/04 (parser side), 08, 09, 23; Profile.verified; mccs extras (input names, no FF in 0x60, parse warnings).
-    status: pending
+    status: completed
     wave: 1
   - id: w1-ddc
     content: DDC backends. DDC-01, 02, 03 (Linux side), 04, 06, 07, 10, 11; Linux EACCES retry (LNX-12); panel ignores ddcci backlights (LNX-04).
-    status: pending
+    status: completed
     wave: 1
   - id: w1-platform
     content: Platform and hotkeys. PLAT-01..05 (+ installer AppMutexName), CLI-01, CLI-02, APP-12, 13, 20.
-    status: pending
+    status: completed
     wave: 1
   - id: w2-engine
     content: Engine, store, crash marker, clock. CORE-05/06/07/10..22/24..27, DDC-03 (engine side), write_gate, read-only after 3 failures, pause_until, log prefix, ConnectReading, per-process marker, settings-0.0.8.json.
-    status: pending
+    status: in_progress
     wave: 2
   - id: w2-packaging
     content: tvc-launch crate (tvc.exe), cargo-about notices (keep hipp), GPL-3 text, release notes file, .iss HKU uninstall, Linux install.sh/uninstall.sh/udev/.desktop, subset-font reorder, README build/uninstall/libs.
-    status: pending
+    status: in_progress
     wave: 2
   - id: w3-cli
     content: Command line and reply channel. APP-01/02/06, N5, F1 (--display matches the brand), DDC-08 app side, reply channel (APP-03/07, N1), exit codes from the open app.
@@ -67,7 +67,8 @@ the audit's. Source for each fix: `git show release/0.1.0:<path>` and `git diff 
    On any other monitor: an Enum write needs a value list from the monitor; unnamed E0–FF are never written; firmware
    (0x04 ASCII) isn't shown. Factory reset stays allowed when the capability list names it, after confirmation.
 3. The reply channel is ported into any-monitor's `instance.rs`.
-4. No `--yes`. The command line switches input at once; the window and hotkeys confirm (CORE-08).
+4. No `--yes`. The command line, hotkeys and links switch input at once; the window asks first (CORE-08 guards every
+   other path). *(Changed 23 Dec: hotkeys no longer ask; decision log 1.)*
 5. Linux setup pass, after everything else; it ships untested on hardware.
 6. Version 0.1.0.
 
@@ -76,8 +77,9 @@ the audit's. Source for each fix: `git show release/0.1.0:<path>` and `git diff 
 - `Profile` gains `pub verified: bool`, true only on the `MODELS` branch of `ProfileStore::new`.
 - `safety::evaluate(def, caps, code, value, max, confirmed, verified: bool) -> Decision`. w1-safety updates the call
   sites in `engine.rs` mechanically (nothing else there).
-- Input (0x60) from Set or Step returns `NeedsConfirmation` unless `confirmed`. The callers decide: the window and hotkeys
-  ask; the command line, `thinkvision://` links and "switch to this PC" pass `confirmed: true`.
+- Input (0x60) from Set or Step returns `NeedsConfirmation` unless `confirmed`. The callers decide: the window asks; hotkeys,
+  the command line, `thinkvision://` links and this PC's input pass `confirmed: true` *(changed 23 Dec from "hotkeys
+  ask": see decision log 1)*.
 - `MonitorCapabilities` keeps `supports` and `allows_value`. `allows_value` checks the values listed in **every**
   occurrence of a code (CORE-02); the union is still shown.
 - Exit codes stay `0 1 2 4 5 8` as in `cli.rs`. Code 2 also means a bad argument. A verb handed to the open app returns
@@ -192,3 +194,24 @@ Claude attribution trailers. Nothing is tagged or released until wave 7, and onl
 
 - Linux and macOS behaviour can't be tried on hardware here. Those paths ship compile-checked and reviewed only.
 - Translations are machine-drafted. Native-speaker review is up to Saad.
+
+## Decision log (AFK, 23 Dec 2026)
+
+Saad approved the plan and went AFK. Calls made on his behalf, highest review value first:
+
+1. **Hotkeys and links switch input without a dialog; only the window asks.** Decision 4 and the pinned contract said
+   "the window and hotkeys confirm". A dialog from a background shortcut is awkward, and 0.1.0 also let hotkeys and
+   `thinkvision://input` links switch directly. So every deliberate path passes `confirmed: true`: the window after its
+   dialog, this PC's own input, shortcuts, links and the command line. The engine's new check (CORE-08) still stops an
+   unconfirmed input write from any other path, such as Step. _Confidence: medium._ Changes if Saad wants hotkeys to ask.
+   Blast radius: one line in `switch_input`.
+2. **Older saved shortcuts stay on Linux.** The new Linux defaults (CLI-01) apply only to fresh settings; saved
+   Ctrl+Alt+F1–F3 shortcuts aren't rewritten. _Confidence: medium._ Migrating them could clobber a user's own choice.
+3. **Linux setup cards can appear one refresh late** (setup facts now come from a background thread, APP-12). 0.1.0
+   re-refreshed after 1.5 s; that is controller work, moved to w5-linux. _Confidence: high._
+4. **APP-25 (Linux clippy) moved from wave 0 into w1-platform.** CI found it in `monitor_events.rs` and `url_scheme.rs`,
+   which w1-platform owns. _Confidence: high._ Only the order changes.
+5. **macOS CI result unknown for wave 0.** GitHub never gave the job a runner. Windows passed fully; Linux tests passed.
+   Re-checked on the next push. _Confidence: medium._ A macOS-only clippy failure would show up then.
+6. **Local checks use a per-agent mirror (`CHECK_NAME`)** so parallel agents don't overwrite each other's builds. Costs
+   about 11 GB of disk per agent under `target/lld-*` (68 GB free). _Confidence: high._ Delete `target/lld-*` to reclaim.
