@@ -1201,3 +1201,61 @@ fn three_failed_writes_in_a_row_stop_writes_until_the_next_connect() {
     h.connect();
     assert_eq!(h.set(0x10, 30, false).kind, ResultKind::Ok);
 }
+
+/// "Try again" and waking must end it too: otherwise the monitor looks connected but refuses every change.
+#[test]
+fn trying_again_or_waking_ends_the_stop_after_failed_writes() {
+    let (_dir, h, link) = scripted();
+    let wake = [Command::Power(PowerState::Locked), Command::Power(PowerState::Unlocked)];
+    for commands in [vec![Command::RequestReconnect], wake.into()] {
+        link.script().write.insert(0x12, LinkError::Transient("no reply".into()));
+        for _ in 0..3 {
+            h.set(0x12, 50, false);
+        }
+        assert_eq!(h.set(0x10, 30, false).kind, ResultKind::Refused);
+        link.script().write.clear();
+
+        for command in commands {
+            h.run(command);
+        }
+
+        assert_eq!(h.set(0x10, 30, false).kind, ResultKind::Ok);
+    }
+}
+
+/// Only failed writes in a row count: not a failed read before a step, and not failures with a working input switch
+/// between them (a two-PC desk).
+#[test]
+fn failed_reads_and_writes_around_an_input_switch_do_not_stop_writes() {
+    let (_dir, h, link) = scripted();
+    link.script().read.insert(0x16, LinkError::Transient("no reply".into()));
+    for _ in 0..3 {
+        let step = h.result(Command::Step { code: 0x16, delta: 5, origin: Origin::Hotkey });
+        assert_eq!(step.outcome, WriteOutcome::NotResponding);
+    }
+    assert_eq!(h.set(0x10, 30, false).kind, ResultKind::Ok);
+
+    link.script().write.insert(0x12, LinkError::Transient("no reply".into()));
+    h.set(0x12, 50, false);
+    h.set(0x12, 50, false);
+    assert_eq!(h.set(0x60, 0x0F, true).kind, ResultKind::Ok);
+    h.set(0x12, 50, false);
+    assert_eq!(h.set(0x10, 40, false).kind, ResultKind::Ok);
+}
+
+/// Some monitors answer a control they lack with all zeros. Clamped to that maximum, any change would go out as 0: the
+/// darkest screen.
+#[test]
+fn a_range_with_a_maximum_of_zero_is_unsupported() {
+    let link = FakeLink::new();
+    link.state().values.insert(0x10, reading(0, 0));
+    let dir = TempDir::new();
+    let h = Harness::new(&link, dir.path());
+
+    let values = values(&h.connect());
+    let result = h.set(0x10, 60, false);
+
+    assert!(!values.iter().any(|(c, _)| *c == 0x10), "{values:?}");
+    assert_eq!(result.kind, ResultKind::Unsupported);
+    assert!(!link.state().writes.contains(&(0x10, 0)));
+}

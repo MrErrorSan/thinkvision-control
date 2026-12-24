@@ -291,6 +291,20 @@ fn old_files_go_to_the_p32p20_only() {
     assert!(!len.join("capabilities.txt").exists());
 }
 
+/// The copy happens once, so one file that can't be read must not cost the others: the user's named controls.
+#[test]
+fn one_unreadable_old_file_does_not_stop_the_rest() {
+    let root = TempDir::new();
+    std::fs::create_dir(root.path().join("capabilities.txt")).unwrap(); // reading it fails
+    for f in ["backup-20261001-101010.json", "profile.user.json"] {
+        std::fs::write(root.path().join(f), "{}").unwrap();
+    }
+
+    let len = display_dir(root.path(), "LEN62A2", P32P20);
+
+    assert!(len.join("backup-20261001-101010.json").exists() && len.join("profile.user.json").exists());
+}
+
 /// An upgrade must keep the P32p-20's Day and Night, and not hand its colour mode to another model.
 #[test]
 fn display_settings_round_trip_and_start_from_the_old_ones() {

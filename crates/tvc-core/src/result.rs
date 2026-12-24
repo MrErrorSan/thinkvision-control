@@ -15,7 +15,7 @@ pub enum ResultKind {
     Unsupported,
     /// The display is off, the session is locked or the PC is sleeping: no monitor traffic.
     Asleep,
-    /// Safe mode after a crash: no monitor writes.
+    /// Safe mode after a crash: no capability read or finder. Ordinary writes still go out.
     SafeMode,
     /// No monitor attached.
     NotFound,

@@ -2,7 +2,7 @@
 //! `backup-yyyyMMdd-HHmmss[-n].json`.
 
 use std::collections::BTreeMap;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -164,7 +164,10 @@ pub fn display_dir(data_dir: &Path, id: &str, edid_id: &str) -> PathBuf {
             let entry = entry?;
             let name = entry.file_name().to_string_lossy().into_owned();
             if name == "capabilities.txt" || name == "profile.user.json" || backup_key(&name).is_some() {
-                std::fs::copy(entry.path(), dir.join(&name))?;
+                // This runs once, so a file that fails doesn't stop the others.
+                if let Err(e) = read_unlocked(&entry.path()).and_then(|bytes| std::fs::write(dir.join(&name), bytes)) {
+                    crate::log::write(&format!("Copying {name} for this monitor failed: {e}"));
+                }
             }
         }
         Ok(())
@@ -304,7 +307,7 @@ impl SettingsStore {
 }
 
 /// Reads a file, waiting up to 2 s while another program (backup, antivirus) has it locked on Windows.
-fn read_unlocked(path: &Path) -> io::Result<Vec<u8>> {
+pub(crate) fn read_unlocked(path: &Path) -> io::Result<Vec<u8>> {
     const SHARING_VIOLATION: i32 = 32;
     const LOCK_VIOLATION: i32 = 33;
     let mut tries = 20;
@@ -319,11 +322,14 @@ fn read_unlocked(path: &Path) -> io::Result<Vec<u8>> {
     }
 }
 
-/// Writes `<path>.tmp`, then moves it over `path`.
+/// Writes `<path>.tmp`, then moves it over `path`. On the disk before the move, so a power cut can't leave it empty.
 pub(crate) fn write_atomic(path: &Path, contents: &str) -> io::Result<()> {
     let mut temp = path.as_os_str().to_owned();
     temp.push(".tmp");
-    std::fs::write(&temp, contents)?;
+    let mut file = std::fs::File::create(&temp)?;
+    file.write_all(contents.as_bytes())?;
+    file.sync_all()?;
+    drop(file);
     std::fs::rename(&temp, path)
 }
 

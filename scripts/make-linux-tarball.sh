@@ -56,6 +56,23 @@ set -eu
 cd "$(dirname "$0")"
 dest="$HOME/.local/share/thinkvision-control"
 mkdir -p "$dest" "$HOME/.local/bin" "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/scalable/apps"
+# Close a running copy: it would answer for the new one. /proc has the path with symlinks (such as /home) resolved.
+exe="$(cd "$dest" && pwd -P)/thinkvision-control"
+running() {
+    for p in /proc/[0-9]*; do
+        case "$(readlink "$p/exe" 2>/dev/null || true)" in
+            "$exe"|"$exe (deleted)") echo "${p#/proc/}" ;;
+        esac
+    done
+}
+pids=$(running)
+if [ -n "$pids" ]; then
+    kill $pids 2>/dev/null || true
+    for _ in 1 2 3 4 5; do
+        [ -n "$(running)" ] || break
+        sleep 1
+    done
+fi
 rm -f "$dest/thinkvision-control"   # replace, not overwrite: the old binary may still be running
 cp thinkvision-control uninstall.sh "$dest/"
 chmod 755 "$dest/thinkvision-control" "$dest/uninstall.sh"
@@ -90,12 +107,18 @@ fi
 
 echo "Installed. Start \"ThinkVision Control\" from your app launcher, or run: thinkvision-control"
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "Note: ~/.local/bin is not on your PATH." ;; esac
+if [ -n "$pids" ]; then
+    nohup "$dest/thinkvision-control" --startup >/dev/null 2>&1 &
+    echo "It was running, so the new version has been started in its place."
+fi
 echo
 # Monitor access: the i2c-dev module and a udev rule that gives the logged-in user /dev/i2c-*. Set up once, and
 # again when a newer version brings a changed rule.
 rules=/etc/udev/rules.d/60-thinkvision-i2c.rules
 trigger="udevadm trigger --action=add --subsystem-match=i2c-dev"
-if cmp -s 60-thinkvision-i2c.rules "$rules" && [ -e /etc/modules-load.d/i2c-dev.conf ]; then
+# Without comments: the app's own "Allow access" button writes only the rules.
+rules_in() { grep -v -e '^#' -e '^[[:space:]]*$' "$1" 2>/dev/null || true; }
+if [ "$(rules_in 60-thinkvision-i2c.rules)" = "$(rules_in "$rules")" ] && [ -e /etc/modules-load.d/i2c-dev.conf ]; then
     echo "Monitor access is already set up."
     exit 0
 fi
@@ -106,12 +129,12 @@ else
     echo "administrator rights."
 fi
 # One root script, run with sudo, else pkexec (the desktop's password dialog, or a prompt in this terminal);
-# the rule file comes in as $1.
+# the rule file comes in as $1. The module can't load after a kernel update without a restart; it does at the next one.
 setup='set -e
-modprobe i2c-dev
 echo i2c-dev > /etc/modules-load.d/i2c-dev.conf
 cp "$1" /etc/udev/rules.d/60-thinkvision-i2c.rules
 udevadm control --reload
+modprobe i2c-dev || echo "The i2c-dev module did not load now. Restart the computer to finish."
 udevadm trigger --action=add --subsystem-match=i2c-dev'
 later() {
     echo "  su -c 'modprobe i2c-dev && echo i2c-dev > /etc/modules-load.d/i2c-dev.conf && cp \"$PWD/60-thinkvision-i2c.rules\" /etc/udev/rules.d/ && udevadm control --reload && $trigger'"

@@ -299,3 +299,10 @@ Saad approved the plan and went AFK. Calls made on their behalf, highest review 
 34. **Linux: the tray waits for a tray host** (every 2 s; the window opens after 60 s without one), and closing the
    window quits when there is none. The NVIDIA card needs a monitor that wasn't reached, and changes entry 18. Both
    compile only on Linux, so CI checks them first. _Confidence: medium._
+35. **Linux: of a connector's two I²C buses, the one that answers with the monitor's EDID is used**, else the DisplayPort
+   AUX one. That AMD cards have both is from memory of the kernel, not seen on a machine. _Confidence: medium._ A
+   connector with one bus works as before.
+36. **A brightness or contrast whose maximum is 0 counts as unsupported.** Otherwise every change to it would be written
+   as 0. _Confidence: high._
+37. **The Linux installer closes a running copy and starts it again**, and the PowerDevil fix has its own file
+   (`thinkvision-no-ddcutil.conf`) instead of the user's `override.conf`. _Confidence: medium._ Neither has run on Fedora.

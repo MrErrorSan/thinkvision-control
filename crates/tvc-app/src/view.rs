@@ -436,7 +436,8 @@ fn range_rows(st: &State) -> Vec<RangeRow> {
             for i in members {
                 let d = &st.displays[i];
                 let (sub, warn) = kid_sub(st, d, code);
-                rows.push(RangeRow { kid: true, sub, warn, ..range_row(d, i as i32, code, &d.shown_name(), "") });
+                let setting = s(tr(label));
+                rows.push(RangeRow { kid: true, setting, sub, warn, ..range_row(d, i as i32, code, &d.shown_name(), "") });
             }
         }
     }
@@ -904,7 +905,6 @@ fn render_presets(app: &App, st: &State) {
                 has_contrast: d.def(CONTRAST).is_some(),
                 contrast: p.contrast as f32,
                 contrast_max: max(CONTRAST),
-                revision: 0,
             }
         })
         .collect();

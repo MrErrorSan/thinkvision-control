@@ -28,6 +28,7 @@ export struct RangeRow {
     code: int,
     display: int,
     key: string,        // the expandable row's English name, for toggle-expand
+    setting: string,    // kid: the setting's name for screen readers, since `label` is the display's
     label: string,
     glyph: string,
     sub: string,
@@ -97,7 +98,6 @@ export struct PresetEdit {
     has-contrast: bool,
     contrast: float,
     contrast-max: float,
-    revision: int,
 }
 
 export struct HotkeyRow {

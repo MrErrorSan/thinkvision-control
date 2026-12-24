@@ -327,7 +327,7 @@ impl ProfileStore {
             return Err(io::Error::new(io::ErrorKind::PermissionDenied, NeverWritten(def.code)));
         }
         let mut controls: Vec<ControlDefinition> =
-            self.load_overlay().into_iter().filter(|d| d.code != def.code).collect();
+            self.overlay_to_change()?.into_iter().filter(|d| d.code != def.code).collect();
         controls.push(def.clone());
         controls.sort_by_key(|d| d.code);
         self.write_overlay(&controls)
@@ -340,7 +340,7 @@ impl ProfileStore {
 
     /// Back to not using any suggested setting. What the user named stays.
     pub fn drop_suggestions(&self) -> io::Result<()> {
-        let mut controls = self.load_overlay();
+        let mut controls = self.overlay_to_change()?;
         controls.retain(|d| d.suggested_by.is_none());
         self.write_overlay(&controls)
     }
@@ -384,12 +384,40 @@ impl ProfileStore {
         known
     }
 
-    /// The overlay's definitions; a missing or corrupt file gives none, and an entry that doesn't parse is skipped.
+    /// The overlay's definitions; a missing or corrupt file gives none.
     fn load_overlay(&self) -> Vec<ControlDefinition> {
-        let Ok(text) = std::fs::read_to_string(self.dir.join(OVERLAY_FILE)) else { return Vec::new() };
-        let Ok(file) = serde_json::from_str::<serde_json::Value>(&text) else { return Vec::new() };
-        let Some(controls) = file.get("controls").and_then(serde_json::Value::as_array) else { return Vec::new() };
-        controls.iter().enumerate().filter_map(|(i, value)| {
+        self.read_overlay().unwrap_or_else(|e| {
+            crate::log::write(&format!("{OVERLAY_FILE} couldn't be read: {e}"));
+            Vec::new()
+        })
+    }
+
+    /// The overlay's definitions before saving it again. A corrupt file is kept as `profile.user.json.bak`; one that
+    /// can't be read is an error, so it isn't overwritten.
+    fn overlay_to_change(&self) -> io::Result<Vec<ControlDefinition>> {
+        match self.read_overlay() {
+            Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+                let path = self.dir.join(OVERLAY_FILE);
+                std::fs::rename(&path, self.dir.join(format!("{OVERLAY_FILE}.bak")))?;
+                crate::log::write(&format!("{OVERLAY_FILE} is corrupt, kept as {OVERLAY_FILE}.bak: {e}"));
+                Ok(Vec::new())
+            }
+            result => result,
+        }
+    }
+
+    /// `InvalidData` when the file is corrupt; none when it's missing. An entry that doesn't parse is skipped.
+    fn read_overlay(&self) -> io::Result<Vec<ControlDefinition>> {
+        let bytes = match crate::store::read_unlocked(&self.dir.join(OVERLAY_FILE)) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            result => result?,
+        };
+        let corrupt = |e: String| io::Error::new(io::ErrorKind::InvalidData, e);
+        let text = std::str::from_utf8(&bytes).map_err(|e| corrupt(e.to_string()))?;
+        let file: serde_json::Value =
+            serde_json::from_str(text.strip_prefix('\u{feff}').unwrap_or(text)).map_err(|e| corrupt(e.to_string()))?;
+        let Some(controls) = file.get("controls").and_then(serde_json::Value::as_array) else { return Ok(Vec::new()) };
+        Ok(controls.iter().enumerate().filter_map(|(i, value)| {
             // An accepted suggestion has the brand's words, a setting from the finder the user's.
             let own = |def: ControlDefinition| ControlDefinition {
                 own_name: true, own_labels: def.value_labels.keys().copied().collect(), ..def
@@ -399,7 +427,7 @@ impl ProfileStore {
                 crate::log::write(&format!("Skipped {OVERLAY_FILE} control {}: it doesn't parse.", i + 1));
             }
             def
-        }).collect()
+        }).collect())
     }
 }
 

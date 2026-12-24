@@ -344,3 +344,26 @@ fn corrupt_overlay_is_ignored_and_a_bad_entry_costs_only_itself() {
     // Only the bad entry is skipped.
     assert_eq!(ProfileStore::new(dir.path(), "LEN62A2", "").resolve(&caps())[&0xC8].name, "Game mode");
 }
+
+/// Naming one more control must not cost the ones already named: a file saved by Notepad (it adds a BOM) still loads,
+/// and one with a typo is kept beside the new one.
+#[test]
+fn saving_never_loses_an_overlay_edited_by_hand() {
+    let dir = TempDir::new();
+    let path = dir.path().join("profile.user.json");
+    let eco = ControlDefinition::new(0xEB, "Eco", ControlKind::Enum, Section::Advanced, SafetyClass::Normal, BTreeMap::new());
+    let store = ProfileStore::new(dir.path(), "LEN62A2", "");
+    let named = r#"{ "edidId": "LEN62A2", "controls": [
+    { "code": "0xC8", "name": "Game mode", "kind": "Enum", "section": "Advanced", "safety": "Normal" } ] }"#;
+
+    std::fs::write(&path, format!("\u{feff}{named}")).unwrap();
+    store.save_overlay(&eco).unwrap();
+    let controls = store.resolve(&caps());
+    assert_eq!((controls[&0xC8].name.as_str(), controls[&0xEB].name.as_str()), ("Game mode", "Eco"));
+
+    let typo = named.replacen(':', "", 1);
+    std::fs::write(&path, &typo).unwrap();
+    store.save_overlay(&eco).unwrap();
+    assert_eq!(store.resolve(&caps())[&0xEB].name, "Eco");
+    assert_eq!(std::fs::read_to_string(dir.path().join("profile.user.json.bak")).unwrap(), typo);
+}

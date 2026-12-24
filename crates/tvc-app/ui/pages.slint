@@ -42,14 +42,13 @@ component Controls inherits CardFrame {
 
 component PresetSlider inherits HorizontalLayout {
     in property <string> label;
+    in property <string> display;   // for screen readers: every display has the same two sliders
     in property <float> value;
     in property <float> maximum;
-    in property <int> revision;
     in property <bool> enabled;
     callback released(float);
     init => { slider.value = root.value; }
     changed value => { slider.value = root.value; }
-    changed revision => { slider.value = root.value; }
     spacing: 12px;
     height: 30px;
     Text { text: root.label; width: 76px; font-size: 13px; vertical-alignment: center; color: root.enabled ? Theme.text : Theme.text-disabled; }
@@ -59,7 +58,7 @@ component PresetSlider inherits HorizontalLayout {
         maximum: root.maximum;
         step: 1;
         enabled: root.enabled;
-        accessible-label: root.label;
+        accessible-label: root.label + ", " + root.display;
         released(v) => { root.released(Math.round(v)); }
     }
     Text { text: Math.round(slider.value); width: 32px; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; color: root.enabled ? Theme.text : Theme.text-disabled; }
@@ -134,17 +133,17 @@ export component DisplayPage inherits VerticalLayout {
                 }
                 PresetSlider {
                     label: @tr("Brightness");
+                    display: e.name;
                     value: e.brightness;
                     maximum: e.brightness-max;
-                    revision: e.revision;
                     enabled: e.enabled;
                     released(v) => { App.preset-changed(e.display, App.preset-edit-index, 16, v); }
                 }
                 if e.has-contrast: PresetSlider {
                     label: @tr("Contrast");
+                    display: e.name;
                     value: e.contrast;
                     maximum: e.contrast-max;
-                    revision: e.revision;
                     enabled: e.enabled;
                     released(v) => { App.preset-changed(e.display, App.preset-edit-index, 18, v); }
                 }

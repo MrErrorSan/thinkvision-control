@@ -68,7 +68,11 @@ impl MonitorLink for Dxva2Link {
         let Some(display) = crate::find_by_id(&self.target).filter(|d| !d.built_in) else {
             return Err(LinkFailure::NotFound);
         };
-        let names: Vec<(String, String)> = target_names()
+        // Checked on every connect: the same monitor can move from a dock without DDC/CI to a direct cable.
+        if !display.ddc {
+            return Err(LinkFailure::UnsupportedPort);
+        }
+        let names:Vec<(String, String)> = target_names()
             .iter()
             .map(|t| (wide_to_string(&t.monitorDevicePath), wide_to_string(&t.monitorFriendlyDeviceName)))
             .collect();

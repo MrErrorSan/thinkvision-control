@@ -62,7 +62,7 @@ pub struct Display {
     pub backup: Option<String>,
     /// Display off, session locked or PC asleep: the engine sends nothing.
     pub asleep: bool,
-    /// Started after a crash during a risky monitor operation: no writes until the user leaves it.
+    /// Started after a crash during a risky monitor operation: that operation is skipped until the user leaves it.
     pub safe_mode: bool,
     /// "Try again" was pressed: the banner shows progress until the status changes or 16 s pass.
     pub retrying: bool,

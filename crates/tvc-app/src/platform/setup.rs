@@ -339,9 +339,10 @@ fn linux_hints(failure: Option<LinkFailure>, backlight_denied: bool, hotkeys_ok:
             Fix {
                 label: tr("Turn off PowerDevil's DDC"),
                 steps: vec![Step::User(
+                    // Files of our own, which uninstall.sh removes: override.conf may hold the user's edits.
                     "mkdir -p ~/.config/systemd/user/plasma-powerdevil.service.d\n\
                      printf '[Service]\\nEnvironment=POWERDEVIL_NO_DDCUTIL=1\\n' > \
-                     ~/.config/systemd/user/plasma-powerdevil.service.d/override.conf\n\
+                     ~/.config/systemd/user/plasma-powerdevil.service.d/thinkvision-no-ddcutil.conf\n\
                      mkdir -p ~/.config/plasma-workspace/env\n\
                      printf 'export POWERDEVIL_NO_DDCUTIL=1\\n' > \
                      ~/.config/plasma-workspace/env/thinkvision-no-ddcutil.sh\n\
@@ -767,6 +768,7 @@ mod tests {
              --subsystem-match=backlight'"
         ));
         assert!(h[1].command.contains("printf '[Service]\\nEnvironment=POWERDEVIL_NO_DDCUTIL=1\\n' > ~/.config"));
+        assert!(!h[1].command.contains("override.conf"), "that file is the user's own");
         assert!(h[1].command.contains("printf 'export POWERDEVIL_NO_DDCUTIL=1\\n' > ~/.config/plasma-workspace/env/"));
         assert_eq!(
             h[2].command,

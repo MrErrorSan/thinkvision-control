@@ -2035,8 +2035,13 @@ impl Controller {
             for i in &shown {
                 let d = &mut st.displays[*i];
                 if d.safe_mode {
+                    d.caps_requested = false; // the read asked for on connect was dropped in safe mode
                     leave.push(*i);
-                } else {
+                }
+            }
+            if leave.is_empty() {
+                for i in &shown {
+                    let d = &mut st.displays[*i];
                     d.retrying = !d.ready();
                     d.retried = false;
                 }

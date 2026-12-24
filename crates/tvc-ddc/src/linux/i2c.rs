@@ -68,8 +68,13 @@ impl MonitorLink for I2cLink {
         let connector = Path::new(&display.path);
         let Some(wanted) = connector_edid(connector) else { return Err(LinkFailure::NotFound) };
 
-        // The kernel ties the connector to its bus: bind to that one.
-        if let Some(path) = connector_bus(connector).map(|bus| format!("/dev/{bus}")) {
+        // The kernel ties the connector to its bus: bind to that one. Of two, the one the monitor's EDID answers on.
+        let buses = connector_buses(connector);
+        let answers = |bus: &&String| {
+            matches!(read_edid(&format!("/dev/{bus}")), Ok(Some(data)) if data[..] == wanted[..EDID_LEN])
+        };
+        let bus = if buses.len() > 1 { buses.iter().find(answers).or(buses.first()) } else { buses.first() };
+        if let Some(path) = bus.map(|bus| format!("/dev/{bus}")) {
             match open_fresh(&path) {
                 Ok(file) => {
                     self.held = Some(Bus { file, path });
@@ -424,7 +429,7 @@ pub(crate) fn external_without_bus() -> bool {
         !built_in
             && fs::read_to_string(path.join("status")).is_ok_and(|s| s.trim() == "connected")
             && connector_edid(&path).is_some()
-            && connector_bus(&path).is_none()
+            && connector_buses(&path).is_empty()
     })
 }
 
@@ -433,13 +438,14 @@ fn connector_edid(connector: &Path) -> Option<Vec<u8>> {
     fs::read(connector.join("edid")).ok().filter(|data| data.len() >= EDID_LEN)
 }
 
-/// The connector's own bus (`i2c-N`): its `ddc` link, or the DisplayPort AUX bus below it.
-fn connector_bus(connector: &Path) -> Option<String> {
+/// The connector's own buses (`i2c-N`): the DisplayPort AUX bus below it, then its `ddc` link. AMD cards have both on a
+/// DisplayPort connector: a DisplayPort monitor answers on the first, one behind a passive HDMI adapter on the second.
+fn connector_buses(connector: &Path) -> Vec<String> {
+    let below = fs::read_dir(connector).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok());
     let link = fs::read_link(connector.join("ddc")).ok().and_then(|t| t.file_name()?.to_str().map(str::to_owned));
-    link.filter(|name| name.starts_with("i2c-")).or_else(|| {
-        let names = fs::read_dir(connector).ok()?.flatten().filter_map(|e| e.file_name().into_string().ok());
-        names.into_iter().find(|name| name.starts_with("i2c-"))
-    })
+    let mut buses: Vec<String> = below.filter(|name| name.starts_with("i2c-")).collect();
+    buses.extend(link.filter(|name| name.starts_with("i2c-") && !buses.contains(name)));
+    buses
 }
 
 /// All `/dev/i2c-*` nodes; none means the i2c-dev module isn't loaded.
@@ -525,4 +531,27 @@ fn is_bus_failure(errno: i32) -> bool {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02X}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// AMD cards tie two buses to a DisplayPort connector, and only the AUX one reaches a DisplayPort monitor. Taking
+    /// the `ddc` link alone left those monitors "not responding" for good.
+    #[test]
+    fn a_connector_lists_its_aux_bus_before_its_ddc_link() {
+        let root = std::env::temp_dir().join(format!("tvc-connector-{}", std::process::id()));
+        let connector = root.join("card1-DP-1");
+        fs::create_dir_all(connector.join("i2c-9")).unwrap();
+        std::os::unix::fs::symlink("../../../i2c-4", connector.join("ddc")).unwrap();
+        let amd = connector_buses(&connector);
+        fs::remove_file(connector.join("ddc")).unwrap();
+        std::os::unix::fs::symlink("i2c-9", connector.join("ddc")).unwrap();
+        let same = connector_buses(&connector);
+        fs::remove_dir_all(&root).unwrap();
+
+        assert_eq!(amd, ["i2c-9", "i2c-4"]);
+        assert_eq!(same, ["i2c-9"]);
+    }
 }

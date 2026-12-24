@@ -180,7 +180,7 @@ export component SliderRow inherits Rectangle {
             maximum: root.data.maximum;
             step: 1;
             enabled: root.data.enabled;
-            accessible-label: root.data.label;
+            accessible-label: root.data.kid ? root.data.setting + ", " + root.data.label : root.data.label;
             changed(v) => { root.changed(Math.round(v)); }
             released(v) => { root.released(Math.round(v)); }
         }
@@ -690,7 +690,8 @@ export component DisplayPicker inherits Rectangle {
             if e.text == Key.DownArrow { root.current = min(root.current + 1, root.displays.length - 1); return accept; }
             if e.text == Key.UpArrow { root.current = max(root.current - 1, 0); return accept; }
             if e.text == Key.Return || e.text == " " {
-                root.pick(root.displays[root.current].display);
+                // The list can shrink while it's open.
+                if root.current < root.displays.length { root.pick(root.displays[root.current].display); }
                 return accept;
             }
             reject

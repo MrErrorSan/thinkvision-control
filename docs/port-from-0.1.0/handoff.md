@@ -1,11 +1,11 @@
-# Handoff: porting 0.1.0 onto any-monitor (updated 24 Dec 2026)
+# Handoff: 0.0.9, the port of 0.1.0 onto any-monitor (updated 24 Dec 2026)
 
 Where the work stands, so the next session can carry on. The plan, its task list and the decision log are in
-[plan.md](plan.md); the audit is in [audit.md](audit.md).
+[plan.md](plan.md); the audit is in [audit.md](audit.md). It ships as **0.0.9**: the last released tag is v0.0.8.
 
 ## State
 
-Branch `feature/any-monitor`. Nothing is tagged or released.
+Branch `feature/any-monitor`. Nothing is merged, tagged or released.
 
 | Wave | Commit | State |
 |---|---|---|
@@ -15,56 +15,56 @@ Branch `feature/any-monitor`. Nothing is tagged or released.
 | 3 command line, reply channel | `facd808` | Done |
 | 4 app behaviour | `1dab70b` | Done |
 | 5 Linux setup pass | `b2253f9` | Done |
-| 6 localisation | `1f407db` | Done, plus the fixes below, **not committed yet** |
-| 7 release | — | Not started, apart from the draft [release notes](../releases/0.1.0.md) |
+| 6 localisation | `1f407db`, `a3bdf9c` | Done, with the fixes from the port check |
+| 7 release | `c76b04a` and the commit after it | Version, release notes, README, screenshots and the final review are done. **Left: the tests on real hardware, then merge and tag** |
 
-CI on `1f407db` is green on Windows, Linux and macOS (the first macOS run). Saad tested the app on Fedora with niri and
-KDE. The uncommitted fixes have only been checked on Windows: the Linux-only lines (tray wait, indicator placement)
-haven't been compiled yet, so CI has to pass before the release.
+Saad tested the app on Fedora with niri and KDE before the last fixes.
 
-## The check of the port (24 Dec)
+## The final review (24 Dec)
 
-Every audit row marked Bring was checked against the code. Fixed after it, uncommitted (decisions 28-34 in the plan):
+Three fresh reviews of the whole diff: engine and DDC, app and window, platform and packaging. What was fixed:
 
-- the four wave 6 review findings (stored suggestion text, brand labels, log language, screen reader names), and
-  wrong words in the es, zh_CN, de and fr catalogs;
-- leaving safe mode reads the capability list it skipped;
-- a command-line run no longer uses up a crash marker; `--get` doesn't give old values while asleep; a shortcut can't
-  answer a command-line verb;
-- Linux: the tray waits for a tray host, the indicator is placed again once its window exists, and the NVIDIA card
-  no longer shows for a monitor that works or that only lacks permission.
+- **Linux, AMD card with DisplayPort:** the app could bind the wrong one of the connector's two I²C buses and never reach
+  the monitor. It now takes the one that answers with the monitor's EDID. Not tried on an AMD card yet.
+- A monitor that answers "maximum 0" for brightness no longer gets 0 written to it.
+- The stop after three failed writes counts writes only, and "Try again" or waking the PC ends it.
+- Saving a named control keeps a hand-edited `profile.user.json` that has a typo (as `.bak`) and reads one with a BOM.
+- One unreadable old file no longer stops the rest of the 0.0.8 files from being copied.
+- A monitor first seen through a DisplayLink dock or Miracast works once it's on a direct cable (Windows).
+- Leaving safe mode asks for the capability list again; another display's banner no longer sticks on "Checking…".
+- Screen readers hear which setting and which display a slider belongs to.
+- The Linux installer closes a running copy and starts it again; the uninstaller removes the link handler and the
+  PowerDevil setting; that setting is in a file of its own.
 
-Left open, smaller:
+## Left to test on hardware
 
-- the tray icon's colour on a light panel on Linux (LNX-07);
-- KDE Plasma 6 has another path to custom shortcuts than the text says;
+- **Windows, over an installed 0.0.8:** settings carry over; HP E243 and the laptop screen work.
+- **Windows, P32p-20:** brightness, input, Day and Night. Home-PC has the 0.1.0 test build installed; remove it first.
+- **Fedora, niri and KDE:** the tray after login, its icon on a light panel, the indicator, the setup cards, KDE's
+  "Keyboard → Shortcuts" path, installing over a running copy, and a DisplayPort monitor on an AMD card if there is one.
+
+The installers come from a manual run of the Release workflow (it makes a draft only for a tag). Merge, tag and publish
+only when Saad asks.
+
+## Left open, smaller
+
 - two identical monitors without serial numbers on NVIDIA under Linux;
 - a refused manual Day/Night is only a toast;
 - keyboard focus is lost when a row is expanded;
-- a `settings.json` locked by another program at start gives the defaults;
 - an elevated and a normal copy can run at once;
-- a write's late result can answer the next command;
-- a few untranslated words: "Input 0x..", "Wireless" and some setup phrases.
+- a Day/Night change applied to the laptop screen right after waking may be taken for the brightness keys, when "follow
+  the laptop" is on (suspected, not seen);
+- a few untranslated words: "Input 0x..", "Wireless" and some setup phrases;
+- unused code: a command-line run that turns into the open app (`controller.rs`), `cli::format` and `cli::parse_url`.
 
 Known and accepted: text already on screen (card notes, finder status, setup results) switches language only at its
 next refresh; `--get` sent to the open app shows English values on the OSD.
 
-## Then: wave 7 (release)
-
-- Decide whether `release.yml` keeps "(preview)" and the pre-release flag.
-- Version 0.1.0 in the workspace `Cargo.toml` (and the lock).
-- README pass: `--version`, `--display` brand matching, Language, Linux setup cards. Re-shoot screenshots.
-- A KISS review of the whole diff since `0e99fa8`, then one final review.
-- Live test with the CI build, on Windows: `--list`, `--get`, `--step` and back on the P32p-20; `--get bogus` exits 2;
-  `--display lenovo`; a verb to the open app; the window on both monitors (Dell banner, All displays, Monitor tab);
-  focus and Tab in dialogs; the OSD on the changed monitor; switch the language. On Linux: the tray after login, the
-  indicator, the setup cards.
-- Tagging and releasing only when Saad asks.
-
 ## Things to know
 
 - **Local builds:** the PC used on 24 Dec has a native MSVC Rust 1.100, so `cargo test` and `cargo clippy` run directly.
-  `cargo test` doesn't rebuild the program in `target/debug`; run `cargo build -p tvc-app` before trying it.
+  `cargo test` doesn't rebuild the program in `target/debug`; run `cargo build -p tvc-app` before trying it. The Linux
+  and macOS parts only compile in CI.
 - **Catalogs:** `python -I scripts/extract-rust-strings.py` rewrites `translations/tvc.pot`; a test fails when a catalog
   misses an entry. The `#:` line numbers in the `.po` files are out of date, which is harmless.
 - **Home-PC's monitors:** P32p-20 over DisplayPort works; the Dell 1909W behind an HDMI-to-VGA adapter never answers

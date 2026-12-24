@@ -85,9 +85,6 @@ pub fn open(info: &DisplayInfo) -> Box<dyn MonitorLink> {
     if info.built_in {
         return Box::new(panel::PanelLink::new(target));
     }
-    if !info.ddc {
-        return Box::new(NoLink(LinkFailure::UnsupportedPort));
-    }
     #[cfg(windows)]
     let link = dxva2::Dxva2Link::new(target);
     #[cfg(target_os = "linux")]
@@ -97,7 +94,7 @@ pub fn open(info: &DisplayInfo) -> Box<dyn MonitorLink> {
     #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     let link = {
         let _ = target;
-        NoLink(LinkFailure::NotFound)
+        NoLink
     };
     Box::new(link)
 }
@@ -112,12 +109,13 @@ pub(crate) fn ascii(bytes: &[u8]) -> String {
     bytes.iter().map(|&b| if b.is_ascii() { b as char } else { '?' }).collect()
 }
 
-/// The link that never connects: on an OS without a backend, or to a display whose connection has no DDC/CI.
-struct NoLink(LinkFailure);
+/// The link on an OS without a backend: it never connects.
+#[allow(dead_code)]
+struct NoLink;
 
 impl MonitorLink for NoLink {
     fn connect(&mut self) -> Result<(), LinkFailure> {
-        Err(self.0)
+        Err(LinkFailure::NotFound)
     }
     fn disconnect(&mut self) {}
     fn capabilities(&mut self) -> Result<String, LinkError> {
@@ -137,24 +135,9 @@ mod tests {
 
     #[test]
     fn no_link_is_never_found() {
-        let mut link = NoLink(LinkFailure::NotFound);
+        let mut link = NoLink;
         assert_eq!(link.connect(), Err(LinkFailure::NotFound));
         assert!(matches!(link.read(0x10), Err(LinkError::Gone(_))));
-    }
-
-    /// DisplayLink and Miracast never speak DDC/CI: say so without trying the bus.
-    #[test]
-    fn a_display_without_ddc_reports_an_unsupported_port() {
-        let info = DisplayInfo {
-            id: "a".into(),
-            edid_id: "DEL41D9".into(),
-            name: "Dell".into(),
-            connection: tvc_core::display::Connection::Unknown,
-            built_in: false,
-            ddc: false,
-            path: "a".into(),
-        };
-        assert_eq!(open(&info).connect(), Err(LinkFailure::UnsupportedPort));
     }
 
     #[test]

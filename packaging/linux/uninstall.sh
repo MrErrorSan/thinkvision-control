@@ -1,5 +1,6 @@
 #!/bin/sh
-# Remove ThinkVision Control for the current user: everything install.sh installed, plus the start-at-login entry.
+# Remove ThinkVision Control for the current user: everything install.sh installed, plus the start-at-login entry
+# and the app's PowerDevil override.
 # Settings and logs in ~/.config/ThinkVisionControl are kept; delete that folder as well for a clean slate.
 # Quit the app first (tray menu → Exit): a running copy keeps going until then.
 set -eu
@@ -10,6 +11,13 @@ rm -f "$HOME/.local/bin/thinkvision-control" \
       "$HOME/.local/share/applications/thinkvision-control.desktop" \
       "$HOME/.local/share/icons/hicolor/scalable/apps/thinkvision-control.svg" \
       "$config/autostart/thinkvision-control.desktop"
+[ ! -f "$config/mimeapps.list" ] || sed -i '/^x-scheme-handler\/thinkvision=/d' "$config/mimeapps.list"
+# The app's "Turn off PowerDevil's DDC" button: KDE controls the monitor's brightness again from the next login.
+dropin="$HOME/.config/systemd/user/plasma-powerdevil.service.d/thinkvision-no-ddcutil.conf"
+if [ -e "$dropin" ]; then
+    rm -f "$dropin" "$HOME/.config/plasma-workspace/env/thinkvision-no-ddcutil.sh"
+    systemctl --user daemon-reload || true
+fi
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$HOME/.local/share/applications" || true
 fi

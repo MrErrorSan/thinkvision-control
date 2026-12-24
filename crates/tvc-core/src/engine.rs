@@ -44,7 +44,8 @@ pub const SHUTDOWN_WAIT: Duration = Duration::from_secs(2);
 const DRAG_EXPIRY: Duration = Duration::from_secs(2);
 /// Waits check for shutdown this often.
 const PAUSE_SLICE: Duration = Duration::from_millis(50);
-/// Consecutive failed writes that make the monitor read-only until the next `Connect` or `RecheckAfterEvent`.
+/// Consecutive failed writes that make the monitor read-only until the app connects again on purpose (not by itself
+/// after the failure).
 const READ_ONLY_AFTER: u32 = 3;
 
 const NO_CONTROLS_MESSAGE: &str = "The monitor answers but supports none of the controls this app uses";
@@ -515,6 +516,7 @@ impl Worker {
             if self.wake_at.is_some_and(|at| at <= now) {
                 self.wake_at = None;
                 self.emit(Event::Asleep(false));
+                self.clear_read_only();
                 self.recheck();
                 log::write(&format!("Awake: rechecked, monitor {:?}", self.status));
                 continue;
@@ -540,7 +542,8 @@ impl Worker {
     }
 
     fn handle(&mut self, command: Command) {
-        if matches!(command, Command::Connect | Command::ConnectReading(_) | Command::RecheckAfterEvent) {
+        if matches!(command,
+            Command::Connect | Command::ConnectReading(_) | Command::RecheckAfterEvent | Command::RequestReconnect) {
             self.clear_read_only();
         }
         match command {
@@ -1052,7 +1055,7 @@ impl Worker {
             // The monitor may answer only the PC it shows: switch anyway.
             Err(e) => log::write(&format!("Read {} before switching failed: {e}", hex(INPUT))),
         }
-        let written = self.run_op(OpKind::Write, 1, |l| l.write(INPUT, v));
+        let written = self.write(INPUT, v, 1);
         match &written {
             Ok(()) => {}
             Err(LinkError::Transient(e)) => log::write(&format!("Write {}={v} failed: {e}; checking with a re-read",
@@ -1068,6 +1071,7 @@ impl Worker {
             Ok(reading) => {
                 self.update_cache(INPUT, reading);
                 if reading.current == v {
+                    self.clear_read_only(); // it switched, even if the write's reply was lost
                     WriteResult::ok(|| describe(def, v), Some(v))
                 } else {
                     WriteResult {
@@ -1107,9 +1111,6 @@ impl Worker {
             }
             Err(e) => {
                 log::write(&format!("Drag write {}={v} failed: {e}", hex(code)));
-                if !matches!(e, LinkError::Unsupported(_)) {
-                    self.note_write_failure();
-                }
                 self.failed(&e);
             }
         }
@@ -1307,7 +1308,6 @@ impl Worker {
         if let LinkError::Unsupported(_) = e {
             return WriteResult::unsupported(def);
         }
-        self.note_write_failure();
         self.failed(e);
         self.not_connected()
     }
@@ -1359,16 +1359,22 @@ impl Worker {
         self.read_with(code, attempts)
     }
 
-    /// Every input (0x60) reading keeps only its low byte: some monitors put junk in the high byte.
+    /// Every input (0x60) reading keeps only its low byte: some monitors put junk in the high byte. A range up to 0 is
+    /// how some answer for a control they lack; taken as real, every change to it would be written as 0.
     fn read_with(&mut self, code: u8, attempts: u32) -> Result<VcpReading, LinkError> {
-        self.run_op(OpKind::Read, attempts, |l| l.read(code))
-            .map(|r| if code == INPUT { VcpReading { current: r.current & 0xFF, ..r } } else { r })
+        let reading = self.run_op(OpKind::Read, attempts, |l| l.read(code))?;
+        if reading.max == 0 && self.controls.get(&code).is_some_and(|d| d.kind == ControlKind::Range) {
+            return Err(LinkError::Unsupported("its maximum is 0".into()));
+        }
+        Ok(if code == INPUT { VcpReading { current: reading.current & 0xFF, ..reading } } else { reading })
     }
 
     fn write(&mut self, code: u8, value: u16, attempts: u32) -> Result<(), LinkError> {
         let result = self.run_op(OpKind::Write, attempts, |l| l.write(code, value));
-        if result.is_ok() {
-            self.write_failures = 0;
+        match result {
+            Ok(()) => self.write_failures = 0,
+            Err(LinkError::Unsupported(_)) => {}
+            Err(_) => self.note_write_failure(),
         }
         result
     }

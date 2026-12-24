@@ -53,13 +53,13 @@ Download from [Releases](../../releases).
 
 **Windows 10/11:** run `ThinkVisionControl-Setup-<version>.exe`. If SmartScreen warns (the setup isn't code-signed yet), choose **More info → Run anyway**.
 
-**Linux (x64):** download `thinkvision-control-<version>-linux-x64.tar.gz`, then:
+**Linux (x64):** download `thinkvision-control-<version>-linux-x64.tar.gz`, then, with your version in place of 0.0.9:
 
 ```bash
-tar xzf thinkvision-control-*-linux-x64.tar.gz && ./thinkvision-control-*-linux-x64/install.sh
+tar xzf thinkvision-control-0.0.9-linux-x64.tar.gz && ./thinkvision-control-0.0.9-linux-x64/install.sh
 ```
 
-It installs for your user and offers to set up access to the monitor. That asks for your password once (on openSUSE, and on Debian with a root account, root's), through sudo or, without it, pkexec. Then start **ThinkVision Control** from your app launcher.
+The same steps update an older version; a running copy is closed and started again. It installs for your user and offers to set up access to the monitor. That asks for your password once (on openSUSE, and on Debian with a root account, root's), through sudo or, without it, pkexec. Then start **ThinkVision Control** from your app launcher.
 
 It needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 41, Linux Mint 22 and later; current Arch and openSUSE Tumbleweed) and `libfontconfig.so.1`. It loads the rest when it starts, all present on a desktop install: `libxkbcommon.so.0`, and `libwayland-client.so.0` and `libwayland-cursor.so.0` on Wayland, or `libxcb.so.1`, `libX11.so.6`, `libX11-xcb.so.1`, `libXcursor.so.1`, `libXrandr.so.2`, `libXi.so.6` and `libxkbcommon-x11.so.0` on X11.
 
