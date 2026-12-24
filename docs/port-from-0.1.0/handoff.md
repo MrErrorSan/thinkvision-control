@@ -5,7 +5,9 @@ Where the work stands, so the next session can carry on. The plan, its task list
 
 ## State
 
-Branch `feature/any-monitor`. Nothing is merged, tagged or released.
+Saad approved the release on 24 Dec. `feature/any-monitor` goes into `main` and is tagged `v0.0.9`; the tag builds a
+draft release. After publishing, submit 0.0.9 to winget with a new description: it has 0.0.7, described for the
+P32p-20 only.
 
 | Wave | Commit | State |
 |---|---|---|
@@ -16,7 +18,7 @@ Branch `feature/any-monitor`. Nothing is merged, tagged or released.
 | 4 app behaviour | `1dab70b` | Done |
 | 5 Linux setup pass | `b2253f9` | Done |
 | 6 localisation | `1f407db`, `a3bdf9c` | Done, with the fixes from the port check |
-| 7 release | `c76b04a` and the commit after it | Version, release notes, README, screenshots and the final review are done. **Left: the tests on real hardware, then merge and tag** |
+| 7 release | `c76b04a`, `13689b8`, `6b35b37` | Version, release notes, README, install scripts, screenshots and the final review are done |
 
 Saad tested the app on Fedora with niri and KDE before the last fixes.
 
@@ -36,9 +38,11 @@ Three fresh reviews of the whole diff: engine and DDC, app and window, platform 
 - The Linux installer closes a running copy and starts it again; the uninstaller removes the link handler and the
   PowerDevil setting; that setting is in a file of its own.
 
-## Left to test on hardware
+## Tests on hardware
 
-- **Windows, over an installed 0.0.8:** settings carry over; HP E243 and the laptop screen work.
+Done on 24 Dec with the installer built from `13689b8`: updating over a running 0.0.8 on Windows, settings in the 0.0.8
+format carrying over, and the HP E243 and the laptop screen. No record yet of these with the final build:
+
 - **Windows, P32p-20:** brightness, input, Day and Night. Home-PC has the 0.1.0 test build installed; remove it first.
 - **Fedora, niri and KDE:** the tray after login, its icon on a light panel, the indicator, the setup cards, KDE's
   "Keyboard → Shortcuts" path, installing over a running copy, and a DisplayPort monitor on an AMD card if there is one.
