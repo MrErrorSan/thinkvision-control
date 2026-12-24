@@ -376,7 +376,8 @@ fn linux_hints(failure: Option<LinkFailure>, backlight_denied: bool, hotkeys_ok:
             "linux-hotkeys",
             &tr("Set desktop shortcuts"),
             &tr("This desktop doesn't let apps register global shortcuts. Add these commands as custom shortcuts instead: \
-             GNOME: Settings → Keyboard → Custom Shortcuts; KDE: System Settings → Shortcuts → Add Command."),
+             GNOME: Settings → Keyboard → Custom Shortcuts; KDE: System Settings → Keyboard → Shortcuts → Add New → \
+             Command or Script."),
             &shortcut_commands(&facts.command),
         ));
     }
@@ -476,7 +477,7 @@ fn shortcut_commands(cmd: &str) -> String {
 }
 
 /// `XDG_CURRENT_DESKTOP` is a colon-separated list; GNOME matches case-insensitively.
-fn is_gnome(desktop: Option<&str>) -> bool {
+pub(super) fn is_gnome(desktop: Option<&str>) -> bool {
     desktop.is_some_and(|d| d.split(':').any(|p| p.eq_ignore_ascii_case("GNOME")))
 }
 

@@ -40,11 +40,11 @@ todos:
     wave: 5
   - id: w6-i18n
     content: Localisation. tvc_core::i18n, Language setting, bundled Slint translations, wrap every string, extraction scripts, es/zh_CN/fr/de catalogs merged from 0.1.0.
-    status: in_progress
+    status: completed
     wave: 6
   - id: w7-release
-    content: Version 0.1.0, release notes, README, screenshots, KISS review, final review, live test on the P32p-20 (and the Dell if reachable).
-    status: pending
+    content: Version 0.0.9, release notes, README, screenshots, final review (KISS included), live test of the CI-built installers on Windows and Fedora.
+    status: in_progress
     wave: 7
 ---
 
@@ -58,7 +58,7 @@ the audit's. Source for each fix: `git show release/0.1.0:<path>` and `git diff 
 - Every audit row marked **Bring** is in any-monitor, with tests, and works in any-monitor's UI.
 - any-monitor's screens, layout and multi-display model stay as they are. Nothing of 0.1.0's UI comes back.
 - CI is green on Windows, Linux and macOS after every wave.
-- The result ships as 0.1.0.
+- The result ships as 0.0.9 (changed 24 Dec from 0.1.0).
 
 ## Decisions (from the audit's calls)
 
@@ -71,7 +71,8 @@ the audit's. Source for each fix: `git show release/0.1.0:<path>` and `git diff 
    other path). *(Changed 23 Dec: hotkeys no longer ask; decision log 1.)*
 5. Linux setup pass, after everything else. *(24 Dec: Saad tested the app on Fedora with niri and KDE, so it no longer
    ships as untested.)*
-6. Version 0.1.0.
+6. Version 0.1.0. *(24 Dec, Saad: it ships as **0.0.9**, the version after the last released tag, v0.0.8. "0.1.0" in this
+   folder names the branch the fixes came from.)*
 
 ## Pinned contracts
 
@@ -195,7 +196,7 @@ Claude attribution trailers. Nothing is tagged or released until wave 7, and onl
 
 - macOS behaviour can't be tried on hardware here. It ships compile-checked, tested by CI and reviewed only. *(24 Dec:
   Linux came off this line; Saad tested the app on Fedora with niri and KDE.)*
-- Should the GitHub release still say "(preview)" and be a pre-release (`release.yml`)? Saad's call.
+- *(Closed 24 Dec: 0.0.9 drops "(preview)" and the pre-release flag.)*
 - Translations are machine-drafted. Native-speaker review is up to Saad.
 
 ## Decision log (AFK, 23 Dec 2026)

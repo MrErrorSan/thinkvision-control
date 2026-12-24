@@ -5,7 +5,7 @@ This mirrors `slint-tr-extractor` 1.18.1 (the Slint project's extractor, main.rs
 built. Use the real tool when you can:
 
     cargo install slint-tr-extractor --version 1.18.1 --locked
-    slint-tr-extractor --package-name "ThinkVision Control" --package-version 0.1.0 \
+    slint-tr-extractor --package-name "ThinkVision Control" --package-version 0.0.9 \
         -o translations/tvc-app.pot crates/tvc-app/ui/*.slint
 
 Otherwise, from the repository root:

@@ -277,7 +277,7 @@ def write(catalog, out):
     lines = [
         'msgid ""',
         'msgstr ""',
-        '"Project-Id-Version: ThinkVision Control 0.1.0\\n"',
+        '"Project-Id-Version: ThinkVision Control 0.0.9\\n"',
         f'"POT-Creation-Date: {now}\\n"',
         '"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\\n"',
         '"Last-Translator: FULL NAME <EMAIL@ADDRESS>\\n"',

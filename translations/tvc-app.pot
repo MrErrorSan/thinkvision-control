@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: ThinkVision Control 0.1.0\n"
-"POT-Creation-Date: 2026-12-23 19:20+0000\n"
+"Project-Id-Version: ThinkVision Control 0.0.9\n"
+"POT-Creation-Date: 2026-12-24 06:56+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -71,7 +71,7 @@ msgctxt "LabelledSwitch"
 msgid "Off"
 msgstr ""
 
-#: crates/tvc-app/ui/controls.slint:706
+#: crates/tvc-app/ui/controls.slint:708
 msgctxt "DisplayPicker"
 msgid "Displays"
 msgstr ""

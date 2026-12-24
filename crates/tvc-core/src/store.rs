@@ -6,6 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde::de::Error as _;
 use serde::ser::SerializeMap;
@@ -195,7 +196,7 @@ impl SettingsStore {
         let path = self.dir.join("settings.json");
         self.unreadable.store(false, Ordering::Relaxed);
         self.old_file.store(false, Ordering::Relaxed);
-        let text = match std::fs::read(&path) {
+        let text = match read_unlocked(&path) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Settings::default(),
             Err(e) => {
@@ -299,6 +300,22 @@ impl SettingsStore {
             language: settings.language.as_deref().unwrap_or("System"),
         };
         write_atomic(&path, &serde_json::to_string_pretty(&file).map_err(io::Error::other)?)
+    }
+}
+
+/// Reads a file, waiting up to 2 s while another program (backup, antivirus) has it locked on Windows.
+fn read_unlocked(path: &Path) -> io::Result<Vec<u8>> {
+    const SHARING_VIOLATION: i32 = 32;
+    const LOCK_VIOLATION: i32 = 33;
+    let mut tries = 20;
+    loop {
+        match std::fs::read(path) {
+            Err(e) if cfg!(windows) && tries > 0 && matches!(e.raw_os_error(), Some(SHARING_VIOLATION | LOCK_VIOLATION)) => {
+                tries -= 1;
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            result => return result,
+        }
     }
 }
 

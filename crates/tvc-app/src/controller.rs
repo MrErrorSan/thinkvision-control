@@ -162,6 +162,23 @@ struct Line {
     exit: i32,
 }
 
+/// The command-line writes sent and not answered yet, as (display, job). A display answers each write once, in order,
+/// so an answer that comes after its job timed out isn't taken for the next job's.
+#[derive(Default)]
+struct Owed(VecDeque<(usize, u64)>);
+
+impl Owed {
+    fn sent(&mut self, display: usize, job: u64) {
+        self.0.push_back((display, job));
+    }
+
+    /// `display` answered: the job that was for.
+    fn answered(&mut self, display: usize) -> Option<u64> {
+        let at = self.0.iter().position(|(d, _)| *d == display)?;
+        self.0.remove(at).map(|(_, job)| job)
+    }
+}
+
 type Pending = Box<dyn FnOnce(&Rc<Controller>)>;
 
 pub struct Controller {
@@ -210,6 +227,7 @@ pub struct Controller {
     job: RefCell<Option<Job>>,
     job_timer: slint::Timer,
     job_seq: Cell<u64>,
+    owed: RefCell<Owed>,
     /// Process exit code for a headless run.
     exit_code: Cell<i32>,
     auto_timer: slint::Timer,
@@ -271,6 +289,7 @@ impl Controller {
             job: RefCell::new(None),
             job_timer: slint::Timer::default(),
             job_seq: Cell::new(0),
+            owed: RefCell::default(),
             exit_code: Cell::new(0),
             auto_timer: slint::Timer::default(),
             asked: RefCell::default(),
@@ -921,6 +940,9 @@ impl Controller {
             self.report(Line { display, text, json, exit: tvc_cli::exit_code(Some(kind), true) });
         }
         for (i, command) in sent {
+            if origin == Origin::Cli {
+                self.owed.borrow_mut().sent(i, self.job_seq.get());
+            }
             self.send(i, command);
         }
     }
@@ -1070,8 +1092,14 @@ impl Controller {
             return;
         }
         #[cfg(target_os = "linux")]
-        if !self.tray_host_ready() {
-            return;
+        {
+            if !self.tray_host_ready() {
+                return;
+            }
+            // The panel's light or dark scheme picks the glyph.
+            platform::taskbar::watch(|| {
+                let _ = slint::invoke_from_event_loop(|| with(|c| c.update_tray()));
+            });
         }
         let Ok(tray) = Tray::new() else {
             log::write("Tray: could not create the icon");
@@ -1340,7 +1368,7 @@ impl Controller {
             }
             _ => {
                 self.osd_result(i, code, &result);
-                if origin == Origin::Cli {
+                if origin == Origin::Cli && self.owed.borrow_mut().answered(i) == Some(self.job_seq.get()) {
                     let fields = format!(
                         "\"ok\":{},\"kind\":{},\"message\":{}",
                         result.outcome == WriteOutcome::Ok,
@@ -2732,6 +2760,20 @@ fn wire(ui: &MainWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A script's second command must not print the first one's result when that comes in after its time limit.
+    #[test]
+    fn a_late_answer_belongs_to_the_command_that_timed_out() {
+        let mut owed = Owed::default();
+        owed.sent(0, 1); // times out
+        owed.sent(1, 1);
+        owed.sent(0, 2);
+
+        assert_eq!(owed.answered(0), Some(1));
+        assert_eq!(owed.answered(0), Some(2));
+        assert_eq!(owed.answered(1), Some(1));
+        assert_eq!(owed.answered(0), None);
+    }
 
     /// The log must read as a sentence, not as Rust's debug output (`Cli Some(16) None: Ok Brightness 10`), and in
     /// English whatever the window's language.

@@ -381,6 +381,28 @@ fn unreadable_settings_run_on_defaults_and_are_never_overwritten() {
     assert!(dir.path().join("settings.json").is_dir());
 }
 
+/// A backup or antivirus program can hold the file for a moment at sign-in; the app must not start on defaults then.
+#[cfg(windows)]
+#[test]
+fn settings_locked_for_a_moment_are_still_read() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let dir = TempDir::new();
+    let path = dir.path().join("settings.json");
+    std::fs::write(&path, r#"{"BackgroundMode":true}"#).unwrap();
+    let lock = std::fs::File::options().read(true).share_mode(0).open(&path).unwrap();
+    let other = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        drop(lock);
+    });
+    let store = SettingsStore::new(dir.path());
+
+    let settings = store.load();
+
+    other.join().unwrap();
+    assert!(settings.background_mode);
+    assert!(store.save(&settings).is_ok());
+}
+
 #[test]
 fn the_first_save_over_a_0_0_8_file_keeps_it_once() {
     let dir = TempDir::new();

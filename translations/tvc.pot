@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: ThinkVision Control 0.1.0\n"
-"POT-Creation-Date: 2026-12-24 06:46+0000\n"
+"Project-Id-Version: ThinkVision Control 0.0.9\n"
+"POT-Creation-Date: 2026-12-24 06:56+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -11,287 +11,287 @@ msgstr ""
 "Language: \n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: crates/tvc-app/src/controller.rs:940
+#: crates/tvc-app/src/controller.rs:962
 msgid "{0} has no input to switch"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:941
+#: crates/tvc-app/src/controller.rs:963
 msgid "Choose this PC's input for {0} in Settings first"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:955
+#: crates/tvc-app/src/controller.rs:977
 msgid "{0} has no {1} input"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1145
+#: crates/tvc-app/src/controller.rs:1173
 msgid "{0} display"
 msgid_plural "{0} displays"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/tvc-app/src/controller.rs:1202 crates/tvc-app/src/controller.rs:2244
+#: crates/tvc-app/src/controller.rs:1230 crates/tvc-app/src/controller.rs:2272
 msgid "Couldn't save: {0}"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1336
+#: crates/tvc-app/src/controller.rs:1364
 msgid "Automatic Day/Night: {0}"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1377
+#: crates/tvc-app/src/controller.rs:1405
 msgid "Your laptop kept brightness at {0}"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1378
+#: crates/tvc-app/src/controller.rs:1406
 msgid "Your monitor kept brightness at {0}"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1379
+#: crates/tvc-app/src/controller.rs:1407
 msgid "Your monitor kept contrast at {0}"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1399
+#: crates/tvc-app/src/controller.rs:1427
 msgid "{0} done. You can undo it with Restore backup."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1442
+#: crates/tvc-app/src/controller.rs:1470
 msgid "all displays"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1442
+#: crates/tvc-app/src/controller.rs:1470
 msgid "{0} displays"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1447
+#: crates/tvc-app/src/controller.rs:1475
 #: crates/tvc-core/src/profile/generic.json:27
 #: crates/tvc-core/src/profile/p32p20.json:16
 #: crates/tvc-core/src/profile/panel.json:5
 msgid "Brightness"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1447
+#: crates/tvc-app/src/controller.rs:1475
 #: crates/tvc-core/src/profile/generic.json:28
 #: crates/tvc-core/src/profile/p32p20.json:18
 msgid "Contrast"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1461
+#: crates/tvc-app/src/controller.rs:1489
 msgid "Input switched on {0}"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1511
+#: crates/tvc-app/src/controller.rs:1539
 msgid "Working…"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1531 crates/tvc-app/src/view.rs:332
+#: crates/tvc-app/src/controller.rs:1559 crates/tvc-app/src/view.rs:332
 msgid "Checking…"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1563
+#: crates/tvc-app/src/controller.rs:1591
 msgid "Setup done"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1749
+#: crates/tvc-app/src/controller.rs:1777
 msgid "{0} on {1}"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1751
+#: crates/tvc-app/src/controller.rs:1779
 msgid "Switch to {0}?"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1753
+#: crates/tvc-app/src/controller.rs:1781
 #: crates/tvc-core/src/profile/generic.json:40
 #: crates/tvc-core/src/profile/p32p20.json:43
 msgid "Switch"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1756 crates/tvc-app/src/controller.rs:1872
-#: crates/tvc-app/src/controller.rs:1890 crates/tvc-app/src/controller.rs:1906
+#: crates/tvc-app/src/controller.rs:1784 crates/tvc-app/src/controller.rs:1900
+#: crates/tvc-app/src/controller.rs:1918 crates/tvc-app/src/controller.rs:1934
 msgid "Cancel"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1864
+#: crates/tvc-app/src/controller.rs:1892
 msgid "Try \"{0}\"?"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1865
+#: crates/tvc-app/src/controller.rs:1893
 msgid ""
 "On other {0} monitors this code is \"{1}\". On your {2} it may do something else. Add it, change it once and watch the screen. If it's wrong, choose Stop under Suggested settings."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1871
+#: crates/tvc-app/src/controller.rs:1899
 msgid "Add it"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1884 crates/tvc-core/src/safety.rs:62
+#: crates/tvc-app/src/controller.rs:1912 crates/tvc-core/src/safety.rs:62
 msgid "Change {0}?"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1886
+#: crates/tvc-app/src/controller.rs:1914
 msgid "Only for {0}. {1}"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1887
+#: crates/tvc-app/src/controller.rs:1915
 msgid "Continue"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1899
+#: crates/tvc-app/src/controller.rs:1927
 msgid ""
 "{0} goes back to the settings saved on {1}, before the last reset. Its input doesn't change."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1903
+#: crates/tvc-app/src/controller.rs:1931
 msgid "Restore the backup?"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1905
+#: crates/tvc-app/src/controller.rs:1933
 msgid "Restore"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1950
+#: crates/tvc-app/src/controller.rs:1978
 msgid "Saved as Night"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1950
+#: crates/tvc-app/src/controller.rs:1978
 msgid "Saved as Day"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:1972
+#: crates/tvc-app/src/controller.rs:2000
 msgid "Couldn't save settings: {0}"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2080
+#: crates/tvc-app/src/controller.rs:2108
 msgid "This key can't be used"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2081
+#: crates/tvc-app/src/controller.rs:2109
 msgid ""
 "Use a letter, number, arrow, Home, End, Page Up, Page Down, Insert, Delete or function key."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2086
+#: crates/tvc-app/src/controller.rs:2114
 msgid "This shortcut isn't valid"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2086
+#: crates/tvc-app/src/controller.rs:2114
 msgid "Start with {0}."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2093
+#: crates/tvc-app/src/controller.rs:2121
 msgid "{0} already uses this shortcut"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2093
+#: crates/tvc-app/src/controller.rs:2121
 msgid "Choose a different combination."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2131
+#: crates/tvc-app/src/controller.rs:2159
 msgid "Shortcuts start with {0}, and can include Shift."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2170
+#: crates/tvc-app/src/controller.rs:2198
 msgid "{0} can't use its default shortcut"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2171
+#: crates/tvc-app/src/controller.rs:2199
 msgid "{0} already uses {1}. Change that shortcut first."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2177
+#: crates/tvc-app/src/controller.rs:2205
 msgid "OK"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2217
+#: crates/tvc-app/src/controller.rs:2245
 msgid "Take a snapshot first."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2220
+#: crates/tvc-app/src/controller.rs:2248
 msgid ""
 "Safe mode is on, so the finder doesn't read the monitor. Leave safe mode first."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2221
+#: crates/tvc-app/src/controller.rs:2249
 msgid "The monitor is asleep or this PC is locked. Try again once it's awake."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2222
+#: crates/tvc-app/src/controller.rs:2250
 msgid "The monitor didn't answer. Try again."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2228
+#: crates/tvc-app/src/controller.rs:2256
 msgid ""
 "Nothing changed. Make sure the setting really changed on screen, then compare again."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2230
+#: crates/tvc-app/src/controller.rs:2258
 msgid "Select a change to name it."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2243
+#: crates/tvc-app/src/controller.rs:2271
 msgid "Saved \"{0}\" ({1}). It now appears in Monitor settings."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2272
+#: crates/tvc-app/src/controller.rs:2300
 msgid "{0} (before)"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2274
+#: crates/tvc-app/src/controller.rs:2302
 msgid "{0} (now)"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2298
+#: crates/tvc-app/src/controller.rs:2326
 msgid "Enter a name for the setting first."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2368
+#: crates/tvc-app/src/controller.rs:2396
 msgid "Enter your latitude and longitude, then Save."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2382
+#: crates/tvc-app/src/controller.rs:2410
 msgid "Use 24-hour times like 07:00 and 19:30."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2387
+#: crates/tvc-app/src/controller.rs:2415
 msgid "Day and Night need different times."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2406
+#: crates/tvc-app/src/controller.rs:2434
 msgid ""
 "Latitude is -90 to 90 and longitude -180 to 180, in degrees (north and east are positive)."
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2479
+#: crates/tvc-app/src/controller.rs:2507
 msgid "No display is connected"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2485
+#: crates/tvc-app/src/controller.rs:2513
 msgid "{0} isn't responding. DDC/CI may be off"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2487
+#: crates/tvc-app/src/controller.rs:2515
 msgid "{0} isn't connected"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2490
+#: crates/tvc-app/src/controller.rs:2518
 msgid "None of the displays is responding. DDC/CI may be off"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2528
+#: crates/tvc-app/src/controller.rs:2556
 msgid "Control, Option or Command"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2530
+#: crates/tvc-app/src/controller.rs:2558
 msgid "Ctrl, Alt or Super"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2532
+#: crates/tvc-app/src/controller.rs:2560
 msgid "Ctrl, Alt or the Windows key"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2702
+#: crates/tvc-app/src/controller.rs:2730
 msgid "Copied"
 msgstr ""
 
-#: crates/tvc-app/src/controller.rs:2702
+#: crates/tvc-app/src/controller.rs:2730
 msgid "Couldn't copy"
 msgstr ""
 
@@ -656,11 +656,11 @@ msgstr ""
 msgid "Each display's own values"
 msgstr ""
 
-#: crates/tvc-app/src/view.rs:878 crates/tvc-core/src/store.rs:93
+#: crates/tvc-app/src/view.rs:878 crates/tvc-core/src/store.rs:94
 msgid "Day"
 msgstr ""
 
-#: crates/tvc-app/src/view.rs:879 crates/tvc-core/src/store.rs:94
+#: crates/tvc-app/src/view.rs:879 crates/tvc-core/src/store.rs:95
 msgid "Night"
 msgstr ""
 
@@ -941,78 +941,78 @@ msgstr ""
 
 #: crates/tvc-app/src/platform/setup.rs:378
 msgid ""
-"This desktop doesn't let apps register global shortcuts. Add these commands as custom shortcuts instead: GNOME: Settings → Keyboard → Custom Shortcuts; KDE: System Settings → Shortcuts → Add Command."
+"This desktop doesn't let apps register global shortcuts. Add these commands as custom shortcuts instead: GNOME: Settings → Keyboard → Custom Shortcuts; KDE: System Settings → Keyboard → Shortcuts → Add New → Command or Script."
 msgstr ""
 
-#: crates/tvc-app/src/platform/setup.rs:385
+#: crates/tvc-app/src/platform/setup.rs:386
 msgid ""
 "{0} No password prompt seems to be running on this desktop; if none appears, run the command in a terminal instead."
 msgstr ""
 
-#: crates/tvc-app/src/platform/setup.rs:399
+#: crates/tvc-app/src/platform/setup.rs:400
 msgid "Install the AppIndicator extension to see the tray icon"
 msgstr ""
 
-#: crates/tvc-app/src/platform/setup.rs:405
+#: crates/tvc-app/src/platform/setup.rs:406
 msgid ""
 "GNOME shows tray icons only through the AppIndicator extension. Ubuntu ships it; turn it back on."
 msgstr ""
 
-#: crates/tvc-app/src/platform/setup.rs:407
+#: crates/tvc-app/src/platform/setup.rs:408
 msgid "Turn on"
 msgstr ""
 
-#: crates/tvc-app/src/platform/setup.rs:409
+#: crates/tvc-app/src/platform/setup.rs:410
 msgid ""
 "The extension is turned on; log out and back in if the tray icon doesn't appear."
 msgstr ""
 
-#: crates/tvc-app/src/platform/setup.rs:418
+#: crates/tvc-app/src/platform/setup.rs:419
 msgid ""
 "GNOME shows tray icons only through the AppIndicator extension. Install it with your package manager (usually as gnome-shell-extension-appindicator) or from extensions.gnome.org, log out and back in, then turn it on."
 msgstr ""
 
-#: crates/tvc-app/src/platform/setup.rs:427
+#: crates/tvc-app/src/platform/setup.rs:428
 msgid ""
 "GNOME shows tray icons only through the AppIndicator extension. Install it and turn it on."
 msgstr ""
 
-#: crates/tvc-app/src/platform/setup.rs:429
+#: crates/tvc-app/src/platform/setup.rs:430
 msgid "Install and turn on"
 msgstr ""
 
-#: crates/tvc-app/src/platform/setup.rs:431
+#: crates/tvc-app/src/platform/setup.rs:432
 msgid ""
 "The extension is installed and turned on; log out and back in to see the tray icon."
 msgstr ""
 
-#: crates/tvc-app/src/platform/setup.rs:440
+#: crates/tvc-app/src/platform/setup.rs:441
 msgid ""
 "Add the XApp Status applet to a panel, and check that xapp-sn-watcher is running."
 msgstr ""
 
-#: crates/tvc-app/src/platform/setup.rs:442
+#: crates/tvc-app/src/platform/setup.rs:443
 msgid ""
 "Add the Status Tray plugin to a panel (Panel → Panel Preferences → Items)."
 msgstr ""
 
-#: crates/tvc-app/src/platform/setup.rs:444
+#: crates/tvc-app/src/platform/setup.rs:445
 msgid "Add the System Tray widget to a panel."
 msgstr ""
 
-#: crates/tvc-app/src/platform/setup.rs:446
+#: crates/tvc-app/src/platform/setup.rs:447
 msgid "Use a bar with a tray, such as Waybar with its tray module."
 msgstr ""
 
-#: crates/tvc-app/src/platform/setup.rs:448
+#: crates/tvc-app/src/platform/setup.rs:449
 msgid "Add a system tray (status notifier) to your panel."
 msgstr ""
 
-#: crates/tvc-app/src/platform/setup.rs:452
+#: crates/tvc-app/src/platform/setup.rs:453
 msgid "Add a system tray to see the tray icon"
 msgstr ""
 
-#: crates/tvc-app/src/platform/setup.rs:453
+#: crates/tvc-app/src/platform/setup.rs:454
 msgid ""
 "This desktop has no tray for app icons right now, so the tray icon can't show. {0}"
 msgstr ""

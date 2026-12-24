@@ -1,7 +1,7 @@
 # Builds the Windows setup and the Linux tarball.
 # - Run by hand (Actions → Release → Run workflow): builds both and keeps them as workflow artifacts, a dry run.
 #   The bare Windows exes (thinkvision-control.exe, tvc.exe) are kept too, as "windows-exe", for live testing.
-# - Push a tag vX.Y.Z matching the version in Cargo.toml: also creates a draft pre-release with both files and
+# - Push a tag vX.Y.Z matching the version in Cargo.toml: also creates a draft release with both files and
 #   SHA256SUMS.txt, with docs/releases/<version>.md as its text when that file exists. Review it, then publish it.
 name: Release
 
@@ -91,5 +91,5 @@ jobs:
           # docs/releases/<version>.md is the release text when it exists.
           notes=(--notes "Built by GitHub Actions from $GITHUB_SHA.")
           [ -f "docs/releases/$VERSION.md" ] && notes=(--notes-file "docs/releases/$VERSION.md")
-          gh release create "$GITHUB_REF_NAME" dist/ThinkVisionControl-Setup-*.exe dist/thinkvision-control-*-linux-x64.tar.gz dist/SHA256SUMS.txt --draft --prerelease --verify-tag \
-            --title "ThinkVision Control $VERSION (preview)" "${notes[@]}"
+          gh release create "$GITHUB_REF_NAME" dist/ThinkVisionControl-Setup-*.exe dist/thinkvision-control-*-linux-x64.tar.gz dist/SHA256SUMS.txt --draft --verify-tag \
+            --title "ThinkVision Control $VERSION" "${notes[@]}"

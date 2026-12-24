@@ -40,7 +40,8 @@
 - **Two PCs, one monitor:** "Switch to this PC" brings the screen back to the computer you're at.
 - **Automatic Day/Night** at set times, or at sunrise and sunset for a place you type.
 - **Careful with your monitor:** resets ask first and save a backup; it never turns the monitor off and never writes settings it doesn't understand; it waits while the monitor sleeps or the PC is locked.
-- **Small:** one 9 MB program, no runtime; about 3 MB of memory in the tray.
+- **In your language:** English, Español, 简体中文, Français and Deutsch. It follows your system, or choose one under **Settings → Language**.
+- **Small:** one 10 MB program, no runtime; about 3 MB of memory in the tray.
 
 | | |
 |---|---|
@@ -93,6 +94,8 @@ Active while **Settings → Run in background** is on; change them in **Settings
 | Switch the monitor to this PC | `Ctrl+Alt+M` |
 | Open the app | `Ctrl+Alt+O` |
 
+On Linux, where desktops use some of these themselves, a new install starts with `Ctrl+Alt+PageUp` / `PageDown` for brightness, `Ctrl+Super+PageUp` / `PageDown` for contrast and `Ctrl+Super+1` / `2` / `3` for the inputs. Under Wayland, apps can't register shortcuts; **Settings → System setup** lists the commands to add to your desktop's own shortcuts.
+
 ## Command line and links
 
 For scripts, launchers and Stream Deck. If the app is running, the command is handed to it.
@@ -103,7 +106,8 @@ thinkvision-control --input this            # hdmi, dp, usbc, this
 thinkvision-control --step brightness=+10   # or contrast=-5
 thinkvision-control --get all --json        # brightness, contrast, input, colour-mode, all
 thinkvision-control --list                  # the displays attached to this PC
-thinkvision-control --step brightness=-10 --display e243   # part of a name, or all
+thinkvision-control --step brightness=-10 --display e243   # part of a name, a brand (hp), or all
+thinkvision-control --version
 thinkvision-control --help                  # everything, including exit codes
 ```
 
@@ -116,7 +120,7 @@ The same as links: `thinkvision://preset/night`, `thinkvision://input/this`, `th
 - **"DDC/CI looks off":** turn DDC/CI on in the monitor's own menu, often under Management, Setup or Other (on the P32p-20, hold the **Exit** key for 10 s). The app can't turn it on for you, but it notices by itself once it's on. If it was already on, try a direct cable.
 - **"This connection can't control it":** try another cable or port; on a Mac, USB-C or Thunderbolt rather than HDMI.
 - **Brightness won't change:** some colour modes lock it (on the P32p-20: sRGB, DCI-P3 and BT.709). Switch to another one.
-- **Linux:** if something is still missing, the **Settings** tab shows exactly what to run, with a Copy button.
+- **Linux:** if something is missing, such as access to the monitor or the tray, **Settings → System setup** says so. A button fixes what the app can fix; otherwise the card says what to do.
 - **Logs:** `%APPDATA%\ThinkVisionControl\log.txt` (Windows), `~/.config/ThinkVisionControl/log.txt` (Linux, macOS).
 
 ## Build from source
@@ -130,7 +134,7 @@ sudo dnf install pkgconf-pkg-config fontconfig-devel libxkbcommon-devel  # Fedor
 
 Installers: `scripts/make-windows-setup.ps1` (needs [Inno Setup](https://jrsoftware.org/isinfo.php)), `scripts/make-linux-tarball.sh`, `scripts/make-macos-app.sh`. They add `THIRD-PARTY-NOTICES.txt` when [cargo-about](https://github.com/EmbarkStudios/cargo-about) is installed (`cargo install cargo-about --locked --features cli`). Tests: `cargo test --workspace`.
 
-Tested on the ThinkVision P32p-20 and the HP E243. If something is missing or wrong on your model, open an issue with its capabilities string: `cargo run -p tvc-ddc --example probe` prints it without changing anything on the monitor.
+Tested on the ThinkVision P32p-20 and the HP E243, on Windows 11 and on Fedora (niri and KDE Plasma). If something is missing or wrong on your model, open an issue with its capabilities string: `cargo run -p tvc-ddc --example probe` prints it without changing anything on the monitor.
 
 ## Licence
 
