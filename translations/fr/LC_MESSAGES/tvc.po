@@ -314,6 +314,10 @@ msgid "Couldn't copy"
 msgstr "Impossible de copier"
 
 #: crates/tvc-app/src/state.rs:407
+msgid "Built-in display"
+msgstr "Écran intégré"
+
+#: crates/tvc-app/src/state.rs:407
 msgid "This laptop"
 msgstr "Ce portable"
 
@@ -1225,7 +1229,7 @@ msgstr "Impossible de lire la sauvegarde : {0}"
 
 #: crates/tvc-core/src/engine.rs:1212
 msgid "{0}; restored {1} of {2} settings."
-msgstr "{0} ; {1} sur {2} paramètre restauré."
+msgstr "{0} ; {1} sur {2} paramètres restaurés."
 
 #: crates/tvc-core/src/engine.rs:1222
 msgid "Backup restored"
@@ -1233,7 +1237,7 @@ msgstr "Sauvegarde restaurée"
 
 #: crates/tvc-core/src/engine.rs:1223
 msgid "Restored {0} of {1} settings. {2}"
-msgstr "{0} sur {1} paramètre restauré. {2}"
+msgstr "{0} sur {1} paramètres restaurés. {2}"
 
 #: crates/tvc-core/src/engine.rs:1273
 msgid "Monitor not found"

@@ -316,6 +316,10 @@ msgid "Couldn't copy"
 msgstr "Kopieren fehlgeschlagen"
 
 #: crates/tvc-app/src/state.rs:407
+msgid "Built-in display"
+msgstr "Integrierter Bildschirm"
+
+#: crates/tvc-app/src/state.rs:407
 msgid "This laptop"
 msgstr "Dieser Laptop"
 
@@ -906,9 +910,9 @@ msgid ""
 "manager didn't do it for the app either. Allow access to add your user to "
 "the video group, which the app's udev rule lets write the brightness."
 msgstr ""
-"Ihr Benutzer kann die Helligkeit des integrierten Bildschirms nicht ändern, "
+"Dein Benutzer kann die Helligkeit des integrierten Bildschirms nicht ändern, "
 "und der Anmeldemanager hat das auch nicht für die App übernommen. Zugriff "
-"erlauben, um Ihren Benutzer zur Gruppe video hinzuzufügen, die laut "
+"erlauben, um deinen Benutzer zur Gruppe video hinzuzufügen, die laut "
 "udev-Regel der App die Helligkeit schreiben darf."
 
 #: crates/tvc-app/src/platform/setup.rs:269
@@ -919,7 +923,7 @@ msgstr "Zugriff erlauben"
 #: crates/tvc-app/src/platform/setup.rs:274
 msgid "Your user is in the video group now; log out and back in to use it."
 msgstr ""
-"Ihr Benutzer ist jetzt in der Gruppe video; zum Verwenden ab- und wieder "
+"Dein Benutzer ist jetzt in der Gruppe video; zum Verwenden ab- und wieder "
 "anmelden."
 
 #: crates/tvc-app/src/platform/setup.rs:281
@@ -932,9 +936,9 @@ msgid ""
 "rule that opens it to your login session (your distribution's ddcutil "
 "package ships an equivalent rule)."
 msgstr ""
-"Ihr Benutzer kann den I²C-Bus des Monitors nicht öffnen. Zugriff erlauben, "
-"um eine udev-Regel zu installieren, die ihn für Ihre Sitzung freigibt (das "
-"ddcutil-Paket Ihrer Distribution enthält eine gleichwertige Regel)."
+"Dein Benutzer kann den I²C-Bus des Monitors nicht öffnen. Zugriff erlauben, "
+"um eine udev-Regel zu installieren, die ihn für deine Sitzung freigibt (das "
+"ddcutil-Paket deiner Distribution enthält eine gleichwertige Regel)."
 
 #: crates/tvc-app/src/platform/setup.rs:287
 msgid ""
@@ -1219,7 +1223,7 @@ msgstr "Sicherung konnte nicht gelesen werden: {0}"
 
 #: crates/tvc-core/src/engine.rs:1212
 msgid "{0}; restored {1} of {2} settings."
-msgstr "{0}; {1} von {2} Einstellung wiederhergestellt."
+msgstr "{0}; {1} von {2} Einstellungen wiederhergestellt."
 
 #: crates/tvc-core/src/engine.rs:1222
 msgid "Backup restored"
@@ -1227,7 +1231,7 @@ msgstr "Sicherung wiederhergestellt"
 
 #: crates/tvc-core/src/engine.rs:1223
 msgid "Restored {0} of {1} settings. {2}"
-msgstr "{0} von {1} Einstellung wiederhergestellt. {2}"
+msgstr "{0} von {1} Einstellungen wiederhergestellt. {2}"
 
 #: crates/tvc-core/src/engine.rs:1273
 msgid "Monitor not found"

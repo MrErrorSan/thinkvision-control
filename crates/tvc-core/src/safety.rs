@@ -30,7 +30,7 @@ pub fn evaluate(def: Option<&ControlDefinition>, caps: &MonitorCapabilities, cod
     confirmed: bool, verified: bool) -> Decision {
     let block = |message: String| Decision { verdict: Verdict::Block, value, message };
     if matches!(code, 0xCA | 0xD6) {
-        return block(trf("{0} is never written.", &[&def.map_or_else(|| hex(code), |d| tr(&d.name))]));
+        return block(trf("{0} is never written.", &[&def.map_or_else(|| hex(code), ControlDefinition::shown_name)]));
     }
     let named = def.is_some_and(|d| d.safety != SafetyClass::ReadOnlyUntilNamed);
     if !verified && code >= 0xE0 && !named {
@@ -40,10 +40,10 @@ pub fn evaluate(def: Option<&ControlDefinition>, caps: &MonitorCapabilities, cod
         return block(trf("This monitor does not support {0}.", &[&hex(code)]));
     };
     match def.safety {
-        SafetyClass::NeverWrite => return block(trf("{0} is never written.", &[&tr(&def.name)])),
+        SafetyClass::NeverWrite => return block(trf("{0} is never written.", &[&def.shown_name()])),
         SafetyClass::ReadOnlyUntilNamed => return block(tr("Unknown setting — identify it with the finder first.")),
         SafetyClass::Suggested => {
-            return block(trf("{0} isn't confirmed on this monitor. Try it in the Monitor tab first.", &[&tr(&def.name)]))
+            return block(trf("{0} isn't confirmed on this monitor. Try it in the Monitor tab first.", &[&def.shown_name()]))
         }
         _ => {}
     }
@@ -51,15 +51,15 @@ pub fn evaluate(def: Option<&ControlDefinition>, caps: &MonitorCapabilities, cod
         ControlKind::Action => 1,
         ControlKind::Range => value.min(max.unwrap_or(100)),
         ControlKind::Enum if !verified && caps.vcp.get(&code) == Some(&None) => {
-            return block(trf("The monitor lists no values for {0}.", &[&tr(&def.name)]));
+            return block(trf("The monitor lists no values for {0}.", &[&def.shown_name()]));
         }
         ControlKind::Enum if !caps.allows_value(code, value) => {
-            return block(trf("{0} is not a valid value for {1}.", &[&format!("0x{value:02X}"), &tr(&def.name)]));
+            return block(trf("{0} is not a valid value for {1}.", &[&format!("0x{value:02X}"), &def.shown_name()]));
         }
         ControlKind::Enum => value,
     };
     if (def.safety == SafetyClass::ConfirmRequired || code == INPUT) && !confirmed {
-        let message = def.confirm_message.as_deref().map_or_else(|| trf("Change {0}?", &[&tr(&def.name)]), tr);
+        let message = def.confirm_message.as_deref().map_or_else(|| trf("Change {0}?", &[&def.shown_name()]), tr);
         return Decision { verdict: Verdict::NeedsConfirmation, value, message };
     }
     Decision { verdict: Verdict::Allow, value, message: String::new() }

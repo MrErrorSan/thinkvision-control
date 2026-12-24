@@ -44,7 +44,7 @@ msgstr "显示器将对比度保持为 {0}"
 
 #: crates/tvc-app/src/controller.rs:1350
 msgid "{0} done. You can undo it with Restore backup."
-msgstr "{0} 已完成。可以用“恢复备份”撤销。"
+msgstr "{0} 已完成。可以用“还原备份”撤销。"
 
 #: crates/tvc-app/src/controller.rs:1393
 msgid "all displays"
@@ -138,7 +138,7 @@ msgstr "{0} 将恢复到 {1} 保存的设置（上次重置之前）。输入源
 
 #: crates/tvc-app/src/controller.rs:1846
 msgid "Restore the backup?"
-msgstr "恢复备份？"
+msgstr "还原备份？"
 
 #: crates/tvc-app/src/controller.rs:1848
 msgid "Restore"
@@ -297,6 +297,10 @@ msgid "Couldn't copy"
 msgstr "无法复制"
 
 #: crates/tvc-app/src/state.rs:407
+msgid "Built-in display"
+msgstr "内置显示器"
+
+#: crates/tvc-app/src/state.rs:407
 msgid "This laptop"
 msgstr "此笔记本电脑"
 
@@ -318,7 +322,7 @@ msgstr "此笔记本电脑不允许应用更改其亮度"
 
 #: crates/tvc-app/src/view.rs:164
 msgid "Brightness changes are blocked. See Settings → System setup"
-msgstr "亮度更改被阻止。请参阅 设置 → 系统设置"
+msgstr "亮度更改被阻止。请参阅 设置 → 系统配置"
 
 #: crates/tvc-app/src/view.rs:166
 msgid "{0} isn't answering"

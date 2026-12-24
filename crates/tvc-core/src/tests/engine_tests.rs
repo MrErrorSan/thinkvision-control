@@ -229,7 +229,7 @@ fn finder_naming_makes_a_code_writable_but_never_power() {
     let def = ControlDefinition::new(0xEB, "Eco mode", ControlKind::Enum, Section::Advanced, SafetyClass::Normal,
         [(0, "Off".to_string()), (1, "On".to_string())].into());
 
-    let events = h.run(Command::SaveOverlay(def));
+    let events = h.run(Command::SaveOverlay(Box::new(def)));
     assert!(events.iter().any(|e| matches!(e, Event::Finder(FinderEvent::Saved { code: 0xEB, result: Ok(()) }))));
     let Some(Event::Controls(controls)) = events.iter().find(|e| matches!(e, Event::Controls(_))) else { panic!() };
     assert_eq!(controls.controls[&0xEB].name, "Eco mode");
@@ -237,7 +237,7 @@ fn finder_naming_makes_a_code_writable_but_never_power() {
 
     let power = ControlDefinition::new(0xD6, "Power", ControlKind::Enum, Section::Advanced, SafetyClass::Normal,
         [(5, "Off".to_string())].into());
-    let events = h.run(Command::SaveOverlay(power));
+    let events = h.run(Command::SaveOverlay(Box::new(power)));
     assert!(events.iter().any(|e| matches!(e, Event::Finder(FinderEvent::Saved { code: 0xD6, result: Err(_) }))));
     assert_eq!(h.set(0xD6, 5, true).outcome, WriteOutcome::Blocked);
     assert!(!h.link.state().writes.contains(&(0xD6, 5)));
@@ -886,6 +886,23 @@ fn safe_mode_skips_the_capability_read_and_the_finder_but_still_writes() {
     assert_eq!(fake.state().capability_reads, 1);
 }
 
+/// The banner's button leaves safe mode and rechecks. A monitor whose list was never saved then gets all its controls,
+/// not only the brightness and contrast that stood in for it.
+#[test]
+fn leaving_safe_mode_reads_the_capabilities_it_skipped() {
+    let dir = TempDir::new();
+    let fake = FakeLink::new();
+    let h = Harness::spawn(Box::new(fake.clone()), &fake, dir.path(), Timing::zero(), true);
+    h.connect();
+    assert_eq!(fake.state().capability_reads, 0);
+
+    h.run(Command::SetSafeMode(false));
+    let events = h.run(Command::RecheckAfterEvent);
+
+    assert_eq!(fake.state().capability_reads, 1);
+    assert!(last_controls(&events).expect("Controls").controls.contains_key(&0x60));
+}
+
 #[test]
 fn schedule_origin_is_passed_through() {
     let (_dir, h) = connected();
@@ -1023,7 +1040,7 @@ fn enum_step_moves_through_the_advertised_values() {
 fn write_calls_on_transient(code: u8, value: u16, confirmed: bool, overlay: Option<ControlDefinition>) -> usize {
     let (_dir, h, link) = scripted();
     if let Some(def) = overlay {
-        h.run(Command::SaveOverlay(def));
+        h.run(Command::SaveOverlay(Box::new(def)));
     }
     link.script().write.insert(code, LinkError::Transient("no reply".into()));
     h.set(code, value, confirmed);

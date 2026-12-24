@@ -69,7 +69,8 @@ the audit's. Source for each fix: `git show release/0.1.0:<path>` and `git diff 
 3. The reply channel is ported into any-monitor's `instance.rs`.
 4. No `--yes`. The command line, hotkeys and links switch input at once; the window asks first (CORE-08 guards every
    other path). *(Changed 23 Dec: hotkeys no longer ask; decision log 1.)*
-5. Linux setup pass, after everything else; it ships untested on hardware.
+5. Linux setup pass, after everything else. *(24 Dec: Saad tested the app on Fedora with niri and KDE, so it no longer
+   ships as untested.)*
 6. Version 0.1.0.
 
 ## Pinned contracts
@@ -192,7 +193,9 @@ Claude attribution trailers. Nothing is tagged or released until wave 7, and onl
 
 ## Open questions
 
-- Linux and macOS behaviour can't be tried on hardware here. Those paths ship compile-checked and reviewed only.
+- macOS behaviour can't be tried on hardware here. It ships compile-checked, tested by CI and reviewed only. *(24 Dec:
+  Linux came off this line; Saad tested the app on Fedora with niri and KDE.)*
+- Should the GitHub release still say "(preview)" and be a pre-release (`release.yml`)? Saad's call.
 - Translations are machine-drafted. Native-speaker review is up to Saad.
 
 ## Decision log (AFK, 23 Dec 2026)
@@ -276,3 +279,22 @@ Saad approved the plan and went AFK. Calls made on their behalf, highest review 
    until it runs. The wave 2 Release dry run (cargo-about, Inno Setup, tvc.exe, Linux tarball) passed.
 27. **Local checks use a per-agent mirror (`CHECK_NAME`)** so parallel agents don't overwrite each other's builds. Costs
    about 11 GB of disk per agent under `target/lld-*` (68 GB free). _Confidence: high._ Delete `target/lld-*` to reclaim.
+
+## Decision log (24 Dec 2026: wave 6 and the port check)
+
+28. **A name or label from a brand layer or the user is marked as "own" and shown as written**; everything else goes
+   through `tr`. One label at a time, so a brand list can mix with the standard names. _Confidence: high._
+29. **A suggestion's description isn't stored.** It's built from the brand when shown, so it follows the language.
+   Overlays that already hold a stored one show it as it is. _Confidence: high._
+30. **Each write result carries its English text for the log** (`WriteResult::log`) next to the one shown.
+   _Confidence: high._
+31. **"Built-in display" is translated only where it's shown.** The log, `--list` and `--display` keep the English name.
+   _Confidence: high._
+32. **A command-line run leaves a crash marker for the app**, which shows the safe mode banner. Until the app has
+   opened once, every command-line run on that display is in safe mode too (it skips the risky capability read;
+   ordinary changes still work). _Confidence: medium._
+33. **`--get` through the open app exits 5 while the monitor is asleep or the PC is locked**, instead of giving old
+   values. _Confidence: high._
+34. **Linux: the tray waits for a tray host** (every 2 s; the window opens after 60 s without one), and closing the
+   window quits when there is none. The NVIDIA card needs a monitor that wasn't reached, and changes entry 18. Both
+   compile only on Linux, so CI checks them first. _Confidence: medium._

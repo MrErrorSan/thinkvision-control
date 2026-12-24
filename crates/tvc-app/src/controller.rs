@@ -174,6 +174,9 @@ pub struct Controller {
     window: RefCell<Option<MainWindow>>,
     osd: Rc<RefCell<OsdHost>>,
     tray: RefCell<Option<Tray>>,
+    /// Looks for a tray host before the tray is created (`tray_host_ready`).
+    #[cfg(target_os = "linux")]
+    tray_wait: slint::Timer,
     hotkeys: RefCell<Option<platform::hotkeys::Hotkeys>>,
     confirm: RefCell<Option<Pending>>,
     /// Confirms asked while another was open, shown in turn once it is answered.
@@ -243,6 +246,8 @@ impl Controller {
             window: RefCell::new(None),
             osd: Rc::new(RefCell::new(OsdHost::default())),
             tray: RefCell::new(None),
+            #[cfg(target_os = "linux")]
+            tray_wait: slint::Timer::default(),
             hotkeys: RefCell::new(None),
             confirm: RefCell::new(None),
             dialogs: RefCell::default(),
@@ -421,7 +426,10 @@ impl Controller {
         let left = Marker::left_over(&dir, platform::process_alive);
         for l in &left {
             log::write(&format!("Safe mode for {}: crashed during {}", info.name, l.operation));
-            l.clear();
+            // A command-line run leaves it for the app, which is where the banner says so and offers the way out.
+            if !self.headless.get() {
+                l.clear();
+            }
         }
         let safe_mode = !left.is_empty();
         let marker = Marker::new(&dir);
@@ -733,6 +741,14 @@ impl Controller {
                 self.report_missing(i);
                 continue;
             }
+            if self.st.borrow().displays[i].asleep {
+                // Nothing is read then, so its values may be old.
+                let text = format!("{} is asleep or this PC is locked", self.st.borrow().displays[i].info.name);
+                let json = self.json_line(i, format!("\"error\":{}", json_str(&text)));
+                shown.push(text.clone());
+                self.report(Line { display: i, text, json, exit: tvc_cli::exit_code(Some(ResultKind::Asleep), true) });
+                continue;
+            }
             let fields = get_fields(&self.st.borrow().displays[i], target);
             let mut text = fields.iter().map(|(k, v, _)| format!("{k}: {v}")).collect::<Vec<_>>().join("\n");
             let mut json = fields.iter().map(|(k, _, j)| format!("\"{k}\":{j}")).collect::<Vec<_>>().join(",");
@@ -890,7 +906,8 @@ impl Controller {
             match command {
                 Some(Ok(command)) => sent.push((*i, command)),
                 Some(Err(why)) => refused.push((*i, why)),
-                None => self.report_missing(*i),
+                None if origin == Origin::Cli => self.report_missing(*i),
+                None => {} // a shortcut's miss must not answer a command-line verb that is running
             }
         }
         if sent.is_empty() {
@@ -920,8 +937,8 @@ impl Controller {
         self.act(targets, origin, |st, d| match st.this_pc(d) {
             // Shortcut, link or command line: asked for on purpose.
             Some(code) => Ok(Command::Set { code: INPUT, value: code.into(), confirmed: true, origin }),
-            None if d.def(INPUT).is_none() => Err(trf("{0} has no input to switch", &[&d.info.name])),
-            None => Err(trf("Choose this PC's input for {0} in Settings first", &[&d.info.name])),
+            None if d.def(INPUT).is_none() => Err(trf("{0} has no input to switch", &[&d.shown_name()])),
+            None => Err(trf("Choose this PC's input for {0} in Settings first", &[&d.shown_name()])),
         });
     }
 
@@ -935,7 +952,7 @@ impl Controller {
                     "dp" => "DisplayPort",
                     _ => "USB-C",
                 };
-                Err(trf("{0} has no {1} input", &[&d.info.name, &name]))
+                Err(trf("{0} has no {1} input", &[&d.shown_name(), &name]))
             }
         });
     }
@@ -1052,6 +1069,10 @@ impl Controller {
         if self.tray.borrow().is_some() {
             return;
         }
+        #[cfg(target_os = "linux")]
+        if !self.tray_host_ready() {
+            return;
+        }
         let Ok(tray) = Tray::new() else {
             log::write("Tray: could not create the icon");
             return;
@@ -1072,6 +1093,37 @@ impl Controller {
         self.update_tray();
     }
 
+    /// Whether to create the tray now. ksni gives up for good when no StatusNotifier host is on the session bus, so a
+    /// tray made at login before the panel is up would never appear. Without a host this looks every 2 s and creates
+    /// the tray once one appears; after 60 s it opens the window, so the app never runs unseen. True also when the bus
+    /// can't be asked.
+    #[cfg(target_os = "linux")]
+    fn tray_host_ready(self: &Rc<Self>) -> bool {
+        if platform::dbus::tray_host_present() != Some(false) {
+            self.tray_wait.stop();
+            return true;
+        }
+        if !self.tray_wait.running() {
+            log::write("Tray: no tray host on the session bus yet; waiting for one");
+            let mut waited = 0u32;
+            self.tray_wait.start(slint::TimerMode::Repeated, Duration::from_secs(2), move || {
+                waited += 2;
+                with(|c| {
+                    if !c.background_mode() || c.tray.borrow().is_some() {
+                        c.tray_wait.stop();
+                    } else if platform::dbus::tray_host_present() != Some(false) {
+                        c.tray_wait.stop();
+                        c.ensure_tray();
+                    } else if waited == 60 && c.window.borrow().is_none() {
+                        log::write("Tray: still no tray host after 60 s; opening the window");
+                        c.show_window();
+                    }
+                })
+            });
+        }
+        false
+    }
+
     fn update_tray(&self) {
         let tray = self.tray.borrow();
         let Some(tray) = tray.as_ref() else { return };
@@ -1088,9 +1140,9 @@ impl Controller {
                 .find(|s| status(*s))
                 .unwrap_or(MonitorStatus::NotFound)
         };
-        let ready: Vec<&str> = displays.iter().filter(|d| d.ready()).map(|d| d.info.name.as_str()).collect();
+        let ready: Vec<String> = displays.iter().filter(|d| d.ready()).map(|d| d.shown_name()).collect();
         let n = ready.len();
-        let name = if let [only] = ready[..] { only.to_string() } else { trn("{0} display", "{0} displays", n as u64, &[&n]) };
+        let name = if let [only] = &ready[..] { only.clone() } else { trn("{0} display", "{0} displays", n as u64, &[&n]) };
         tray.set_connected(!ready.is_empty());
         tray.set_tip(crate::tray::tooltip(status, &name).into());
         tray.set_image(crate::tray::icon(tray, status, platform::taskbar::is_light()));
@@ -1147,10 +1199,7 @@ impl Controller {
                 self.render();
             }
             Event::Result { origin, code, preset, result } => self.on_result(i, origin, code, preset, result),
-            Event::NotSaved(why) => {
-                log::write(&format!("Profile not saved: {why}"));
-                self.show_toast(&trf("Couldn't save: {0}", &[&why]));
-            }
+            Event::NotSaved(why) => self.show_toast(&trf("Couldn't save: {0}", &[&why])),
             Event::Finder(f) => {
                 if self.st.borrow().finder_display == Some(i) {
                     self.on_finder(f);
@@ -1308,7 +1357,7 @@ impl Controller {
     /// Says which display a message is about, when there are several.
     fn named(&self, i: usize, message: &str) -> String {
         let st = self.st.borrow();
-        if st.present().len() > 1 { format!("{}: {message}", st.displays[i].info.name) } else { message.to_string() }
+        if st.present().len() > 1 { format!("{}: {message}", st.displays[i].shown_name()) } else { message.to_string() }
     }
 
     fn result_in_window(self: &Rc<Self>, i: usize, code: Option<u8>, preset: Option<String>, result: &WriteResult) {
@@ -1343,11 +1392,11 @@ impl Controller {
                 Some(c) => {
                     if ok {
                         d.notes.remove(&c);
-                        if let Some(name) = d.def(c).filter(|def| def.kind == ControlKind::Action).map(|def| def.name.clone()) {
+                        if let Some(name) = d.def(c).filter(|def| def.kind == ControlKind::Action).map(ControlDefinition::shown_name) {
                             let dir = display_dir(&self.data_dir, &d.info.id, &d.info.edid_id);
                             d.backup = BackupStore::new(dir).latest_time();
                             toast = true;
-                            message = trf("{0} done. You can undo it with Restore backup.", &[&tr(&name)]);
+                            message = trf("{0} done. You can undo it with Restore backup.", &[&name]);
                             // A reset changes many values: re-read every non-action card.
                             let defs = d.controls.controls.values();
                             let codes = defs.filter(|d| d.kind != ControlKind::Action && d.section != Section::Hidden).map(|d| d.code);
@@ -1392,7 +1441,7 @@ impl Controller {
         let who = match st.present().len() {
             _ if several => if asked.len() == st.present().len() { tr("all displays") } else { trf("{0} displays", &[&asked.len()]) },
             0 | 1 => String::new(),
-            _ => d.info.name.clone(),
+            _ => d.shown_name(),
         };
         if let (Some(c @ (BRIGHTNESS | CONTRAST)), true, Some(value)) = (code, ok, result.value) {
             let (glyph, label) = if c == BRIGHTNESS { (glyph::SUN, tr("Brightness")) } else { (glyph::CONTRAST, tr("Contrast")) };
@@ -1412,7 +1461,7 @@ impl Controller {
             (true, _) if code == Some(INPUT) => trf("Input switched on {0}", &[&who]),
             (_, true) => result.message.clone(),
             (true, _) => format!("{} · {who}", result.message),
-            _ => format!("{}: {}", d.info.name, result.message),
+            _ => format!("{}: {}", d.shown_name(), result.message),
         };
         drop(st);
         OsdHost::show(&self.osd, Content::Message(&msg), screen);
@@ -1599,6 +1648,13 @@ impl Controller {
             self.quit();
             return;
         }
+        // No tray and no host to make one: a hidden window would leave the app running unseen.
+        #[cfg(target_os = "linux")]
+        if self.tray.borrow().is_none() && platform::dbus::tray_host_present() == Some(false) {
+            log::write("Tray: no tray host on this desktop, so closing the window exits");
+            self.quit();
+            return;
+        }
         // Detach it now so nothing renders into the hidden window; drop the component on the next loop turn,
         // not inside its own callback.
         let window = self.window.borrow_mut().take();
@@ -1688,8 +1744,9 @@ impl Controller {
             set(self);
             return;
         }
-        let label = tr(&view::input_label(d, code));
-        let label = if st.present().len() > 1 { trf("{0} on {1}", &[&label, &d.info.name]) } else { label };
+        let input = view::inputs(d).into_iter().find(|i| u16::from(i.code) == code);
+        let label = input.map_or_else(|| view::input_label(d, code), |i| i.shown_label());
+        let label = if st.present().len() > 1 { trf("{0} on {1}", &[&label, &d.shown_name()]) } else { label };
         let def = d.def(INPUT);
         let title = def.and_then(|d| d.confirm_title.as_deref()).map_or_else(|| trf("Switch to {0}?", &[&label]), |t| tr(t).replace("{label}", &label));
         let body = def.and_then(|d| d.confirm_body.as_deref()).map(tr).unwrap_or_default();
@@ -1804,11 +1861,11 @@ impl Controller {
         if def.safety == SafetyClass::Suggested {
             let brand = def.suggested_by.as_deref().unwrap_or_default();
             let dialog = Dialog {
-                title: trf("Try \"{0}\"?", &[&tr(&def.name)]).into(),
+                title: trf("Try \"{0}\"?", &[&def.shown_name()]).into(),
                 message: trf(
                     "On other {0} monitors this code is \"{1}\". On your {2} it may do something else. Add it, change it \
                      once and watch the screen. If it's wrong, choose Stop under Suggested settings.",
-                    &[&brand, &tr(&def.name), &st.displays[i].info.name],
+                    &[&brand, &def.shown_name(), &st.displays[i].shown_name()],
                 )
                 .into(),
                 primary: tr("Add it").into(),
@@ -1824,9 +1881,9 @@ impl Controller {
             send(self);
             return;
         }
-        let title = def.confirm_title.as_deref().or(def.confirm_message.as_deref()).map_or_else(|| trf("Change {0}?", &[&tr(&def.name)]), tr);
+        let title = def.confirm_title.as_deref().or(def.confirm_message.as_deref()).map_or_else(|| trf("Change {0}?", &[&def.shown_name()]), tr);
         let body = def.confirm_body.as_deref().map(tr).unwrap_or_default();
-        let body = if st.present().len() > 1 { trf("Only for {0}. {1}", &[&st.displays[i].info.name, &body]) } else { body };
+        let body = if st.present().len() > 1 { trf("Only for {0}. {1}", &[&st.displays[i].shown_name(), &body]) } else { body };
         let button = def.confirm_button.as_deref().map_or_else(|| tr("Continue"), tr);
         drop(st);
         self.ask(
@@ -1839,7 +1896,7 @@ impl Controller {
         let message = {
             let st = self.st.borrow();
             let Some((d, time)) = st.displays.get(i).and_then(|d| Some((d, d.backup.as_ref()?))) else { return };
-            trf("{0} goes back to the settings saved on {1}, before the last reset. Its input doesn't change.", &[&d.info.name, time])
+            trf("{0} goes back to the settings saved on {1}, before the last reset. Its input doesn't change.", &[&d.shown_name(), time])
         };
         self.ask(
             Dialog {
@@ -2253,7 +2310,7 @@ impl Controller {
         f.busy = true;
         drop(st);
         let def = ControlDefinition::new(change.code, name, ControlKind::Enum, Section::Advanced, SafetyClass::Normal, labels);
-        self.send(display, Command::SaveOverlay(def));
+        self.send(display, Command::SaveOverlay(Box::new(def)));
         self.render();
     }
 }
@@ -2425,9 +2482,9 @@ fn not_connected_text(st: &State, targets: &[usize]) -> String {
             if d.info.built_in {
                 view::no_panel_text(d)
             } else if d.status == MonitorStatus::NotResponding {
-                trf("{0} isn't responding. DDC/CI may be off", &[&d.info.name])
+                trf("{0} isn't responding. DDC/CI may be off", &[&d.shown_name()])
             } else {
-                trf("{0} isn't connected", &[&d.info.name])
+                trf("{0} isn't connected", &[&d.shown_name()])
             }
         }
         _ => tr("None of the displays is responding. DDC/CI may be off"),
@@ -2462,7 +2519,7 @@ fn result_line(name: &str, origin: Origin, result: &WriteResult) -> String {
         Origin::Cli => "command line",
         Origin::Schedule => "automatic Day/Night",
     };
-    format!("{name}: {} ({from}): {:?}", result.message, result.kind)
+    format!("{name}: {} ({from}): {:?}", result.log, result.kind)
 }
 
 /// The modifier keys a shortcut starts with, by OS.
@@ -2676,12 +2733,21 @@ fn wire(ui: &MainWindow) {
 mod tests {
     use super::*;
 
-    /// The log must read as a sentence, not as Rust's debug output (`Cli Some(16) None: Ok Brightness 10`).
+    /// The log must read as a sentence, not as Rust's debug output (`Cli Some(16) None: Ok Brightness 10`), and in
+    /// English whatever the window's language.
     #[test]
     fn write_results_log_as_plain_words() {
-        let ok = WriteResult { outcome: WriteOutcome::Ok, kind: ResultKind::Ok, message: "Brightness 10".into(), value: Some(10), kept: None };
+        let ok = WriteResult {
+            outcome: WriteOutcome::Ok,
+            kind: ResultKind::Ok,
+            message: "Helligkeit 10".into(),
+            log: "Brightness 10".into(),
+            value: Some(10),
+            kept: None,
+        };
         assert_eq!(result_line("ThinkVision P32p-20", Origin::Cli, &ok), "ThinkVision P32p-20: Brightness 10 (command line): Ok");
-        let kept = WriteResult { outcome: WriteOutcome::Blocked, kind: ResultKind::Kept, message: "Contrast remains 5".into(), value: None, kept: Some(5) };
+        let kept =
+            WriteResult { outcome: WriteOutcome::Blocked, kind: ResultKind::Kept, log: "Contrast remains 5".into(), value: None, kept: Some(5), ..ok };
         assert_eq!(result_line("HP E243", Origin::Hotkey, &kept), "HP E243: Contrast remains 5 (shortcut): Kept");
     }
 }

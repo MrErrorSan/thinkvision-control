@@ -611,10 +611,12 @@ export component ControlLine inherits Rectangle {
     callback action();
     callback toggle();
 
+    property <string> spoken: root.data.kid ? root.data.setting + ", " + root.data.label : root.data.label;
+
     background: root.data.kid ? Theme.card-bg-secondary : transparent;
     min-height: max(60px, line.min-height);
     accessible-role: groupbox;
-    accessible-label: root.data.kid ? root.data.key + ", " + root.data.label : root.data.label;
+    accessible-label: root.spoken;
     accessible-description: root.data.sub;
 
     line := HorizontalLayout {
@@ -644,20 +646,20 @@ export component ControlLine inherits Rectangle {
                 index: root.data.index;
                 revision: root.data.revision;
                 enabled: root.data.enabled;
-                accessible-label: root.data.kid ? root.data.key + ", " + root.data.label : root.data.label;
+                accessible-label: root.spoken;
                 selected => { root.changed(self.current-index); }
             }
             if root.data.kind == ControlKind.toggle: LabelledSwitch {
                 checked: root.data.index == 1;
                 revision: root.data.revision;
-                name: root.data.kid ? root.data.key + ", " + root.data.label : root.data.label;
+                name: root.spoken;
                 enabled: root.data.enabled;
                 toggled(on) => { root.changed(on ? 1 : 0); }
             }
             if root.data.kind == ControlKind.action: Button {
                 text: root.data.button;
                 enabled: root.data.enabled;
-                accessible-label: root.data.kid ? root.data.key + ", " + root.data.label : root.data.label;
+                accessible-label: root.spoken;
                 clicked => { root.action(); }
             }
         }

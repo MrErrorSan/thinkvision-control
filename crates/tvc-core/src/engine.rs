@@ -158,6 +158,8 @@ pub struct WriteResult {
     pub kind: ResultKind,
     /// User-facing text: "Brightness 60", "Input → HDMI", "Day preset", "Brightness remains 50;...".
     pub message: String,
+    /// `message` in English, for the log.
+    pub log: String,
     /// The value written, on Ok (single writes only).
     pub value: Option<u16>,
     /// The value the monitor kept when it ignored a write ("remains" / "stayed on" results).
@@ -165,16 +167,21 @@ pub struct WriteResult {
 }
 
 impl WriteResult {
-    fn ok(message: String, value: Option<u16>) -> Self {
-        Self { outcome: WriteOutcome::Ok, kind: ResultKind::Ok, message, value, kept: None }
+    /// `text` gives the message; it runs once more in English for `log`.
+    fn new(outcome: WriteOutcome, kind: ResultKind, text: impl Fn() -> String) -> Self {
+        Self { outcome, kind, message: text(), log: i18n::english(&text), value: None, kept: None }
     }
 
-    fn blocked(kind: ResultKind, message: String) -> Self {
-        Self { outcome: WriteOutcome::Blocked, kind, message, value: None, kept: None }
+    fn ok(text: impl Fn() -> String, value: Option<u16>) -> Self {
+        Self { value, ..Self::new(WriteOutcome::Ok, ResultKind::Ok, text) }
     }
 
-    fn unsupported(name: &str) -> Self {
-        Self::blocked(ResultKind::Unsupported, trf("{0} isn't supported by this monitor.", &[&tr(name)]))
+    fn blocked(kind: ResultKind, text: impl Fn() -> String) -> Self {
+        Self::new(WriteOutcome::Blocked, kind, text)
+    }
+
+    fn unsupported(def: &ControlDefinition) -> Self {
+        Self::blocked(ResultKind::Unsupported, || trf("{0} isn't supported by this monitor.", &[&def.shown_name()]))
     }
 }
 
@@ -230,7 +237,7 @@ pub enum Command {
     /// Reads them again and reports what changed since the snapshot.
     FinderCompare,
     /// Saves a definition to the user overlay, then re-resolves and emits `Controls`.
-    SaveOverlay(ControlDefinition),
+    SaveOverlay(Box<ControlDefinition>),
     /// The user accepts a suggested setting for this monitor. Emits `Controls`, or `NotSaved`.
     UseSuggestion(u8),
     /// Stops using every suggested setting. Emits `Controls`, or `NotSaved`.
@@ -634,6 +641,9 @@ impl Worker {
             Command::SetSafeMode(on) => {
                 if on != self.safe_mode {
                     self.safe_mode = on;
+                    if !on && self.cached_raw.is_none() {
+                        self.caps_known = false; // the basic controls stood in; the next connect reads the real list
+                    }
                     self.emit(Event::SafeMode(on));
                 }
             }
@@ -665,7 +675,7 @@ impl Worker {
     /// crashed (capability read, finder), not ordinary writes, so a false alarm (the app killed mid-read) costs
     /// nothing the user notices.
     fn hold(&self) -> Option<WriteResult> {
-        self.asleep().then(|| WriteResult::blocked(ResultKind::Asleep, tr("The monitor is asleep or this PC is locked")))
+        self.asleep().then(|| WriteResult::blocked(ResultKind::Asleep, || tr("The monitor is asleep or this PC is locked")))
     }
 
     fn power(&mut self, state: PowerState) {
@@ -852,7 +862,10 @@ impl Worker {
                 self.controls = self.profiles.resolve(&self.caps);
                 self.emit_controls();
             }
-            Err(e) => self.emit(Event::NotSaved(e.to_string())),
+            Err(e) => {
+                log::write(&format!("Profile not saved: {}", i18n::english(|| e.to_string())));
+                self.emit(Event::NotSaved(e.to_string()));
+            }
         }
     }
 
@@ -957,29 +970,27 @@ impl Worker {
         }
         if self.read_only {
             return Some(WriteResult::blocked(ResultKind::Refused,
-                tr("Changes are off for this monitor after repeated failed writes; reconnect it to try again.")));
+                || tr("Changes are off for this monitor after repeated failed writes; reconnect it to try again.")));
         }
         (!self.caps_known).then(|| WriteResult::blocked(ResultKind::Refused,
-            tr("The monitor's capabilities haven't been read yet.")))
+            || tr("The monitor's capabilities haven't been read yet.")))
     }
 
     fn set(&mut self, code: u8, value: u16, confirmed: bool) -> WriteResult {
         if let Some(result) = self.write_gate() {
             return result;
         }
-        let def = self.controls.get(&code).cloned();
+        let def = self.controls.get(&code);
         let cached = self.cache.get(&code).copied();
-        let max = cached.filter(|_| def.as_ref().is_some_and(|d| d.kind == ControlKind::Range)).map(|c| c.max);
-        let decision = safety::evaluate(def.as_ref(), &self.caps, code, value, max, confirmed, self.profiles.profile().verified);
+        let max = cached.filter(|_| def.is_some_and(|d| d.kind == ControlKind::Range)).map(|c| c.max);
+        let decide = || safety::evaluate(def, &self.caps, code, value, max, confirmed, self.profiles.profile().verified);
+        let decision = decide();
         let def = match (decision.verdict, def) {
-            (Verdict::Allow, Some(def)) => def,
+            (Verdict::Allow, Some(def)) => def.clone(),
             (Verdict::NeedsConfirmation, _) => {
-                return WriteResult {
-                    outcome: WriteOutcome::NeedsConfirmation,
-                    ..WriteResult::blocked(ResultKind::Refused, decision.message)
-                };
+                return WriteResult::new(WriteOutcome::NeedsConfirmation, ResultKind::Refused, || decide().message);
             }
-            (_, def) => return WriteResult::blocked(self.refusal_kind(def.as_ref(), code, value), decision.message),
+            _ => return WriteResult::blocked(self.refusal_kind(def, code, value), || decide().message),
         };
         let v = decision.value;
 
@@ -990,7 +1001,7 @@ impl Worker {
         if def.kind == ControlKind::Action {
             if let Err(e) = self.backups.save(&self.backup_values()) {
                 log::write(&format!("Backup failed: {e}"));
-                return WriteResult::blocked(ResultKind::Refused, trf("Backup failed — {0} cancelled.", &[&tr(&def.name)]));
+                return WriteResult::blocked(ResultKind::Refused, || trf("Backup failed — {0} cancelled.", &[&def.shown_name()]));
             }
         }
 
@@ -999,7 +1010,7 @@ impl Worker {
         let attempts = if once { 1 } else { self.timing.attempts };
         if let Err(e) = self.write(code, v, attempts) {
             log::write(&format!("Write {}={v} failed: {e}", hex(code)));
-            return self.failed_result(&def.name, &e);
+            return self.failed_result(&def, &e);
         }
 
         match def.kind {
@@ -1011,20 +1022,20 @@ impl Worker {
                     if actual.current != v {
                         return WriteResult {
                             kept: Some(actual.current),
-                            ..WriteResult::blocked(ResultKind::Kept, trf(
-                                "{0} remains {1}; the monitor did not apply {2}.", &[&tr(&def.name), &actual.current, &v]))
+                            ..WriteResult::blocked(ResultKind::Kept, || trf(
+                                "{0} remains {1}; the monitor did not apply {2}.", &[&def.shown_name(), &actual.current, &v]))
                         };
                     }
                 }
                 Err(e) => {
                     log::write(&format!("Verify read {} failed: {e}", hex(code)));
-                    return self.failed_result(&def.name, &e);
+                    return self.failed_result(&def, &e);
                 }
             },
             ControlKind::Enum => self.update_cache(code, VcpReading { current: v, max: cached.map_or(0, |c| c.max) }),
             ControlKind::Action => {}
         }
-        WriteResult::ok(describe(&def, v), Some(v))
+        WriteResult::ok(|| describe(&def, v), Some(v))
     }
 
     /// read first and skip the write if the monitor is already there; write once (the link often drops
@@ -1034,7 +1045,7 @@ impl Worker {
             Ok(reading) => {
                 self.update_cache(INPUT, reading);
                 if reading.current == v {
-                    return WriteResult::ok(describe(def, v), Some(v));
+                    return WriteResult::ok(|| describe(def, v), Some(v));
                 }
             }
             Err(LinkError::Gone(_)) => return self.not_connected(),
@@ -1048,7 +1059,7 @@ impl Worker {
                 hex(INPUT))),
             Err(e) => {
                 log::write(&format!("Write {}={v} failed: {e}", hex(INPUT)));
-                return self.failed_result(&def.name, e);
+                return self.failed_result(def, e);
             }
         }
         self.pause_until(self.last_write.unwrap_or_else(Instant::now) + self.timing.input_confirm);
@@ -1057,12 +1068,12 @@ impl Worker {
             Ok(reading) => {
                 self.update_cache(INPUT, reading);
                 if reading.current == v {
-                    WriteResult::ok(describe(def, v), Some(v))
+                    WriteResult::ok(|| describe(def, v), Some(v))
                 } else {
                     WriteResult {
                         kept: Some(reading.current),
                         ..WriteResult::blocked(ResultKind::Kept,
-                            trf("The monitor stayed on {0}", &[&tr(&value_label(def, reading.current))]))
+                            || trf("The monitor stayed on {0}", &[&def.shown_label(reading.current)]))
                     }
                 }
             }
@@ -1070,11 +1081,11 @@ impl Worker {
             Err(e) if written.is_ok() => {
                 log::write(&format!("Confirm read {} failed: {e}; taking the switch as done", hex(INPUT)));
                 self.update_cache(INPUT, VcpReading { current: v, max });
-                WriteResult::ok(describe(def, v), Some(v))
+                WriteResult::ok(|| describe(def, v), Some(v))
             }
             Err(e) => {
                 log::write(&format!("Confirm read {} failed: {e}", hex(INPUT)));
-                self.failed_result(&def.name, &e)
+                self.failed_result(def, &e)
             }
         }
     }
@@ -1144,8 +1155,9 @@ impl Worker {
                 Ok(reading) => self.update_cache(code, reading),
                 Err(e) => {
                     log::write(&format!("Read {} before step failed: {e}", hex(code)));
-                    let name = self.controls.get(&code).map_or_else(|| hex(code), |d| d.name.clone());
-                    return self.failed_result(&name, &e);
+                    let def = self.controls.get(&code).cloned().unwrap_or_else(|| ControlDefinition::new(
+                        code, hex(code), ControlKind::Enum, Section::Hidden, SafetyClass::ReadOnlyUntilNamed, BTreeMap::new()));
+                    return self.failed_result(&def, &e);
                 }
             }
         }
@@ -1184,14 +1196,14 @@ impl Worker {
                 return result;
             }
         }
-        WriteResult::ok(trf("{0} preset", &[&tr(&preset.name)]), None)
+        WriteResult::ok(|| trf("{0} preset", &[&tr(&preset.name)]), None)
     }
 
     fn restore_backup(&mut self) -> WriteResult {
         let mut values = match self.backups.load_latest() {
             Ok(Some(values)) => values,
-            Ok(None) => return WriteResult::blocked(ResultKind::Refused, tr("No backup found.")),
-            Err(e) => return WriteResult::blocked(ResultKind::Refused, trf("Couldn't read the backup: {0}", &[&e])),
+            Ok(None) => return WriteResult::blocked(ResultKind::Refused, || tr("No backup found.")),
+            Err(e) => return WriteResult::blocked(ResultKind::Refused, || trf("Couldn't read the backup: {0}", &[&e])),
         };
         if let Some(result) = self.write_gate() {
             return result;
@@ -1203,24 +1215,34 @@ impl Worker {
             .collect();
         steps.extend(values);
         let total = steps.len();
-        let (mut restored, mut kind, mut notes) = (0, None, Vec::new());
+        // `notes` and `log_notes`: why values weren't taken, as shown and in English.
+        let (mut restored, mut kind, mut notes, mut log_notes) = (0, None, Vec::new(), Vec::new());
         for (code, value) in steps {
             let result = self.set(code, value, false);
             match result.outcome {
                 WriteOutcome::Ok => restored += 1,
                 WriteOutcome::NotResponding => {
-                    let message = trf("{0}; restored {1} of {2} settings.", &[&result.message, &restored, &total]);
-                    return WriteResult { message, ..result };
+                    let text = |why: &str| trf("{0}; restored {1} of {2} settings.", &[&why, &restored, &total]);
+                    return WriteResult {
+                        message: text(&result.message),
+                        log: i18n::english(|| text(&result.log)),
+                        ..result
+                    };
                 }
                 _ => {
                     kind.get_or_insert(result.kind);
                     notes.push(result.message);
+                    log_notes.push(result.log);
                 }
             }
         }
+        let text = |notes: &[String]| trf("Restored {0} of {1} settings. {2}", &[&restored, &total, &notes.join(" ")]);
         match kind {
-            None => WriteResult::ok(tr("Backup restored"), None),
-            Some(kind) => WriteResult::blocked(kind, trf("Restored {0} of {1} settings. {2}", &[&restored, &total, &notes.join(" ")])),
+            None => WriteResult::ok(|| tr("Backup restored"), None),
+            Some(kind) => WriteResult {
+                log: i18n::english(|| text(&log_notes)),
+                ..WriteResult::blocked(kind, || text(&notes))
+            },
         }
     }
 
@@ -1269,21 +1291,21 @@ impl Worker {
 
     /// The result while not connected, by status.
     fn not_connected(&self) -> WriteResult {
-        let (kind, message) = match self.status {
-            MonitorStatus::NotFound => (ResultKind::NotFound, tr("Monitor not found")),
+        let kind = if self.status == MonitorStatus::NotFound { ResultKind::NotFound } else { ResultKind::NotResponding };
+        WriteResult::new(WriteOutcome::NotResponding, kind, || match self.status {
+            MonitorStatus::NotFound => tr("Monitor not found"),
             MonitorStatus::NotResponding if self.no_controls => {
-                (ResultKind::NotResponding, tr("The monitor answers but supports none of the controls this app uses"))
+                tr("The monitor answers but supports none of the controls this app uses")
             }
-            _ => (ResultKind::NotResponding, tr("Monitor not responding")),
-        };
-        WriteResult { outcome: WriteOutcome::NotResponding, kind, message, value: None, kept: None }
+            _ => tr("Monitor not responding"),
+        })
     }
 
-    /// The result of a failed call on control `name`: Unsupported is final for the control; otherwise the
+    /// The result of a failed call on the control `def`: Unsupported is final for the control; otherwise the
     /// monitor is lost.
-    fn failed_result(&mut self, name: &str, e: &LinkError) -> WriteResult {
+    fn failed_result(&mut self, def: &ControlDefinition, e: &LinkError) -> WriteResult {
         if let LinkError::Unsupported(_) = e {
-            return WriteResult::unsupported(name);
+            return WriteResult::unsupported(def);
         }
         self.note_write_failure();
         self.failed(e);
@@ -1431,16 +1453,10 @@ fn basic_capabilities(codes: impl IntoIterator<Item = u8>) -> MonitorCapabilitie
 
 fn describe(def: &ControlDefinition, value: u16) -> String {
     match def.kind {
-        ControlKind::Range => format!("{} {value}", tr(&def.name)),
-        ControlKind::Enum => format!("{} → {}", tr(&def.name), tr(&value_label(def, value))),
-        ControlKind::Action => tr(&def.name),
+        ControlKind::Range => format!("{} {value}", def.shown_name()),
+        ControlKind::Enum => format!("{} → {}", def.shown_name(), def.shown_label(value)),
+        ControlKind::Action => def.shown_name(),
     }
-}
-
-/// The value's label ("HDMI"), else `0xNN`.
-fn value_label(def: &ControlDefinition, value: u16) -> String {
-    u8::try_from(value).ok().and_then(|v| def.value_labels.get(&v)).cloned()
-        .unwrap_or_else(|| format!("0x{value:02X}"))
 }
 
 fn saturate(value: u32) -> u16 {

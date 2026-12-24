@@ -154,7 +154,7 @@ fn a_suggested_setting_works_only_while_accepted() {
 
     assert_eq!(h.set(0xEA, 1, true).outcome, WriteOutcome::Blocked);
     let named = ControlDefinition::new(0xE9, "Mine", ControlKind::Enum, Section::Advanced, SafetyClass::Normal, BTreeMap::new());
-    h.run(Command::SaveOverlay(named));
+    h.run(Command::SaveOverlay(Box::new(named)));
     let c = last_controls(&h.run(Command::UseSuggestion(0xEA)));
     assert!(c.controls[&0xEA].is_visible());
     assert_eq!(h.set(0xEA, 1, false).message, "Dynamic Contrast → On");

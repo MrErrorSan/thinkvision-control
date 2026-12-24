@@ -6,7 +6,7 @@
 //! A brand's names count only while its table has every value the monitor lists: otherwise the monitor uses the code in
 //! another way. Its private codes are `Suggested`: never written until the user says so (`accept`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::display::DisplayInfo;
 use crate::engine::Timing;
-use crate::i18n::trf;
+use crate::i18n::{tr, trf};
 use crate::mccs::MonitorCapabilities;
 use crate::{hex, parse_hex};
 
@@ -96,6 +96,10 @@ pub struct ControlDefinition {
     pub confirm_button: Option<String>,
     /// The brand whose other monitors this came from; kept once accepted.
     pub suggested_by: Option<String>,
+    /// The name is a brand's or the user's own word, so it isn't translated.
+    pub own_name: bool,
+    /// The values whose labels aren't translated, for the same reason.
+    pub own_labels: BTreeSet<u8>,
 }
 
 impl ControlDefinition {
@@ -116,6 +120,32 @@ impl ControlDefinition {
             confirm_body: None,
             confirm_button: None,
             suggested_by: None,
+            own_name: false,
+            own_labels: BTreeSet::new(),
+        }
+    }
+
+    /// The name to show, in the current language.
+    pub fn shown_name(&self) -> String {
+        if self.own_name { self.name.clone() } else { tr(&self.name) }
+    }
+
+    /// The value's label ("HDMI") to show, in the current language, else `0xNN`.
+    pub fn shown_label(&self, value: u16) -> String {
+        let label = u8::try_from(value).ok().and_then(|v| self.value_labels.get_key_value(&v));
+        match label {
+            Some((v, label)) if self.own_labels.contains(v) => label.clone(),
+            Some((_, label)) => tr(label),
+            None => format!("0x{value:02X}"),
+        }
+    }
+
+    /// The description to show, in the current language; "" without one.
+    pub fn shown_description(&self) -> String {
+        match (&self.description, &self.suggested_by) {
+            (Some(text), _) => tr(text),
+            (None, Some(brand)) => trf("Other {0} monitors have this. Not confirmed on yours", &[brand]),
+            (None, None) => String::new(),
         }
     }
 
@@ -144,6 +174,15 @@ pub struct InputOption {
     pub label: String,
     /// "hdmi", "dp", "usbc", "dvi", "vga" or "other".
     pub kind: String,
+    /// The label is the brand's own word, so it isn't translated.
+    pub own_label: bool,
+}
+
+impl InputOption {
+    /// The label to show, in the current language.
+    pub fn shown_label(&self) -> String {
+        if self.own_label { self.label.clone() } else { tr(&self.label) }
+    }
 }
 
 /// Monitor-level profile data the UI renders from.
@@ -207,6 +246,7 @@ impl ProfileStore {
         let mut inputs: Vec<InputOption> = file.inputs.unwrap_or_default().iter().filter_map(to_input).collect();
         for (brand, layer) in layers {
             for input in layer.inputs.iter().filter_map(to_input) {
+                let input = InputOption { own_label: true, ..input };
                 match inputs.iter_mut().find(|i| i.code == input.code) {
                     Some(known) => *known = input,
                     None => inputs.push(input),
@@ -225,6 +265,7 @@ impl ProfileStore {
         }
         for def in embedded.get_mut(&INPUT).into_iter().flatten() {
             def.value_labels = inputs.iter().map(|i| (i.code, i.label.clone())).collect();
+            def.own_labels = inputs.iter().filter(|i| i.own_label).map(|i| i.code).collect();
         }
         let timing = file.quirks.and_then(|q| q.timing).map(|t| Timing {
             gap: Duration::from_millis(t.gap_ms),
@@ -283,7 +324,7 @@ impl ProfileStore {
     /// (0xCA, 0xD6) can't be overridden.
     pub fn save_overlay(&self, def: &ControlDefinition) -> io::Result<()> {
         if self.never_writes(def.code) {
-            return Err(io::Error::new(io::ErrorKind::PermissionDenied, trf("{0} can't be changed.", &[&hex(def.code)])));
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, NeverWritten(def.code)));
         }
         let mut controls: Vec<ControlDefinition> =
             self.load_overlay().into_iter().filter(|d| d.code != def.code).collect();
@@ -349,7 +390,11 @@ impl ProfileStore {
         let Ok(file) = serde_json::from_str::<serde_json::Value>(&text) else { return Vec::new() };
         let Some(controls) = file.get("controls").and_then(serde_json::Value::as_array) else { return Vec::new() };
         controls.iter().enumerate().filter_map(|(i, value)| {
-            let def = ControlEntry::deserialize(value).ok().as_ref().and_then(to_definition);
+            // An accepted suggestion has the brand's words, a setting from the finder the user's.
+            let own = |def: ControlDefinition| ControlDefinition {
+                own_name: true, own_labels: def.value_labels.keys().copied().collect(), ..def
+            };
+            let def = ControlEntry::deserialize(value).ok().as_ref().and_then(to_definition).map(own);
             if def.is_none() {
                 crate::log::write(&format!("Skipped {OVERLAY_FILE} control {}: it doesn't parse.", i + 1));
             }
@@ -357,6 +402,18 @@ impl ProfileStore {
         }).collect()
     }
 }
+
+/// The code can't be put in the overlay. Translated when it is printed, so the log can have it in English.
+#[derive(Debug)]
+struct NeverWritten(u8);
+
+impl std::fmt::Display for NeverWritten {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(&trf("{0} can't be changed.", &[&hex(self.0)]))
+    }
+}
+
+impl std::error::Error for NeverWritten {}
 
 /// The brand's layers for a monitor, the most specific last.
 fn brand_layers(edid_id: &str, name: &str) -> Vec<(String, Layer)> {
@@ -390,20 +447,21 @@ pub fn brand(edid_id: &str) -> Option<String> {
 }
 
 fn to_input(i: &InputEntry) -> Option<InputOption> {
-    Some(InputOption { code: parse_hex(&i.code)?, label: i.label.clone(), kind: i.kind.clone() })
+    Some(InputOption { code: parse_hex(&i.code)?, label: i.label.clone(), kind: i.kind.clone(), own_label: false })
 }
 
 impl ControlChange {
     /// This change on top of the layer below. A code no lower layer has is a private one of the brand.
     fn apply(self, base: Option<&ControlDefinition>, code: u8, brand: &str) -> ControlDefinition {
         let mut def = base.cloned().unwrap_or_else(|| ControlDefinition {
-            description: Some(trf("Other {0} monitors have this. Not confirmed on yours", &[&brand])),
             suggested_by: Some(brand.to_string()),
             ..ControlDefinition::new(code, "", ControlKind::Enum, Section::Advanced, SafetyClass::Suggested, BTreeMap::new())
         });
         if let Some(values) = self.values {
             def.value_labels = values.into_iter().filter_map(|(k, v)| Some((parse_hex(&k)?, v))).collect();
+            def.own_labels = def.value_labels.keys().copied().collect();
         }
+        def.own_name |= self.name.is_some();
         def.name = self.name.unwrap_or(def.name);
         def.group = self.group.or(def.group);
         def.icon = self.icon.or(def.icon);

@@ -1,75 +1,72 @@
-# Handoff: porting 0.1.0 onto any-monitor (stopped 24 Dec 2026)
+# Handoff: porting 0.1.0 onto any-monitor (updated 24 Dec 2026)
 
 Where the work stands, so the next session can carry on. The plan, its task list and the decision log are in
 [plan.md](plan.md); the audit is in [audit.md](audit.md).
 
 ## State
 
-Branch `feature/any-monitor`, pushed to `origin`. Nothing is tagged or released.
+Branch `feature/any-monitor`. Nothing is tagged or released.
 
 | Wave | Commit | State |
 |---|---|---|
 | 0 CI, toolchain | `9ebad96` | Done |
 | 1 safety, DDC, platform | `374f2b3` | Done |
 | 2 engine, store, packaging | `7e3234e` | Done |
-| 3 command line, reply channel | `facd808` | Done, CI green (Windows, Linux) |
-| 4 app behaviour | `1dab70b` | Done, CI green (Windows, Linux) |
-| 5 Linux setup pass | `b2253f9` | Done, CI green (Windows, Linux) |
-| 6 localisation | last commit | **Committed with four review findings still open** (below) |
+| 3 command line, reply channel | `facd808` | Done |
+| 4 app behaviour | `1dab70b` | Done |
+| 5 Linux setup pass | `b2253f9` | Done |
+| 6 localisation | `1f407db` | Done, plus the fixes below, **not committed yet** |
 | 7 release | — | Not started, apart from the draft [release notes](../releases/0.1.0.md) |
 
-macOS CI has never been given a runner (queued on every run). Re-run it before the release.
+CI on `1f407db` is green on Windows, Linux and macOS (the first macOS run). Saad tested the app on Fedora with niri and
+KDE. The uncommitted fixes have only been checked on Windows: the Linux-only lines (tray wait, indicator placement)
+haven't been compiled yet, so CI has to pass before the release.
 
-Checks on the last commit, run locally with the scratchpad wrapper (Windows only): workspace tests pass (app 71,
-core 214 plus `tests/cli_english.rs`, ddc 35); clippy `--workspace --all-targets -D warnings` is clean; `cargo metadata
---locked` is fine. CI on Linux has not seen wave 6 yet.
+## The check of the port (24 Dec)
 
-## Next: finish wave 6 (review findings, not fixed yet)
+Every audit row marked Bring was checked against the code. Fixed after it, uncommitted (decisions 28-34 in the plan):
 
-1. **An accepted suggestion stores translated text.** `profile.rs:400` builds the description with
-   `trf("Other {0} monitors have this. Not confirmed on yours", …)`; `accept()` → `save_overlay` → `to_entry` writes it
-   to the overlay JSON. Store English (or no generated description) and translate when shown.
-2. **Brand-profile labels get translated when they match a catalog entry** (hp "Movie", "Night", dell "Custom", …; 78
-   collide). The decision is that brand labels stay English. `tr()` runs on every `def.name` and value/input label in
-   view.rs (541, 543, 547, 580, 587, 676, 950), engine.rs (1065, 1434-1436), safety.rs and controller.rs dialogs. Mark
-   defs and labels that came from a brand layer and skip `tr` for them; test that a brand label stays English with
-   German selected while a generic.json label is translated.
-3. **Some log lines are translated.** controller.rs:1277 logs `result.message` (translated on the engine thread for
-   window, hotkey, tray and schedule writes); controller.rs:1151 logs a translated `"{0} can't be changed."`. Logs
-   must stay English.
-4. **Screen readers hear the English setting name** on per-display rows: controls.slint 617, 647, 660 use
-   `root.data.key`; use the translated name.
+- the four wave 6 review findings (stored suggestion text, brand labels, log language, screen reader names), and
+  wrong words in the es, zh_CN, de and fr catalogs;
+- leaving safe mode reads the capability list it skipped;
+- a command-line run no longer uses up a crash marker; `--get` doesn't give old values while asleep; a shortcut can't
+  answer a command-line verb;
+- Linux: the tray waits for a tray host, the indicator is placed again once its window exists, and the NVIDIA card
+  no longer shows for a monitor that works or that only lacks permission.
 
-Small ones: es "Component" is drafted as "Componentes" (tvc.po 1653-1661), should be "Componente". And `act` calls
-`report_missing` for every origin (controller.rs:893): only `Origin::Cli` should add a line to a command-line job.
+Left open, smaller:
+
+- the tray icon's colour on a light panel on Linux (LNX-07);
+- KDE Plasma 6 has another path to custom shortcuts than the text says;
+- two identical monitors without serial numbers on NVIDIA under Linux;
+- a refused manual Day/Night is only a toast;
+- keyboard focus is lost when a row is expanded;
+- a `settings.json` locked by another program at start gives the defaults;
+- an elevated and a normal copy can run at once;
+- a write's late result can answer the next command;
+- a few untranslated words: "Input 0x..", "Wireless" and some setup phrases.
 
 Known and accepted: text already on screen (card notes, finder status, setup results) switches language only at its
 next refresh; `--get` sent to the open app shows English values on the OSD.
 
-After the fixes: spec check, full local check, add the wave 6 decisions to the plan's decision log, commit, push,
-watch CI.
-
 ## Then: wave 7 (release)
 
+- Decide whether `release.yml` keeps "(preview)" and the pre-release flag.
 - Version 0.1.0 in the workspace `Cargo.toml` (and the lock).
-- Review [docs/releases/0.1.0.md](../releases/0.1.0.md) (drafted for any-monitor; check it against the final code).
 - README pass: `--version`, `--display` brand matching, Language, Linux setup cards. Re-shoot screenshots.
 - A KISS review of the whole diff since `0e99fa8`, then one final review.
-- Live test on Home-PC with the CI build: `--list`, `--get`, `--step` and back on the P32p-20; `--get bogus` exits 2;
+- Live test with the CI build, on Windows: `--list`, `--get`, `--step` and back on the P32p-20; `--get bogus` exits 2;
   `--display lenovo`; a verb to the open app; the window on both monitors (Dell banner, All displays, Monitor tab);
-  focus and Tab in dialogs; the OSD on the changed monitor; switch the language.
-- Re-run the macOS CI job.
+  focus and Tab in dialogs; the OSD on the changed monitor; switch the language. On Linux: the tray after login, the
+  indicator, the setup cards.
 - Tagging and releasing only when Saad asks.
 
 ## Things to know
 
-- **Local builds:** this PC has no MSVC or gcc. The wrapper lives in the session scratchpad (`check.sh`, rustcw,
-  lld flags). The scratchpad may be gone after a reboot; if so, rely on CI, or `cargo test -p tvc-core`, which builds
-  natively.
-- **Disk:** each `target/lld-*` folder is about 11 GB; delete them to reclaim space.
-- **Installed app:** 0.1.0 is installed per machine in `C:\Program Files\ThinkVision Control`; the any-monitor CI build
-  was installed per user beside it. Uninstalling 0.1.0 needs admin. 0.1.0's user data was backed up to the old
-  session's scratchpad.
-- **Monitors here:** P32p-20 over DisplayPort works; the Dell 1909W behind an HDMI-to-VGA adapter never answers
-  DDC/CI (0xC0262582), which is expected.
+- **Local builds:** the PC used on 24 Dec has a native MSVC Rust 1.100, so `cargo test` and `cargo clippy` run directly.
+  `cargo test` doesn't rebuild the program in `target/debug`; run `cargo build -p tvc-app` before trying it.
+- **Catalogs:** `python -I scripts/extract-rust-strings.py` rewrites `translations/tvc.pot`; a test fails when a catalog
+  misses an entry. The `#:` line numbers in the `.po` files are out of date, which is harmless.
+- **Home-PC's monitors:** P32p-20 over DisplayPort works; the Dell 1909W behind an HDMI-to-VGA adapter never answers
+  DDC/CI (0xC0262582), which is expected. 0.1.0 is installed there per machine, the any-monitor build per user.
 - **Line endings:** source files are CRLF in this checkout; `.po`/`.pot` are LF (`.gitattributes`).

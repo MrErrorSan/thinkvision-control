@@ -10,6 +10,7 @@ use tvc_core::engine::{MonitorStatus, ResolvedControls};
 use tvc_core::finder::CodeChange;
 use tvc_core::group::Group;
 use tvc_core::hotkey::Action;
+use tvc_core::i18n::tr;
 use tvc_core::link::{LinkFailure, VcpReading};
 use tvc_core::profile::{brand, ControlDefinition, Profile, ProfileStore};
 use tvc_core::schedule::Phase;
@@ -127,6 +128,15 @@ impl Display {
             reading_caps: false,
             auto_phase: None,
             guessed_input: None,
+        }
+    }
+
+    /// The name to show, in the current language. `info.name` is the one the log and the command line use.
+    pub fn shown_name(&self) -> String {
+        if self.info.built_in && self.info.name == "Built-in display" {
+            tr("Built-in display")
+        } else {
+            self.info.name.clone()
         }
     }
 

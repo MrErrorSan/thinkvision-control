@@ -300,7 +300,10 @@ fn linux_hints(failure: Option<LinkFailure>, backlight_denied: bool, hotkeys_ok:
             },
         ));
     }
-    if facts.nvidia && (facts.no_connectors || facts.bus_missing) {
+    // NVIDIA's driver never names a connector's bus, also when the app found it by EDID: only a monitor that wasn't
+    // reached makes that a problem. One it may not open is the access card's.
+    let unreached = failure.is_some_and(|f| f != LinkFailure::PermissionDenied);
+    if facts.nvidia && (facts.no_connectors || facts.bus_missing && unreached) {
         hints.push(hint(
             "linux-nvidia",
             &tr("Turn on monitor controls in the NVIDIA driver"),
@@ -794,6 +797,11 @@ mod tests {
         assert!(linux_hints(Some(LinkFailure::NotFound), false, true, &nvidia).is_empty());
         let hidden = LinuxFacts { bus_missing: true, ..nvidia.clone() };
         assert_eq!(ids(&linux_hints(Some(LinkFailure::NotFound), false, true, &hidden)), ["linux-nvidia"]);
+        // The driver never names the bus, also when the app found it and the monitor works.
+        assert!(linux_hints(None, false, true, &hidden).is_empty());
+        assert_eq!(ids(&linux_hints(Some(LinkFailure::PermissionDenied), false, true, &hidden)), ["linux-i2c-permission"]);
+        let no_modeset = LinuxFacts { no_connectors: true, ..nvidia.clone() };
+        assert_eq!(ids(&linux_hints(None, false, true, &no_modeset)), ["linux-nvidia"]);
         assert!(linux_hints(None, false, true, &LinuxFacts { no_connectors: true, ..facts() }).is_empty());
         // A bus it may not open is the access card's.
         assert_eq!(ids(&linux_hints(Some(LinkFailure::PermissionDenied), false, true, &nvidia)), ["linux-i2c-permission"]);

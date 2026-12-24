@@ -11,7 +11,7 @@ msgstr "{0} no tiene ninguna entrada que cambiar"
 
 #: crates/tvc-app/src/controller.rs:924
 msgid "Choose this PC's input for {0} in Settings first"
-msgstr "Primero elige la entrada de este PC para {0} en Ajustes"
+msgstr "Primero elige la entrada de este PC para {0} en Configuración"
 
 #: crates/tvc-app/src/controller.rs:938
 msgid "{0} has no {1} input"
@@ -312,6 +312,10 @@ msgid "Couldn't copy"
 msgstr "No se pudo copiar"
 
 #: crates/tvc-app/src/state.rs:407
+msgid "Built-in display"
+msgstr "Pantalla integrada"
+
+#: crates/tvc-app/src/state.rs:407
 msgid "This laptop"
 msgstr "Este portátil"
 
@@ -334,8 +338,8 @@ msgstr "Este portátil no permite que las aplicaciones cambien su brillo"
 #: crates/tvc-app/src/view.rs:164
 msgid "Brightness changes are blocked. See Settings → System setup"
 msgstr ""
-"Los cambios de brillo están bloqueados. Consulta Ajustes → Configuración "
-"del sistema"
+"Los cambios de brillo están bloqueados. Consulta Configuración → "
+"Preparación del sistema"
 
 #: crates/tvc-app/src/view.rs:166
 msgid "{0} isn't answering"
@@ -1650,15 +1654,15 @@ msgstr "S-Video 2"
 
 #: crates/tvc-core/src/profile/generic.json:17
 msgid "Component"
-msgstr "Componentes"
+msgstr "Componente"
 
 #: crates/tvc-core/src/profile/generic.json:18
 msgid "Component 2"
-msgstr "Componentes 2"
+msgstr "Componente 2"
 
 #: crates/tvc-core/src/profile/generic.json:19
 msgid "Component 3"
-msgstr "Componentes 3"
+msgstr "Componente 3"
 
 #: crates/tvc-core/src/profile/p32p20.json:31
 msgid "Changes apply straight away"

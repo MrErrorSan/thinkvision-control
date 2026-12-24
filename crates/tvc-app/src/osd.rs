@@ -151,6 +151,10 @@ fn style_when_ready(weak: std::rc::Weak<std::cell::RefCell<OsdHost>>, attempt: u
     let Some(osd) = host.window.as_ref() else { return };
     if osd.window().with_winit_window(|_| ()).is_some() {
         style(osd);
+        // The first `place` ran before the native window existed, and an X11 window manager doesn't place an
+        // override-redirect window.
+        #[cfg(target_os = "linux")]
+        place(osd, host.screen, false);
     } else if attempt < 100 {
         slint::Timer::single_shot(Duration::from_millis(2), move || style_when_ready(weak, attempt + 1));
     }

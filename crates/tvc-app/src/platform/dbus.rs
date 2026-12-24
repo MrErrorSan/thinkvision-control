@@ -33,3 +33,8 @@ pub fn name_has_owner(bus: &Connection, name: &str) -> Option<bool> {
         .ok()?;
     reply.body().deserialize::<bool>().ok()
 }
+
+/// Whether a StatusNotifier host (tray) is on the session bus. None = unknown (no session bus).
+pub fn tray_host_present() -> Option<bool> {
+    name_has_owner(&session()?, "org.kde.StatusNotifierWatcher")
+}

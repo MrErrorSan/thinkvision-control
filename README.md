@@ -12,7 +12,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="Licence: GPL-2.0-or-later" src="https://img.shields.io/badge/licence-GPL--2.0--or--later-blue"></a>
   <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4">
-  <img alt="Linux" src="https://img.shields.io/badge/Linux-preview-FCC624">
+  <img alt="Linux" src="https://img.shields.io/badge/Linux-x64-FCC624">
   <img alt="macOS" src="https://img.shields.io/badge/macOS-build%20from%20source-000000">
   <a href="https://slint.dev">
     <picture>
@@ -52,7 +52,7 @@ Download from [Releases](../../releases).
 
 **Windows 10/11:** run `ThinkVisionControl-Setup-<version>.exe`. If SmartScreen warns (the setup isn't code-signed yet), choose **More info → Run anyway**.
 
-**Linux (x64, preview):** download `thinkvision-control-<version>-linux-x64.tar.gz`, then:
+**Linux (x64):** download `thinkvision-control-<version>-linux-x64.tar.gz`, then:
 
 ```bash
 tar xzf thinkvision-control-*-linux-x64.tar.gz && ./thinkvision-control-*-linux-x64/install.sh
@@ -70,7 +70,7 @@ git clone https://github.com/MrErrorSan/thinkvision-control.git && cd thinkvisio
 ./scripts/make-macos-app.sh
 ```
 
-The script installs the app in Applications and starts it in the menu bar. Linux and macOS haven't been tested with a monitor on real hardware yet; [reports](../../issues) are welcome.
+The script installs the app in Applications and starts it in the menu bar. macOS hasn't been tested with a monitor on real hardware yet; [reports](../../issues) are welcome.
 
 **Uninstall:**
 
