@@ -4,7 +4,7 @@
 # Install:  sudo cp packaging/linux/60-thinkvision-i2c.rules /etc/udev/rules.d/
 #           sudo udevadm control --reload
 #           sudo udevadm trigger --action=add --subsystem-match=i2c-dev --subsystem-match=backlight
-# Needs the i2c-dev kernel module (see README). The ddcutil package ships an
+# Needs the i2c-dev kernel module (see docs/linux.md). The ddcutil package ships an
 # equivalent rule (60-ddcutil-i2c.rules); you only need one of the two.
 #
 # "uaccess" gives the user with the active local session an ACL on the device
