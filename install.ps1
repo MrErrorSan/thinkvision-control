@@ -39,9 +39,18 @@
             throw "The download doesn't match its checksum. Nothing was installed; try again."
         }
 
-        Write-Host 'Starting the setup. Windows asks for permission first.'
+        # winget installs for this user only, and the setup on its own for all users: without this, updating a winget
+        # copy here would leave two.
+        $entry = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{C040F988-B1EE-407E-AAC8-81D5912B5E47}_is1'
+        $options = @{}
+        if ((Test-Path "HKCU:\$entry") -and -not (Test-Path "HKLM:\$entry")) {
+            $options.ArgumentList = '/CURRENTUSER'
+            Write-Host 'Starting the setup. It updates the copy installed for your account.'
+        } else {
+            Write-Host 'Starting the setup. Windows asks for permission first.'
+        }
         # Not -Wait: that would also wait for the app the setup starts.
-        $setup = Start-Process "$folder\$name" -PassThru
+        $setup = Start-Process "$folder\$name" -PassThru @options
         $setup.WaitForExit()
         if ($setup.ExitCode) { throw "The setup didn't finish (code $($setup.ExitCode))." }
         Write-Host 'ThinkVision Control is installed.'
