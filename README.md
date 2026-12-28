@@ -10,6 +10,13 @@
 </p>
 
 <p align="center">
+  <a href="https://mrerrorsan.github.io/thinkvision-control/"><img src="https://img.shields.io/badge/website-visit-blue" alt="Visit the website"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/MrErrorSan/thinkvision-control?label=download" alt="Download the latest release"></a>
+  <a href="../../actions/workflows/ci.yml"><img src="https://github.com/MrErrorSan/thinkvision-control/actions/workflows/ci.yml/badge.svg?branch=main" alt="Build status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--2.0--or--later-blue" alt="Licence: GPL 2.0 or later"></a>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/display.png" width="440" alt="The Display tab with one brightness slider for all displays, opened to show one for each of two monitors and a laptop screen">
 </p>
 
