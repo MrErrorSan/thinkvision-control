@@ -15,6 +15,9 @@ p{margin:0}
 .skip{position:absolute;left:-999px}
 .skip:focus{left:12px;top:12px;background:#fff;color:var(--ink);padding:8px 14px;z-index:9}
 
+/* Windows words by default. The page adds "linux" to <html> when the browser says so. */
+html:not(.linux) .lin,.linux .win{display:none!important}
+
 /* Header: on the wall at first, solid once the page moves under it */
 .bar{position:fixed;inset:0 0 auto;z-index:5;height:var(--bar);padding:0 var(--side);display:flex;gap:28px;align-items:center;font-size:17px;background:var(--wall)}
 .name{margin-right:auto;font-weight:600;text-decoration:none;display:flex;align-items:center;gap:11px;white-space:nowrap}
@@ -137,6 +140,13 @@ figcaption{font-weight:600}
 .move .ring:after{opacity:0;scale:1.7;transition:opacity .35s,scale .45s cubic-bezier(.2,.8,.3,1)}
 .move .then .ring:after{transition-delay:.7s}
 .move .warn.seen .ring:after{opacity:1;scale:1}
+.lead{margin:22px 0 10px;font-size:20px}
+.lin .cmd{margin-bottom:16px}
+.lin .cmd+p,.lin .cmd+p+p{margin-top:8px}
+.lin:not(details)>.cmd code{white-space:normal;overflow-wrap:anywhere}
+.term{background:#0d1511;color:#e7ece8;font:15px/1.55 Consolas,ui-monospace,monospace;padding:24px 26px 30px;margin-top:18px;max-width:640px;border-radius:8px;box-shadow:0 18px 40px -14px #0009}
+.term p+p{margin-top:16px}
+.warn.lin{height:auto}
 details{grid-column:1/-1;border-top:1px solid #1a0d0666;padding-top:18px}
 summary{cursor:pointer;width:fit-content}
 details>div{max-width:860px;padding-top:8px}

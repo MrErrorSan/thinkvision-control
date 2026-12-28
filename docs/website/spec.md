@@ -34,6 +34,8 @@ anything that looks like an official Lenovo page.
   With reduced motion or no JavaScript these are still pictures.
 - **A3** Every fact and command matches the README. Downloads go to
   `releases/latest/download/ThinkVisionControl-Setup.exe`, which the release workflow adds, so releases need no site edit.
+- **A3b** Visitors on Linux see the Linux command, archive and buttons; everyone else sees Windows. Each has a link to the
+  other. The page asks the browser; nothing is sent anywhere.
 - **A4** Three help pages, each answering one search, drawn from the guide:
   - Change an external monitor's brightness in Windows 11
   - DDC/CI isn't working: what to check

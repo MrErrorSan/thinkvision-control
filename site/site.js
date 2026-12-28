@@ -123,7 +123,7 @@ if (room) {
     addEventListener('resize', soon);
     tell();
 
-    const warn = document.querySelector('.warn');
-    new IntersectionObserver((seen, watch) => { if (seen[0].isIntersecting) { warn.classList.add('seen'); watch.disconnect(); } }, { threshold: .6 }).observe(warn);
+    const watch = new IntersectionObserver(seen => seen.forEach(w => { if (w.isIntersecting) w.target.classList.add('seen'); }), { threshold: .6 });
+    document.querySelectorAll('.warn').forEach(w => watch.observe(w));
   }
 }

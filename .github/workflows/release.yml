@@ -1,8 +1,8 @@
 # Builds the Windows setup and the Linux tarball.
 # - Run by hand (Actions → Release → Run workflow): builds both and keeps them as workflow artifacts, a dry run.
 #   The bare Windows exes (thinkvision-control.exe, tvc.exe) are kept too, as "windows-exe", for live testing.
-# - Push a tag vX.Y.Z matching the version in Cargo.toml: also creates a draft release with the setup (also
-#   under a name without the version), the Linux archive and SHA256SUMS.txt, with docs/releases/<version>.md as its text when that file exists. Review it, then publish it.
+# - Push a tag vX.Y.Z matching the version in Cargo.toml: also creates a draft release with the setup and
+#   the Linux archive (each also under a name without the version) and SHA256SUMS.txt, with docs/releases/<version>.md as its text when that file exists. Review it, then publish it.
 name: Release
 
 on:
@@ -84,9 +84,10 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: |
-          # The website links to this name, so its download is always the newest release.
+          # The website links to these names, so its downloads are always the newest release.
           cp "ThinkVisionControl-Setup-$VERSION.exe" ThinkVisionControl-Setup.exe
-          sha256sum ThinkVisionControl-Setup*.exe thinkvision-control-*-linux-x64.tar.gz > SHA256SUMS.txt && cat SHA256SUMS.txt
+          cp "thinkvision-control-$VERSION-linux-x64.tar.gz" thinkvision-control-linux-x64.tar.gz
+          sha256sum ThinkVisionControl-Setup*.exe thinkvision-control-*linux-x64.tar.gz > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -94,5 +95,5 @@ jobs:
           # docs/releases/<version>.md is the release text when it exists.
           notes=(--notes "Built by GitHub Actions from $GITHUB_SHA.")
           [ -f "docs/releases/$VERSION.md" ] && notes=(--notes-file "docs/releases/$VERSION.md")
-          gh release create "$GITHUB_REF_NAME" dist/ThinkVisionControl-Setup*.exe dist/thinkvision-control-*-linux-x64.tar.gz dist/SHA256SUMS.txt --draft --verify-tag \
+          gh release create "$GITHUB_REF_NAME" dist/ThinkVisionControl-Setup*.exe dist/thinkvision-control-*linux-x64.tar.gz dist/SHA256SUMS.txt --draft --verify-tag \
             --title "ThinkVision Control $VERSION" "${notes[@]}"
