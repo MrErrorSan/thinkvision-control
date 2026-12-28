@@ -17,88 +17,70 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
-<script>document.documentElement.className='js';if(matchMedia('(prefers-color-scheme:dark)').matches)document.documentElement.dataset.time='night'</script>
+<script>document.documentElement.className=matchMedia('(prefers-reduced-motion:reduce)').matches?'js':'js move'</script>
 <script src="site.js" defer></script>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"ThinkVision Control","url":"https://mrerrorsan.github.io/thinkvision-control/","description":"Changes external monitors' brightness, contrast, input and colour from the computer over DDC/CI.","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 10, Windows 11, Linux","offers":{"@type":"Offer","price":0},"downloadUrl":"https://github.com/MrErrorSan/thinkvision-control/releases/latest","license":"https://github.com/MrErrorSan/thinkvision-control/blob/main/LICENSE"}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"ThinkVision Control","url":"https://mrerrorsan.github.io/thinkvision-control/","description":"Changes external monitors' brightness, contrast, input and colour from the computer over DDC/CI.","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 10, Windows 11, Linux","offers":{"@type":"Offer","price":0},"downloadUrl":"https://github.com/MrErrorSan/thinkvision-control/releases/latest/download/ThinkVisionControl-Setup.exe","image":"https://mrerrorsan.github.io/thinkvision-control/img/icon-256.png","license":"https://github.com/MrErrorSan/thinkvision-control/blob/main/LICENSE"}
 </script>
 </head>
-<body>
+<body class="home">
 <a class="skip" href="#main">Skip the demo</a>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-<symbol id="pic" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice"><rect width="320" height="180" fill="#9fd0e6"/><circle cx="236" cy="52" r="20" fill="#fff3c4"/><path d="M0 118 70 66l46 36 52-58 84 74 68-40v102H0z" fill="#5c8fa3"/><path d="M0 142c60-26 110-18 160-4s110 6 160-14v56H0z" fill="#3c7a5c"/><path d="M0 164c70-14 180-10 320-2v18H0z" fill="#285a45"/></symbol>
-<symbol id="other" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice"><rect width="320" height="180" fill="#e6e9ec"/><path d="M52 22h216v158H52z" fill="#fff"/><g fill="#26323b" font-size="12"><text x="70" y="50" font-size="17" font-weight="700">Before Friday</text><text x="70" y="78">Send the March invoice</text><text x="70" y="98">Book the train to Lahore</text><text x="70" y="118">Ask Sana about the lease</text><text x="70" y="138">Return the HDMI cable</text></g></symbol>
-</svg>
-<div class="room">
-<header class="w">
-<a class="name" href="./" aria-label="ThinkVision Control"><img src="img/icon-64.png" width="34" height="34" alt=""><span>ThinkVision Control</span></a>
-<nav aria-label="Main"><a href="#fit">Will it work?</a><a href="#install">Install</a><a href="https://github.com/MrErrorSan/thinkvision-control">Source</a></nav>
-</header>
-<div class="w top">
-<h1>Set every monitor's brightness from one slider</h1>
-<div>
-<p>ThinkVision Control changes the monitor's own setting, the one behind its buttons. Try it on the desk below.</p>
-<a class="btn" href="https://github.com/MrErrorSan/thinkvision-control/releases/latest">Download for Windows</a>
-<span class="sub">Free and open source. Also for <a href="#install">Linux and Mac</a>.</span>
+<header class="bar"><a class="name" href="./"><img src="img/icon-64.png" width="32" height="32" alt="">ThinkVision Control</a>
+<nav aria-label="Main"><a class="fitl" href="#fit">Will it work?</a><a href="#install">Install</a><a class="more" href="https://github.com/MrErrorSan/thinkvision-control/">Source</a></nav>
+<a class="btn" href="https://github.com/MrErrorSan/thinkvision-control/releases/latest/download/ThinkVisionControl-Setup.exe">Download</a></header>
+<div class="hero"><div class="room" role="img" aria-label="A desk with a 24 inch monitor, a 32 inch monitor and a laptop, lit by their screens">
+<picture><source media="(max-width:1180px)" srcset="img/tall-day.webp"><img class="day" src="img/front-day.webp" alt="" fetchpriority="high"></picture>
+<picture><source media="(max-width:1180px)" srcset="img/tall-night.webp"><img class="night" src="img/front-night.webp" alt=""></picture>
+<picture><source media="(max-width:1180px)" srcset="img/tall-hp.webp"><img class="hp" src="img/front-hp.webp" alt=""></picture>
+<picture><source media="(max-width:1180px)" srcset="img/tall-p32.webp"><img class="p32" src="img/front-p32.webp" alt=""></picture>
+<picture><source media="(max-width:1180px)" srcset="img/tall-p32b.webp"><img class="p32b" src="img/front-p32b.webp" alt=""></picture>
+<picture><source media="(max-width:1180px)" srcset="img/tall-lap.webp"><img class="lap" src="img/front-lap.webp" alt=""></picture>
 </div>
+<div class="over"><div class="words"><h1>Set every monitor's brightness from one slider</h1>
+<p>Move a slider and watch the desk.</p>
+<a class="btn" href="https://github.com/MrErrorSan/thinkvision-control/releases/latest/download/ThinkVisionControl-Setup.exe">Download for Windows</a></div>
+<div class="app" role="group" aria-label="Brightness demo"><div class="title"><img src="img/icon-64.png" width="30" height="30" alt=""><span>All displays<small>3 connected</small></span></div><div class="in">
+<b>Brightness</b><div class="card">
+<div class="r"><label for="all">All displays<small>Keeps the difference</small></label><input id="all" type="range" min="0" max="100" value="83" style="--p:83%" autocomplete="off"><output for="all">83</output></div>
+<div class="r"><label for="r0">HP E243<small>HDMI</small></label><input id="r0" type="range" min="0" max="100" value="90" style="--p:90%" autocomplete="off"><output for="r0">90</output></div>
+<div class="r"><label for="r1">ThinkVision P32p-20<small>DisplayPort</small></label><input id="r1" type="range" min="0" max="100" value="65" style="--p:65%" autocomplete="off"><output for="r1">65</output></div>
+<div class="r"><label for="r2">Built-in display<small>This laptop</small></label><input id="r2" type="range" min="0" max="100" value="93" style="--p:93%" autocomplete="off"><output for="r2">93</output></div>
 </div>
-<div class="w"><div class="stage" role="img" aria-label="A 24 inch monitor, a 32 inch monitor and a laptop on a desk, drawn to scale">
-<div id="s0"><div class="scr"><svg><use href="#pic"/></svg></div><div class="neck"></div><div class="foot"></div></div>
-<div id="s1"><div class="scr"><svg><use href="#other"/></svg></div><div class="neck"></div><div class="foot"></div></div>
-<div id="s2"><div class="scr"><svg><use href="#pic"/></svg></div><div class="lapbase"></div></div>
-</div></div>
-</div>
-<div class="desk"><div class="panel" role="group" aria-label="Brightness demo">
-<div class="row all"><label for="all">All displays<small>Keeps the difference between them</small></label><input id="all" type="range" min="0" max="100" value="83" style="--p:83%" autocomplete="off"><output for="all">83</output></div>
-<div class="row"><label for="r0">HP E243<small>24 inch, HDMI</small></label><input id="r0" type="range" min="0" max="100" value="90" style="--p:90%" autocomplete="off"><output for="r0">90</output></div>
-<div class="row"><label for="r1">ThinkVision P32p-20<small>32 inch, DisplayPort</small></label><input id="r1" type="range" min="0" max="100" value="65" style="--p:65%" autocomplete="off"><output for="r1">65</output></div>
-<div class="row"><label for="r2">Built-in display<small>This laptop</small></label><input id="r2" type="range" min="0" max="100" value="93" style="--p:93%" autocomplete="off"><output for="r2">93</output></div>
-<div class="acts"><button id="day" type="button" aria-pressed="true">Day</button><button id="night" type="button" aria-pressed="false">Night</button><button id="input" type="button" class="in">Switch the 32 inch to this PC</button></div>
-</div></div>
+<b>Day and Night</b><div class="dn"><button id="day" type="button" aria-pressed="true">Day</button><button id="night" type="button" aria-pressed="false">Night</button></div>
+<b>Input</b><div class="card src"><span>ThinkVision P32p-20<small id="showing">Showing another PC</small></span><button id="input" type="button">Switch to this PC</button></div>
+</div></div></div></div>
 
 <main id="main">
-<section class="w two">
-<div><h2>What else it saves you reaching for</h2>
-<img src="img/app-display.png" width="544" height="781" loading="lazy" alt="The app's Display tab: one brightness slider for all displays, opened to show one for each of two monitors and a laptop screen"></div>
-<dl>
-<dt>Day and Night</dt><dd>Each display keeps its own two sets of values, because 60 on one panel isn't as bright as 60 on another. Switch by hand, at set times, or at sunrise and sunset.</dd>
-<dt>The input button</dt><dd>Two computers on one monitor? "Switch to this PC" brings the picture to the one you're using. <a href="switch-monitor-input-keyboard/">There's a shortcut for it too</a>.</dd>
-<dt>Contrast, colour and picture modes</dt><dd>With the maker's own names on many Dell, HP, Lenovo, LG and Samsung monitors.</dd>
-<dt>The window itself</dt><dd>Let it run in the background, then press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>↑</kbd> or use the tray icon. In the tray it takes about 3 MB of memory.</dd>
-<dt>Doing it by hand at all</dt><dd>Scripts and launchers can run <code>thinkvision-control --preset night</code>. <a href="https://github.com/MrErrorSan/thinkvision-control/blob/main/docs/command-line.md">All the commands</a>.</dd>
-</dl>
-</section>
+<section class="sunset"><div class="stage"><h2>Dims by itself at sunset</h2>
+<div class="room" role="img" aria-label="The desk from above, from morning to night. At sunset the screens dim."><img class="day" src="img/iso-day.webp" loading="lazy" alt=""><img class="dusk" src="img/iso-dusk.webp" loading="lazy" alt=""><img class="night" src="img/iso-night.webp" loading="lazy" alt=""><img class="hp" src="img/iso-hp.webp" loading="lazy" alt=""><img class="p32" src="img/iso-p32.webp" loading="lazy" alt=""><img class="lap" src="img/iso-lap.webp" loading="lazy" alt=""></div>
+<div class="clock" aria-hidden="true">9:00</div>
+<div class="mini" aria-hidden="true"><div class="dn"><span class="now">Day</span><span>Night</span></div><div class="r"><span>HP E243</span><i></i><output>90</output></div><div class="r"><span>ThinkVision P32p-20</span><i></i><output>65</output></div><div class="r"><span>Built-in display</span><i></i><output>93</output></div></div>
+<div class="strip"><picture><source media="(max-width:820px)" srcset="img/day-strip-s.webp"><img src="img/day-strip.webp" width="1920" height="900" loading="lazy" alt="One desk cut into four times of day. The screens are bright at 9:00 and 14:00, and dim from sunset on."></picture>
+<ol><li>9:00</li><li>14:00</li><li>Sunset</li><li>23:00</li></ol></div></div></section>
 
-<section class="w two" id="fit">
-<h2>Will it work with my monitor?</h2>
-<div>
-<p style="margin-top:0">Most likely, if the cable goes straight from the computer to the monitor. The app uses DDC/CI, a standard most external monitors speak.</p>
-<table>
-<tr><th scope="row">Direct HDMI, DisplayPort or USB-C</th><td>Usually works</td></tr>
-<tr><th scope="row">Laptop's own screen</th><td>Brightness only</td></tr>
-<tr><th scope="row">Dock, KVM switch or DisplayLink adapter</th><td>Usually blocked</td></tr>
-</table>
-<p>Tested on a ThinkVision P32p-20, an HP E243 and a laptop screen. Not working on yours? <a href="ddc-ci-not-working/">What to check</a>.</p>
-</div>
-</section>
+<section class="keys"><div class="stage"><h2>Two computers,<br>one monitor</h2>
+<div class="pic"><img class="show" src="img/keys-up-ot.webp" width="1920" height="1080" loading="lazy" alt="A monitor between two laptops, with three big keys in front: Ctrl, Alt and M"><img src="img/keys-down-ot.webp" loading="lazy" alt=""><img src="img/keys-up-ed.webp" loading="lazy" alt=""><img src="img/keys-down-ed.webp" loading="lazy" alt="">
+<button id="press" type="button" aria-label="Press Ctrl, Alt and M to switch the monitor to the other computer"></button><p>Press the keys</p></div></div></section>
 
-<section class="band" id="install"><div class="w">
-<h2>Install</h2>
-<div class="get"><h3>Windows 10 and 11</h3><div>
-<div class="cmd"><code tabindex="0">winget install MrErrorSan.ThinkVisionControl</code><button type="button">Copy</button></div>
-<p>Or <a href="https://github.com/MrErrorSan/thinkvision-control/releases/latest">download the setup</a>, which is sometimes newer. It isn't code-signed yet, so if SmartScreen warns, choose More info, then Run anyway.</p></div></div>
-<div class="get"><h3>Linux, x64</h3><div>
-<div class="cmd"><code tabindex="0">curl -fsSL https://raw.githubusercontent.com/MrErrorSan/thinkvision-control/main/install.sh | sh</code><button type="button">Copy</button></div>
-<p>It asks before it installs missing libraries or sets up access to your monitor. <a href="https://github.com/MrErrorSan/thinkvision-control/blob/main/docs/linux.md">More about Linux</a>.</p></div></div>
-<div class="get"><h3>macOS 13 or later</h3><div>
-<p>The same command as Linux builds it on your Apple Silicon Mac. Nobody has tried it on a real Mac yet; <a href="https://github.com/MrErrorSan/thinkvision-control/issues">tell us how it goes</a>.</p></div></div>
-</div></section>
+<section class="fit" id="fit"><h2>Will it work?</h2><div class="two">
+<figure><img class="off" src="img/cable-off.webp" width="2200" height="838" loading="lazy" alt=""><div class="signal"><img src="img/cable-all.webp" width="2200" height="838" loading="lazy" alt="A laptop joined straight to a monitor by one cable, with a tick on the monitor"></div><figcaption>Cable straight in<small>Works on most monitors</small></figcaption></figure>
+<figure><img class="off" src="img/cable-off.webp" width="2200" height="838" loading="lazy" alt=""><div class="signal"><img src="img/cable-all.webp" width="2200" height="838" loading="lazy" alt="The same cable going into a dock and stopping there, with a cross on the monitor"></div><figcaption>Dock, KVM or DisplayLink<small>Usually blocked. <a href="ddc-ci-not-working/">What to check</a></small></figcaption></figure></div></section>
+
+<section class="inst" id="install"><div><img src="img/icon-256.png" width="104" height="104" loading="lazy" alt=""><h2>Install on Windows</h2>
+<a class="btn big" href="https://github.com/MrErrorSan/thinkvision-control/releases/latest/download/ThinkVisionControl-Setup.exe">Download the setup</a><p>Free. Windows 10 and 11, 6 MB.</p></div>
+<figure class="warn"><figcaption>If Windows shows this, click the circled words. The setup isn't code-signed yet.</figcaption>
+<div class="dlg"><strong>Windows protected your PC</strong><span>Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.</span><span><u class="ring">More info</u></span><span class="btns"><i>Don't run</i></span></div>
+<div class="dlg then"><strong>Windows protected your PC</strong><span>Microsoft Defender SmartScreen prevented an unrecognized app from starting.</span><span>App: ThinkVisionControl-Setup.exe<br>Publisher: Unknown publisher</span><span class="btns"><i class="ring">Run anyway</i><i>Don't run</i></span></div></figure>
+<details><summary>Linux, Mac, or prefer the terminal?</summary><div>
+<h3>Windows</h3><div class="cmd"><code tabindex="0">winget install MrErrorSan.ThinkVisionControl</code><button type="button">Copy</button></div>
+<h3>Linux, x64</h3><div class="cmd"><code tabindex="0">curl -fsSL https://raw.githubusercontent.com/MrErrorSan/thinkvision-control/main/install.sh | sh</code><button type="button">Copy</button></div>
+<p><a href="https://github.com/MrErrorSan/thinkvision-control/blob/main/docs/linux.md">More about Linux</a>. The same line builds it on an Apple Silicon Mac. Nobody has tried it on a real one yet; <a href="https://github.com/MrErrorSan/thinkvision-control/issues">tell us how it goes</a>.</p></div></details></section>
 </main>
 
-<footer><div class="w">
+<footer>
 <nav aria-label="Help"><a href="windows-11-monitor-brightness/">Change monitor brightness in Windows 11</a><a href="ddc-ci-not-working/">DDC/CI isn't working</a><a href="switch-monitor-input-keyboard/">Switch input from the keyboard</a></nav>
 <p>Unofficial project, not affiliated with or endorsed by Lenovo. Lenovo and ThinkVision are trademarks of Lenovo.</p>
 <p>Free software under the <a href="https://github.com/MrErrorSan/thinkvision-control/blob/main/LICENSE">GPL</a>.</p>
-</div></footer>
+</footer>
 </body>
 </html>

@@ -15,24 +15,21 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="../fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../style.css">
-<script>document.documentElement.className='js';if(matchMedia('(prefers-color-scheme:dark)').matches)document.documentElement.dataset.time='night'</script>
+<script>document.documentElement.className='js';</script>
 <script src="../site.js" defer></script>
 </head>
-<body>
-<div class="room">
-<header class="w">
-<a class="name" href="../" aria-label="ThinkVision Control"><img src="../img/icon-64.png" width="34" height="34" alt=""><span>ThinkVision Control</span></a>
-<nav aria-label="Main"><a href="../#fit">Will it work?</a><a href="../#install">Install</a><a href="https://github.com/MrErrorSan/thinkvision-control">Source</a></nav>
-</header>
-<div class="w help"><h1>Change an external monitor's brightness in Windows 11</h1></div>
-</div>
-<main class="w"><article>
+<body class="help">
+<header class="bar"><a class="name" href="../"><img src="../img/icon-64.png" width="32" height="32" alt="">ThinkVision Control</a>
+<nav aria-label="Main"><a class="fitl" href="../#fit">Will it work?</a><a href="../#install">Install</a><a class="more" href="https://github.com/MrErrorSan/thinkvision-control/">Source</a></nav>
+<a class="btn" href="../#install">Download</a></header>
+<h1>Change an external monitor's brightness in Windows 11</h1>
+<div class="top"><img src="../img/day-strip.webp" style="object-position:50% 62%" alt="A desk with two monitors and a laptop, from morning to night"></div>
+<main class="paper"><article>
 <p>The brightness slider in Windows usually controls only a laptop's built-in screen. On a desktop PC it's often missing altogether. To change an external monitor from the computer, you need an app that speaks DDC/CI, the channel monitors use to take commands over the video cable.</p>
 
 <h2>With a slider</h2>
 <ol>
-<li>Install ThinkVision Control. It's free, and works with other brands too:
-<div class="cmd"><code tabindex="0">winget install MrErrorSan.ThinkVisionControl</code><button type="button">Copy</button></div></li>
+<li><a href="../#install">Install ThinkVision Control</a>. It's free, and works with other brands too.</li>
 <li>Open it. Your monitors and your laptop's screen appear in one list.</li>
 <li>Move <strong>Brightness</strong>. With several displays it moves them all and keeps the difference between them; open it to set each one.</li>
 </ol>
@@ -53,9 +50,9 @@
 <h2>If the slider does nothing</h2>
 <p>Some colour modes, such as sRGB, lock the brightness, so try another one. If the app can't reach the monitor at all, see <a href="../ddc-ci-not-working/">what to check when DDC/CI isn't working</a>.</p>
 </article></main>
-<footer><div class="w">
+<footer>
 <nav aria-label="Help"><a href="../ddc-ci-not-working/">DDC/CI isn't working</a><a href="../switch-monitor-input-keyboard/">Switch input from the keyboard</a><a href="../">About the app</a></nav>
 <p>Unofficial project, not affiliated with or endorsed by Lenovo. Lenovo and ThinkVision are trademarks of Lenovo.</p>
-</div></footer>
+</footer>
 </body>
 </html>

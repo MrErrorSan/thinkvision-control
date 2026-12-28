@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Round 4: sit down, with pictures</title>
+<link rel="stylesheet" href="room.css"><style>
+:root{--sun:.84;--side:max(52px,calc(50vw - 728px))}
+html{scroll-padding-top:64px}@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+img{display:block}
+/* header: on the wall at first, solid once the page moves under it */
+.bar{position:fixed;inset:0 0 auto;z-index:5;height:64px;padding:0 var(--side);display:flex;gap:28px;align-items:center;font-size:17px;transition:background-color .2s}
+.bar b{margin-right:auto;font-weight:600}.bar .get{padding:9px 16px;visibility:hidden;margin-left:-4px}
+.bar.on{background:var(--wall)}.bar.on .get{visibility:visible}.bar:not(.on) .get{position:absolute}
+.hero{position:relative;height:max(100vh,760px);max-height:1080px}
+.over{position:relative;height:100%;padding:64px var(--side) 0}
+h1{font-size:clamp(40px,4.5vw,76px);max-width:11.6em;padding-top:4.6vh;text-shadow:0 1px 24px #12201a80}
+.hero p{font-size:20px;margin:20px 0 24px;text-shadow:0 1px 14px #12201acc}
+.app{position:absolute;right:var(--side);top:80px}@media(min-width:901px){.app{zoom:.88;right:calc(var(--side)/.88);top:92px}}
+h2{font-size:clamp(34px,4.5vw,72px)}
+.sunset h2{padding:84px var(--side) 34px}
+.strip{position:relative}.strip img{width:100%;aspect-ratio:1920/900;object-fit:cover}
+.strip ol{position:absolute;inset:0;display:grid;grid-template-columns:repeat(4,1fr);margin:0;padding:0;list-style:none}
+.strip li{padding:20px 0 0 22px;font-size:clamp(17px,2vw,30px);font-weight:600;text-shadow:0 1px 12px #12201a}.strip li:first-child{padding-left:var(--side)}
+.keys{position:relative;margin-top:110px;overflow:hidden}.keys img{width:100%;aspect-ratio:16/9;object-fit:cover}.keys img+img{position:absolute;inset:0;opacity:0}.keys img.show{opacity:1}
+.keys h2{position:absolute;z-index:1;left:var(--side);top:44px;font-size:clamp(34px,3.7vw,62px);text-shadow:0 1px 20px #12201a90}
+.keys button{position:absolute;z-index:2;left:32.5%;width:35.5%;top:73%;height:20.5%;background:none;border:0;cursor:pointer}
+.keys p{position:absolute;z-index:1;left:70.5%;top:81%;font-size:clamp(17px,1.7vw,26px);font-weight:600;text-shadow:0 1px 10px #20120a,0 0 3px #20120a}
+.fit{position:relative;background:#bdc5b7;color:#17221c}.fit h2{position:absolute;z-index:1;left:var(--side);top:56px}
+.two{display:flex}.two figure{margin:0;flex:1;position:relative;overflow:hidden;aspect-ratio:21/16}
+.two img{height:100%;width:200%;max-width:none}.two figure+figure img{margin-left:-100%}
+.two figcaption{position:absolute;left:var(--side);bottom:36px;font-size:clamp(20px,2.3vw,34px);font-weight:600;line-height:1.2}.two figure+figure figcaption{left:7%}.two small{display:block;font-size:.62em;font-weight:400;margin-top:4px}
+.inst{background:var(--lamp);color:#1a0d06;padding:76px var(--side) 44px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:40px 60px}
+.big{background:#17221c;color:#fff;font-size:clamp(22px,2.1vw,30px);padding:22px 34px;margin:30px 0 14px}.big:hover{background:#000}.inst p{font-size:18px}
+.warn{margin:0;position:relative;height:440px}.warn figcaption{font-size:18px;font-weight:600;max-width:26em}
+.dlg{position:absolute;left:0;top:66px;width:min(390px,100%);height:250px;background:#0067c0;color:#fff;font:14px/1.4 "Segoe UI",sans-serif;padding:20px 22px;display:flex;flex-direction:column;gap:12px;box-shadow:0 18px 40px -14px #0009}.dlg strong{font-size:21px;font-weight:400}
+.two2{left:auto;right:0;top:180px}.btns{margin-top:auto;display:flex;gap:10px;justify-content:flex-end}.btns i{font-style:normal;border:2px solid #fff;padding:6px 18px}
+.ring{position:relative;display:inline-block}.ring:after{content:"";position:absolute;inset:-11px -16px;border:4px solid #ffb300;border-radius:50%;transform:rotate(-4deg)}
+details{grid-column:1/-1;border-top:1px solid #1a0d0666;padding-top:18px}summary{cursor:pointer;font-size:18px;width:fit-content}summary:focus-visible,.inst a:focus-visible,.inst .cmd :focus-visible{outline-color:#1a0d06}details>div{max-width:860px;padding-top:8px}.inst h3{font-size:19px;margin:20px 0 8px;letter-spacing:-.01em}details p{margin-top:10px}
+.legal{padding:28px var(--side) 34px}
+@media(max-width:900px){:root{--side:18px}html{scroll-padding-top:54px}.bar{height:54px;gap:16px;font-size:16px}.bar .get{padding:7px 12px}.bar .src{display:none}.bar.on b{font-size:15px}.bar.on .fitl{display:none}
+.hero{height:auto;max-height:none}.over{padding-top:54px;height:auto}.hero .room{--at:32% 100%;inset:0 0 auto;height:640px}h1{padding-top:18px;font-size:38px}.hero p{font-size:18px;margin:12px 0 16px}.app{position:relative;right:auto;top:auto;margin-top:270px;width:auto}
+.sunset h2{padding:64px 18px 22px}.strip img{aspect-ratio:1000/950}.strip li,.strip li:first-child{padding:12px 0 0 10px;font-size:15px}
+.keys{margin-top:64px}.keys h2{position:static;max-width:none;padding:0 18px 20px}.pic{position:relative;overflow:hidden}.keys .pic img{aspect-ratio:4/3}.keys button{left:26%;width:48%;height:19%}.keys p{left:0;right:0;top:auto;bottom:3px;text-align:center;font-size:15px}
+.fit h2{position:static;padding:54px 18px 0}.two{display:block}.two figure{aspect-ratio:21/15}.two img{height:auto;margin-top:-6%}.two figcaption,.two figure+figure figcaption{left:18px;bottom:12px}
+.inst{grid-template-columns:minmax(0,1fr);padding-top:50px;gap:34px}.warn{height:auto}.dlg{position:relative;top:auto;margin-top:18px;width:100%;height:235px}}
+</style></head><body>
+<header class="bar"><b>ThinkVision Control</b><a class="fitl" href="#fit">Will it work?</a><a href="#install">Install</a><a class="src" href="https://github.com/MrErrorSan/thinkvision-control">Source</a><a class="get" href="https://github.com/MrErrorSan/thinkvision-control/releases/download/v0.0.9/ThinkVisionControl-Setup-0.0.9.exe">Download</a></header>
+<div class="hero"><div class="room" data-view="front" role="img" aria-label="A desk with a 24 inch monitor, a 32 inch monitor and a laptop, lit by their screens"></div>
+<div class="over"><h1>Set every monitor's brightness from one slider</h1><p>Move a slider and watch the desk.</p><a class="get" href="https://github.com/MrErrorSan/thinkvision-control/releases/download/v0.0.9/ThinkVisionControl-Setup-0.0.9.exe">Download for Windows</a>
+<div class="app"></div></div></div>
+<main>
+<section class="sunset"><h2>Dims by itself at sunset</h2><div class="strip"><picture><source media="(max-width:900px)" srcset="img/day-strip-s.webp"><img src="img/day-strip.webp" alt="One desk cut into four times of day. The screens are bright at 9:00 and 14:00, and dim from sunset on."></picture><ol><li>9:00</li><li>14:00</li><li>Sunset</li><li>23:00</li></ol></div></section>
+<section class="keys"><h2>Two computers,<br>one monitor</h2><div class="pic"><img class="show" src="img/keys-up-ot.webp" alt="A monitor between two laptops, with three big keys in front: Ctrl, Alt and M"><img src="img/keys-down-ot.webp" alt=""><img src="img/keys-up-ed.webp" alt=""><img src="img/keys-down-ed.webp" alt=""><button aria-label="Press Ctrl, Alt and M to switch the monitor to the other computer"></button><p>Press the keys</p></div></section>
+<section class="fit" id="fit"><h2>Will it work?</h2><div class="two"><figure><img src="img/cable-all.webp" alt="A laptop joined straight to a monitor by one cable, with a tick on the monitor"><figcaption>Cable straight in<small>Works on most monitors</small></figcaption></figure><figure><img src="img/cable-all.webp" alt="The same cable going into a dock and stopping there, with a cross on the monitor"><figcaption>Dock, KVM or DisplayLink<small>Usually blocked</small></figcaption></figure></div></section>
+<section class="inst" id="install"><div class="main"><h2>Install on Windows</h2><a class="get big" href="https://github.com/MrErrorSan/thinkvision-control/releases/download/v0.0.9/ThinkVisionControl-Setup-0.0.9.exe">Download the setup</a><p>Free. Windows 10 and 11, 6 MB.</p></div>
+<figure class="warn"><figcaption>If Windows shows this, click the circled words. The setup isn't code-signed yet.</figcaption>
+<div class="dlg"><strong>Windows protected your PC</strong><span>Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.</span><span><u class="ring">More info</u></span><span class="btns"><i>Don't run</i></span></div>
+<div class="dlg two2"><strong>Windows protected your PC</strong><span>Microsoft Defender SmartScreen prevented an unrecognized app from starting.</span><span>App: ThinkVisionControl-Setup-0.0.9.exe<br>Publisher: Unknown publisher</span><span class="btns"><i class="ring">Run anyway</i><i>Don't run</i></span></div></figure>
+<details><summary>Linux, Mac, or prefer the terminal?</summary><div><h3>Windows</h3><div class="cmd"><code tabindex="0">winget install MrErrorSan.ThinkVisionControl</code><button>Copy</button></div>
+<h3>Linux, x64</h3><div class="cmd"><code tabindex="0">curl -fsSL https://raw.githubusercontent.com/MrErrorSan/thinkvision-control/main/install.sh | sh</code><button>Copy</button></div><p>The same line builds it on an Apple Silicon Mac. Nobody has tried it on a real one yet.</p></div></details></section></main>
+<p class="legal">Unofficial project, not affiliated with or endorsed by Lenovo. Lenovo and ThinkVision are trademarks of Lenovo.</p>
+<script src="room.js"></script><script>
+const setup=document.querySelectorAll('.get'),bar=document.querySelector('.bar'),head=()=>bar.classList.toggle('on',scrollY>40);addEventListener('scroll',head,{passive:true});head();
+// After a download starts, show where to click if Windows warns
+setup.forEach(a=>a.addEventListener('click',()=>setTimeout(()=>document.getElementById('install').scrollIntoView(),300)));
+// Pressing the keys swaps which computer the big monitor shows
+const pics=document.querySelectorAll('.pic img'),k=document.querySelector('.keys button');let pc=0;
+const pic=n=>pics.forEach((p,i)=>p.classList.toggle('show',i===n));
+k.onclick=()=>{pic(pc*2+1);pc=1-pc;setTimeout(()=>pic(pc*2+1),110);setTimeout(()=>pic(pc*2),260)};
+</script></body></html>

@@ -11,3 +11,6 @@ build/
 
 # Rust
 target/
+
+# Rendered website pictures, before conversion
+/docs/website/scene/out/

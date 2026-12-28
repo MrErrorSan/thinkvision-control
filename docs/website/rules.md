@@ -42,6 +42,18 @@ leads to the next cliché. So decide from the product first, then use the list a
 - Buttons say what happens: "Download for Windows", not "Get started".
 - No em dashes.
 
+## Show, don't tell
+
+Visitors skim (Saad, 28 Dec 2026).
+
+- Each section is a picture that explains itself, with a heading and at most a line or two. If the words can go, cut them.
+- The setup download comes first and biggest. Terminal commands scare people who aren't technical, so they sit behind a
+  link, for Linux, Mac and those who prefer them.
+- The header stays in reach while scrolling.
+- Scrolling tells the story: each picture shows the app doing something as the page moves. Nothing just fades in. The one
+  thing that pulses is the knob of the first slider, and it stops once it's used.
+- Without JavaScript, or with reduced motion, the same sections are still pictures.
+
 ## True things only
 
 - No invented users, ratings, reviews, logos or numbers, on the page or in structured data.

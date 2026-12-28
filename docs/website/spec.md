@@ -3,12 +3,13 @@
 A small static site for ThinkVision Control on GitHub Pages, so people searching for a way to change their monitor's
 brightness from the computer can find it, see it work, and install it.
 
-**Status:** built in `site/` on 28 Dec 2026 from mock A. Not committed or published; waiting for Saad to look at it.
+**Status:** live since 28 Dec 2026, with the look Saad approved in [round 4](mocks/r4/index.html). An earlier version from
+mock A went up the same day before its look was approved, and was taken down.
 
 ## Decided
 
-1. **Mock A, the desk** ([a-desk.html](mocks/a-desk.html)). Saad's choice, 28 Dec 2026, over B and its
-   [second round](mocks/FLAWS.md). The rest of this list are the recommended defaults, still open to change.
+1. **Mock 1, "sit down"**, reworked in round 4: one lit desk, pictures over text, the setup before the terminal, a header
+   that stays, and the app icon ([how it got there](mocks/FLAWS.md)). A new look goes live only after Saad approves it.
 2. **How many pages?** Recommended: the landing page plus three help pages (A4). One page can only answer one search
    well; the help pages answer the questions people actually type.
 3. **Address.** Recommended: `https://mrerrorsan.github.io/thinkvision-control/`, free. A custom domain can come later;
@@ -27,10 +28,12 @@ anything that looks like an official Lenovo page.
 
 ## Acceptance
 
-- **A1** The landing page matches the chosen mock on desktop and at 390 px. Changed while building, 28 Dec 2026: the real
-  screenshot was added, the 32 inch screen shows real words, corners are square, and it opens at night in dark mode.
+- **A1** The landing page matches the chosen mock on desktop and at 390 px, and shows all three screens at every width.
 - **A2** The demo works by mouse, touch and keyboard. Without JavaScript the page still reads completely and installs.
-- **A3** Every fact and command matches the README. Downloads go to the latest release, so releases need no site edit.
+  Scrolling tells the story: the day passes at the desk, the keys switch the monitor, the signal runs along the cables.
+  With reduced motion or no JavaScript these are still pictures.
+- **A3** Every fact and command matches the README. Downloads go to
+  `releases/latest/download/ThinkVisionControl-Setup.exe`, which the release workflow adds, so releases need no site edit.
 - **A4** Three help pages, each answering one search, drawn from the guide:
   - Change an external monitor's brightness in Windows 11
   - DDC/CI isn't working: what to check
