@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B, round 2: the panel</title>
+<style>
+@font-face{font-family:Host;src:url(fonts/host-grotesk.woff2) format("woff2");font-weight:300 800}
+:root{--room:#e6e7e8;--ink:#17181a;--muted:#54575b;--line:#c3c5c8;--led:#ff4f12;--act:#b83a08;--plate:#f1f0f1;--black:#1a1b1e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--room);color:var(--ink);font:300 18px/1.55 Host,"Segoe UI",sans-serif}
+a{color:inherit;text-underline-offset:4px;text-decoration-thickness:1px}
+:focus-visible,.knob:focus-within{outline:3px solid var(--act);outline-offset:4px}
+.sr{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.w{max-width:1216px;margin:0 auto;padding:0 28px}
+.hero{background:linear-gradient(#f4f4f5,var(--room));padding-bottom:60px}
+#shade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:9;transition:opacity .2s}
+header.w{display:flex;justify-content:space-between;padding-top:24px;gap:20px}
+header a{text-decoration:none}header a:hover{text-decoration:underline}
+header nav{display:flex;gap:26px}
+.top{padding-top:58px;padding-bottom:44px}
+h1{font-weight:400;font-size:clamp(42px,7.1vw,92px);line-height:.98;letter-spacing:-.045em;margin:0 0 26px}
+.say{display:flex;justify-content:space-between;gap:40px;align-items:center}
+.say p{margin:0;font-size:20px;max-width:47ch;line-height:1.45}
+.btn{display:inline-block;background:var(--act);color:#fff;font-weight:500;padding:14px 22px;border-radius:7px;text-decoration:none;white-space:nowrap}
+.btn:hover{background:#9b2f04}
+
+/* the panel */
+.case{border-radius:30px;padding:26px 26px 0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.75' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .9 -.52'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='.22'/%3E%3C/svg%3E"),linear-gradient(165deg,#d9dbdc,#b4b6b8 45%,#9fa1a3);box-shadow:inset 0 1px 1px #fff,inset 0 -2px 2px #6d6f71,0 2px 3px #0003,0 40px 60px -18px #0005,0 90px 90px -50px #0004}
+.deck{display:grid;grid-template-columns:repeat(12,1fr);gap:2px;background:#101112;padding:2px;border-radius:15px;box-shadow:0 1px 0 #ffffff80}
+.plate{background:linear-gradient(170deg,#f8f7f8,#e9e8e9);border-radius:13px;padding:26px;display:flex;align-items:center;justify-content:center;gap:34px;box-shadow:inset 0 1px 0 #fff}
+.p1{grid-column:1/6;grid-row:1/3;flex-direction:column;gap:20px}
+.disp{grid-column:6/13;background:radial-gradient(120% 130% at 25% 0,#35373c,#1a1b1e 55%,#131416);border-radius:13px;color:#f1f1f2;padding:30px 34px;display:flex;justify-content:space-between;gap:30px;min-height:270px}
+.p2{grid-column:6/9;flex-direction:column;gap:14px}.p3{grid-column:9/13}
+.p4{grid-column:1/8}.p5{grid-column:8/13;flex-direction:column;gap:18px}
+.p4,.p5{min-height:178px}
+.plate>span,.ctl span{font-size:17px;letter-spacing:-.01em;line-height:1.3;text-align:center}
+.base{display:flex;justify-content:space-between;padding:16px 6px 20px;font-size:18px;letter-spacing:-.02em}
+
+.dial{position:relative;display:grid;place-items:center;width:var(--d);height:var(--d)}
+.dial svg{position:absolute;inset:0;width:100%;height:100%}
+.knob{position:relative;width:70%;height:70%;border-radius:50%;cursor:grab;touch-action:none;background:repeating-conic-gradient(#08090a 0 3deg,#3b3d40 3deg 6deg);box-shadow:0 0 0 3px #fff,0 3px 5px 3px #0005,18px 26px 34px -4px #0006}
+.knob:active{cursor:grabbing}
+.knob::before{content:"";position:absolute;inset:5%;border-radius:50%;background:conic-gradient(from 20deg,#17181a,#55585d 40deg,#1b1c1e 80deg,#0f1011 150deg,#484b50 215deg,#17181a 260deg,#2c2e31 320deg,#17181a);box-shadow:inset 0 1px 1px #ffffff4d}
+.knob i{position:absolute;inset:5%;transform:rotate(var(--a,0deg))}
+.knob i::after{content:"";position:absolute;left:50%;top:5%;width:4px;height:27%;margin-left:-2px;border-radius:2px;background:#fff}
+
+.push{appearance:none;border:0;padding:0;width:62px;height:62px;border-radius:50%;cursor:pointer;background:conic-gradient(from 45deg,#f7f7f5,#a9a9a6 45deg,#f4f4f2 95deg,#b7b7b4 150deg,#fafaf8 215deg,#a5a5a2 275deg,#f7f7f5);box-shadow:0 0 0 2px #fff,0 0 0 4px #8b8c8c,0 0 0 6px #d8d8d7,7px 12px 16px 3px #0004;display:block}
+.push:active{filter:brightness(.88);box-shadow:0 0 0 2px #fff,0 0 0 4px #8b8c8c,0 0 0 6px #d8d8d7,2px 4px 6px 2px #0004}
+.ctl{display:grid;justify-items:center;gap:15px;min-width:92px}
+.led{width:14px;height:14px;border-radius:50%;background:#9b9c9d;box-shadow:inset 0 1px 2px #0006,0 1px 0 #fff}
+[aria-pressed=true]>.led,.ctl:has([aria-pressed=true]) .led{background:radial-gradient(circle at 40% 35%,#ff9a6b,var(--led) 55%);box-shadow:0 0 9px 1px #ff4f1280,inset 0 -1px 1px #a32c00}
+.wire{flex:1;height:1px;background:#77797b;max-width:70px;margin-top:10px}
+.blank{display:flex;gap:20px}
+.blank button{appearance:none;border:0;width:46px;height:15px;border-radius:8px;background:linear-gradient(#3b3d40,#151617);box-shadow:0 0 0 1px #0a0a0a,0 3px 4px #0005,0 0 0 3px #fff;cursor:pointer;position:relative}
+.blank button::after{content:"";position:absolute;inset:-16px -9px}
+.blank button:active{transform:translateY(1px);filter:brightness(1.5)}
+
+.read{min-width:0;flex:1}
+.read b{display:block;font-weight:300;font-size:108px;line-height:.9;letter-spacing:-.06em;font-variant-numeric:tabular-nums;margin:0 0 16px -5px}
+.read b.word{font-size:46px;line-height:1.05;letter-spacing:-.04em;margin-left:0}
+.read p{margin:0;font-size:17px;line-height:1.4;color:#c4c5c8;max-width:26ch}
+.mets{display:flex;gap:26px;align-items:flex-end}
+.met{width:78px;font-size:14px;line-height:1.35;color:#c4c5c8}
+.met em{display:block;font-style:normal;color:#fff;font-size:17px}
+.bar{height:126px;width:49px;margin-bottom:12px;position:relative;background:radial-gradient(circle,#5a5c61 1.6px,transparent 2px) 0 0/7px 7px}
+.bar i{position:absolute;inset:auto 0 0;height:calc(round(down,var(--v)*1.26px,7px));background:radial-gradient(circle,#fff 1.9px,transparent 2.4px) 0 100%/7px 7px}
+
+/* the rest */
+main h2{font-weight:400;font-size:clamp(32px,4.2vw,54px);line-height:1.04;letter-spacing:-.04em;margin:0 0 28px;max-width:17ch}
+section{padding-top:120px}
+.same{display:grid;grid-template-columns:1fr 480px;gap:90px;align-items:start}
+.same img{width:100%;height:auto;display:block;border-radius:8px;box-shadow:0 0 0 1px #0002,0 40px 60px -24px #0005}
+dl{margin:0}dt{font-weight:500;font-size:20px;letter-spacing:-.015em}dd{margin:3px 0 24px;max-width:46ch;color:var(--muted)}
+.keys{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:30px}
+.keys p{margin:14px 0 0}
+.keys div{display:flex;gap:8px}
+kbd{font:400 17px Host,sans-serif;display:grid;place-items:center;height:58px;min-width:58px;padding:0 13px;border-radius:9px;background:linear-gradient(#fbfbfb,#e6e6e7);box-shadow:inset 0 1px 0 #fff,0 0 0 1px #a9abad,0 4px 0 #a2a4a6,0 9px 12px #0003}
+.route{display:grid;grid-template-columns:auto 1fr auto 1fr auto 210px;align-items:center;gap:18px;padding:22px 0;border-top:1px solid var(--line)}
+.route.direct{grid-template-columns:auto 1fr auto 210px}
+.route s{height:2px;background:var(--ink);display:block}.route s.cut{background:repeating-linear-gradient(90deg,var(--ink) 0 5px,transparent 5px 12px)}
+.route strong{font-weight:500;text-align:right}
+.fine{color:var(--muted);max-width:66ch;margin:22px 0 0}
+.inst{background:radial-gradient(120% 130% at 20% 0,#303237,#1a1b1e 50%);color:#f1f1f2;border-radius:15px;padding:12px 38px}
+.inst>div{display:grid;grid-template-columns:215px minmax(0,1fr);gap:28px;padding:28px 0}
+.inst>div+div{border-top:1px solid #45474b}
+.inst h3{margin:0;font-weight:400;font-size:21px;letter-spacing:-.02em}
+.inst p{margin:10px 0 0;color:#c4c5c8;font-size:17px;max-width:66ch}.inst div div p:first-child{margin:0}
+.cmd{display:flex;gap:16px;align-items:center}
+.cmd code{font:15.5px/1.7 Consolas,ui-monospace,monospace;overflow-x:auto;white-space:nowrap;flex:1}
+.cmd button{font:400 16px Host,sans-serif;color:#fff;background:none;border:1px solid #808287;border-radius:6px;padding:6px 14px;cursor:pointer}
+footer{padding:80px 0 44px;color:var(--muted);font-size:16px}
+@media(max-width:980px){.same{grid-template-columns:minmax(0,1fr);gap:44px}.same img{max-width:480px}.keys{grid-template-columns:1fr;gap:34px}
+.p1,.disp,.p4,.p5{grid-column:1/13;grid-row:auto}.p2{grid-column:1/6}.p3{grid-column:6/13}.say{flex-wrap:wrap}}
+@media(max-width:620px){.w{padding:0 16px}header nav a:first-child{display:none}.top{padding-top:38px;padding-bottom:30px}.case{padding:12px 12px 0;border-radius:22px}.plate{padding:22px 12px;gap:16px}.disp{order:-1;flex-direction:column;padding:24px 22px;gap:22px;position:sticky;top:8px;z-index:1;min-height:0}.read b{font-size:72px;margin-bottom:8px}.read b.word{font-size:34px}.read{min-height:122px}.bar{height:63px}.bar i{height:calc(round(down,var(--v)*.63px,7px))}.mets{gap:14px}
+.p2,.p3{grid-column:1/13}.wire{display:none}.ctl{min-width:84px}.blank{gap:14px}section{padding-top:82px}
+.route,.route.direct{grid-template-columns:auto 1fr auto;gap:12px}.route:not(.direct){grid-template-columns:auto 1fr auto 1fr auto;font-size:16px}.route strong{grid-column:1/-1;text-align:left}.inst{padding:4px 20px}.inst>div{grid-template-columns:minmax(0,1fr);gap:12px}kbd{height:50px;min-width:48px;padding:0 10px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="hero" id="hero">
+<header class="w"><a href="#hero">ThinkVision Control</a><nav><a href="#fit">Will it work?</a><a href="#install">Install</a><a href="https://github.com/MrErrorSan/thinkvision-control">Source</a></nav></header>
+<div class="w top"><h1>Which button is brightness?</h1>
+<div class="say"><p>On your monitor, good luck. This app puts your monitors' controls on your computer, with names on them. Go on, turn it down.</p><a class="btn" href="https://github.com/MrErrorSan/thinkvision-control/releases/latest">Download for Windows</a></div></div>
+<div class="w"><div class="case"><div class="deck">
+<div class="plate p1"><div class="dial" style="--d:min(330px,74vw)" data-ticks="41"><div class="knob" id="kb"><i></i><input class="sr" type="range" id="b" min="0" max="100" value="83" aria-label="Brightness, all displays"></div></div><span>brightness, all displays</span></div>
+<div class="disp"><div class="read" id="read" aria-live="polite"></div><div class="mets" aria-hidden="true">
+<div class="met"><div class="bar"><i></i></div><em></em>HP E243</div><div class="met"><div class="bar"><i></i></div><em></em>P32p-20</div><div class="met"><div class="bar"><i></i></div><em></em>Laptop</div></div></div>
+<div class="plate p2"><div class="dial" style="--d:142px" data-ticks="11"><div class="knob" id="kc"><i></i><input class="sr" type="range" id="c" min="0" max="100" value="75" aria-label="Contrast"></div></div><span>contrast</span></div>
+<div class="plate p3"><div class="ctl"><i class="led"></i><button class="push" id="day" aria-pressed="true" aria-label="Day"></button><span>day</span></div><i class="wire"></i><div class="ctl"><i class="led"></i><button class="push" id="night" aria-pressed="false" aria-label="Night"></button><span>night</span></div></div>
+<div class="plate p4"><div class="ctl"><i class="led"></i><button class="push" data-in="HDMI" aria-pressed="false" aria-label="Input HDMI"></button><span>hdmi</span></div><i class="wire"></i><div class="ctl"><i class="led"></i><button class="push" data-in="DisplayPort" aria-pressed="true" aria-label="Input DisplayPort"></button><span>displayport</span></div><i class="wire"></i><div class="ctl"><i class="led"></i><button class="push" data-in="USB-C" aria-pressed="false" aria-label="Input USB-C"></button><span>usb-c</span></div></div>
+<div class="plate p5"><div class="blank"><button aria-label="Unlabelled monitor button 1"></button><button aria-label="Unlabelled monitor button 2"></button><button aria-label="Unlabelled monitor button 3"></button><button aria-label="Unlabelled monitor button 4"></button><button aria-label="Unlabelled monitor button 5"></button></div><span>the ones on your monitor</span></div>
+</div><div class="base"><span>thinkvision control</span><span>free, unofficial</span></div></div></div>
+</div>
+<main class="w">
+<section class="same"><div><h2>The real one is a small window</h2><dl>
+<dt>Every display at once</dt><dd>One slider moves them all and keeps the difference between them. Open it to set each one, laptop screen included.</dd>
+<dt>Day and Night</dt><dd>Each display has its own values. Switch by hand, at set times, or at sunrise and sunset.</dd>
+<dt>Two computers, one monitor</dt><dd>"Switch to this PC" brings the picture to the one you're using.</dd>
+<dt>Picture modes by their real names</dt><dd>On many Dell, HP, Lenovo, LG and Samsung monitors.</dd></dl></div>
+<img src="../../screenshots/display.png" width="544" height="781" alt="The app's Display tab: one brightness slider for all displays, opened to show one for each of two monitors and a laptop screen"></section>
+<section><h2>Or never open the window</h2><div class="keys">
+<div style="display:block"><div><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>↑</kbd><kbd>↓</kbd></div><p>Brighter, dimmer</p></div>
+<div style="display:block"><div><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>End</kbd></div><p>Night</p></div>
+<div style="display:block"><div><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>M</kbd></div><p>Switch the monitor to this PC</p></div></div>
+<p class="fine">Turn on "Run in background" in Settings first. Linux uses Page Up and Page Down for brightness.</p></section>
+<section id="fit"><h2>Will it work with my monitor?</h2>
+<div class="route direct"><span>Computer</span><s></s><span>Monitor</span><strong>Usually works</strong></div>
+<div class="route"><span>Computer</span><s></s><span>Dock, KVM or DisplayLink</span><s class="cut"></s><span>Monitor</span><strong>Usually blocked</strong></div>
+<p class="fine">It uses DDC/CI, a standard most external monitors speak. Tested on a ThinkVision P32p-20, an HP E243 and a laptop screen.</p></section>
+<section id="install"><h2>Install</h2><div class="inst">
+<div><h3>Windows 10 and 11</h3><div><div class="cmd"><code tabindex="0">winget install MrErrorSan.ThinkVisionControl</code><button>Copy</button></div><p>Or <a href="https://github.com/MrErrorSan/thinkvision-control/releases/latest">download the setup</a>. It isn't code-signed yet, so if SmartScreen warns, choose More info, then Run anyway.</p></div></div>
+<div><h3>Linux, x64</h3><div><div class="cmd"><code tabindex="0">curl -fsSL https://raw.githubusercontent.com/MrErrorSan/thinkvision-control/main/install.sh | sh</code><button>Copy</button></div><p>It asks before it installs libraries or sets up access to your monitor.</p></div></div>
+<div><h3>macOS 13 or later</h3><div><p>The same command as Linux builds it on your Apple Silicon Mac. Nobody has tried it on a real Mac yet; <a href="https://github.com/MrErrorSan/thinkvision-control/issues">tell us how it goes</a>.</p></div></div></div></section>
+</main>
+<footer><div class="w">Unofficial project, not affiliated with or endorsed by Lenovo. Lenovo and ThinkVision are trademarks of Lenovo.</div></footer>
+<div id="shade"></div>
+<script>
+const $=i=>document.getElementById(i),read=$('read'),mets=[...document.querySelectorAll('.met')],DAY=[90,65,93],NIGHT=[34,22,40];
+let v=[...DAY],base=DAY;const clamp=x=>Math.max(0,Math.min(100,x)),mean=a=>(a[0]+a[1]+a[2])/3;
+document.querySelectorAll('.dial').forEach(d=>{const n=+d.dataset.ticks;let s='';for(let i=0;i<n;i++){const t=(-135+270*i/(n-1))*Math.PI/180;s+=`<circle cx="${50+47*Math.sin(t)}" cy="${50-47*Math.cos(t)}" r="${n>20?.55:1.3}"/>`}d.insertAdjacentHTML('afterbegin',`<svg viewBox="0 0 100 100" aria-hidden="true">${s}</svg>`)});
+const say=(t,p,w)=>read.innerHTML=`<b class="${w?'word':''}">${t}</b><p>${p}</p>`;
+const turn=(k,x)=>$(k).style.setProperty('--a',(-135+2.7*x)+'deg');
+function meters(){v.forEach((x,i)=>{mets[i].style.setProperty('--v',x);mets[i].querySelector('em').textContent=Math.round(x)})}
+function bright(x,to){if(to)base=to;v=base.map(y=>clamp(y+x-mean(base)));$('b').value=x;turn('kb',x);meters();$('shade').style.opacity=Math.max(0,.38-x*.0046);say(Math.round(x),'Brightness. Each display keeps its difference.')}
+function lights(on){$('day').setAttribute('aria-pressed',on=='day');$('night').setAttribute('aria-pressed',on=='night')}
+$('b').oninput=e=>{lights();bright(+e.target.value)};
+$('c').oninput=e=>{turn('kc',+e.target.value);say(e.target.value,'Contrast.')};
+document.querySelectorAll('.knob').forEach(k=>{const inp=k.querySelector('input');let last,val;const ang=e=>{const r=k.getBoundingClientRect();return Math.atan2(e.clientX-r.x-r.width/2,r.y+r.height/2-e.clientY)*180/Math.PI};
+k.onpointerdown=e=>{e.preventDefault();k.setPointerCapture(e.pointerId);last=ang(e);val=+inp.value;inp.focus({preventScroll:true})};
+k.onpointermove=e=>{if(last===undefined)return;const a=ang(e);let d=a-last;d-=360*Math.round(d/360);last=a;val=clamp(val+d/2.7);inp.value=val;inp.dispatchEvent(new Event('input'))};
+k.onpointerup=k.onpointercancel=()=>last=undefined});
+$('day').onclick=()=>{lights('day');bright(mean(DAY),DAY)};$('night').onclick=()=>{lights('night');bright(mean(NIGHT),NIGHT)};
+const ins=[...document.querySelectorAll('[data-in]')];ins.forEach(b=>b.onclick=()=>{ins.forEach(x=>x.setAttribute('aria-pressed',x==b));say(b.dataset.in,'Input. No cycling through the others to get there.',1)});
+const J=[['Input?','No signal. Going back to sleep.'],['Volume','This monitor has no speakers.'],['Main menu','Brightness is in here somewhere.'],['Sprache: Deutsch','Careful with this one.'],['Goodbye','That was power.']];
+document.querySelectorAll('.blank button').forEach((b,i)=>b.onclick=()=>say(...J[i],1));
+document.querySelectorAll('.cmd button').forEach(b=>b.onclick=()=>navigator.clipboard.writeText(b.previousElementSibling.textContent).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1500)}));
+turn('kc',75);bright(mean(DAY),DAY);if(location.search=='?night')$('night').click();
+</script>
+</body></html>

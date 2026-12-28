@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DDC/CI not working? What to check | ThinkVision Control</title>
+<meta name="description" content="Your monitor ignores brightness changes from the computer? Check the DDC/CI setting in its menu, then docks, KVM switches and adapters, the port, and the colour mode.">
+<link rel="canonical" href="https://mrerrorsan.github.io/thinkvision-control/ddc-ci-not-working/">
+<link rel="icon" href="../img/icon-64.png">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://mrerrorsan.github.io/thinkvision-control/ddc-ci-not-working/">
+<meta property="og:title" content="DDC/CI isn't working: what to check">
+<meta property="og:description" content="The monitor's menu, the cable, the port, then the colour mode.">
+<meta property="og:image" content="https://mrerrorsan.github.io/thinkvision-control/img/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css">
+<script>document.documentElement.className='js';if(matchMedia('(prefers-color-scheme:dark)').matches)document.documentElement.dataset.time='night'</script>
+<script src="../site.js" defer></script>
+</head>
+<body>
+<div class="room">
+<header class="w">
+<a class="name" href="../" aria-label="ThinkVision Control"><img src="../img/icon-64.png" width="34" height="34" alt=""><span>ThinkVision Control</span></a>
+<nav aria-label="Main"><a href="../#fit">Will it work?</a><a href="../#install">Install</a><a href="https://github.com/MrErrorSan/thinkvision-control">Source</a></nav>
+</header>
+<div class="w help"><h1>DDC/CI isn't working: what to check</h1></div>
+</div>
+<main class="w"><article>
+<p>DDC/CI is the channel a computer uses to change a monitor's settings over the video cable. When an app can't find your monitor, or its slider does nothing, something is usually switching that channel off or blocking it. Check these in order.</p>
+
+<h2>The setting in the monitor's menu</h2>
+<p>Open the monitor's own menu with its buttons and look for <strong>DDC/CI</strong>, often under Management, Setup or Other. Turn it on. No app can do this for you, because the switch closes the channel the app would use.</p>
+<p>On a ThinkVision P32p-20, hold the <strong>Exit</strong> key for 10 seconds.</p>
+
+<h2>What sits between the computer and the monitor</h2>
+<table>
+<tr><th scope="row">Dock</th><td>Usually blocks it</td></tr>
+<tr><th scope="row">KVM switch</th><td>Usually blocks it</td></tr>
+<tr><th scope="row">DisplayLink adapter</th><td>Usually blocks it</td></tr>
+<tr><th scope="row">Direct cable</th><td>Usually works</td></tr>
+</table>
+<p>Connect the monitor straight to the computer to find out. If it works then, the box in between is the cause.</p>
+
+<h2>The cable and the port</h2>
+<p>Try another cable, then another port. On a Mac, use USB-C or Thunderbolt: the built-in HDMI port of M1 and base M2 Macs doesn't pass monitor controls through.</p>
+
+<h2>The colour mode</h2>
+<p>If contrast or input changes but brightness doesn't, the picture mode may be locking it. On the P32p-20, sRGB, DCI-P3 and BT.709 do. Choose another mode.</p>
+
+<h2>Access, on Linux</h2>
+<p>Linux needs permission to talk to the monitor. In ThinkVision Control, <strong>Settings → System setup</strong> shows what's missing and how to fix it.</p>
+
+<h2>Test it</h2>
+<p><a href="../#install">ThinkVision Control</a> is free and tells you which case you're in: "DDC/CI looks off" points to the monitor's menu, and "This connection can't control it" points to the cable, port or dock. Still stuck? <a href="https://github.com/MrErrorSan/thinkvision-control/issues">Open an issue</a> with your monitor's model and how it's connected.</p>
+</article></main>
+<footer><div class="w">
+<nav aria-label="Help"><a href="../windows-11-monitor-brightness/">Change monitor brightness in Windows 11</a><a href="../switch-monitor-input-keyboard/">Switch input from the keyboard</a><a href="../">About the app</a></nav>
+<p>Unofficial project, not affiliated with or endorsed by Lenovo. Lenovo and ThinkVision are trademarks of Lenovo.</p>
+</div></footer>
+</body>
+</html>

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C: the window</title>
+<style>
+@font-face{font-family:Franklin;src:url(fonts/libre-franklin.woff2) format("woff2");font-weight:100 900}
+:root{--bg:#fff;--band:#dfe6ea;--ink:#1a1f23;--muted:#515c64;--line:#cfd7dc;--act:#a83a0c;--act-ink:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#1f262b;--band:#2f3a41;--ink:#eef1f3;--muted:#b2bdc4;--line:#444f57;--act:#f0784a;--act-ink:#1b1310}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Franklin,"Segoe UI",sans-serif}
+a{color:inherit;text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--act);outline-offset:3px}
+.w{max-width:1120px;margin:0 auto;padding:0 28px}
+.band{background:var(--band)}
+header.w{display:flex;justify-content:space-between;align-items:center;padding-top:20px;gap:20px}
+.name{display:flex;gap:10px;align-items:center;font-weight:650;text-decoration:none}
+.hero{display:grid;grid-template-columns:1fr 500px;gap:64px;padding-top:64px;align-items:start}
+h1{font-size:clamp(34px,4.5vw,56px);line-height:1.06;letter-spacing:-.03em;font-weight:750;margin:26px 0 20px}
+.hero p{font-size:19px;margin:0 0 24px;max-width:42ch}
+.hero img{width:100%;height:560px;object-fit:cover;object-position:top;display:block;border:1px solid var(--line);border-bottom:0}
+.btn{display:inline-block;background:var(--act);color:var(--act-ink);font-weight:650;padding:13px 20px;border-radius:4px;text-decoration:none}
+.note{font-size:15px;color:var(--muted);margin-top:12px!important}
+section{padding-top:76px}
+h2{font-size:31px;line-height:1.15;letter-spacing:-.02em;margin:0 0 20px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;vertical-align:top;padding:15px 24px 15px 0;border-top:1px solid var(--line)}
+th{font-weight:650;width:30%}
+td{color:var(--muted)}
+pre{background:var(--band);padding:13px 15px;overflow-x:auto;margin:0 0 8px;font:15px/1.5 Consolas,ui-monospace,monospace;color:var(--ink)}
+td p{margin:0}
+footer{margin-top:80px;border-top:1px solid var(--line);padding:24px 0 40px;color:var(--muted);font-size:15px}
+@media(max-width:900px){.w{padding:0 18px}.hero{grid-template-columns:minmax(0,1fr);gap:32px;padding-top:28px}.hero img{height:auto}section{padding-top:54px}#install table,#install tbody,#install tr,#install th,#install td{display:block;width:100%}#install td{border:0;padding:0 0 18px}#install th{padding-bottom:8px}}
+</style>
+</head>
+<body>
+<div class="band">
+<header class="w"><a class="name" href="#top"><img src="../../../assets/brand/png/app-icon-64.png" width="32" height="32" alt="">ThinkVision Control</a><a href="https://github.com/MrErrorSan/thinkvision-control">Source on GitHub</a></header>
+<div class="w hero" id="top"><div><h1>Change your monitor's brightness from your computer</h1><p>Brightness, contrast, input and colour, without the buttons on the monitor. For one display or several, of any brand.</p><a class="btn" href="https://github.com/MrErrorSan/thinkvision-control/releases/latest">Download for Windows</a><p class="note">Free and open source. Also for <a href="#install">Linux and Mac</a>.</p></div>
+<img src="../../screenshots/display.png" alt="The app's Display tab: one brightness slider for all displays, opened to show one for each of two monitors and a laptop screen"></div></div>
+<main class="w">
+<section><h2>What it does</h2><table>
+<tr><th scope="row">Several displays</th><td>One slider moves them all and keeps the difference between them. Open it to set each one.</td></tr>
+<tr><th scope="row">Day and Night</th><td>Each display's own values, switched by hand, at set times, or at sunrise and sunset.</td></tr>
+<tr><th scope="row">Two computers, one monitor</th><td>"Switch to this PC" brings the picture to the one you're using.</td></tr>
+<tr><th scope="row">Keyboard and tray</th><td>Ctrl + Alt + ↑ and ↓ change the brightness without opening the window.</td></tr>
+<tr><th scope="row">Picture modes</th><td>With the maker's own names on many Dell, HP, Lenovo, LG and Samsung monitors.</td></tr>
+<tr><th scope="row">Scripts</th><td>A command line for everything above, such as <code>thinkvision-control --preset night</code>.</td></tr>
+</table></section>
+<section id="fit"><h2>Will it work with my monitor?</h2><p style="max-width:66ch;margin:0">Most likely, if the cable goes straight from the computer to the monitor. Docks, KVM switches and DisplayLink adapters usually block DDC/CI, the standard it uses. Tested on a ThinkVision P32p-20, an HP E243 and a laptop screen.</p></section>
+<section id="install"><h2>Install</h2><table>
+<tr><th scope="row">Windows 10 and 11</th><td><pre tabindex="0">winget install MrErrorSan.ThinkVisionControl</pre><p>Or <a href="https://github.com/MrErrorSan/thinkvision-control/releases/latest">download the setup</a>. It isn't code-signed yet, so if SmartScreen warns, choose More info, then Run anyway.</p></td></tr>
+<tr><th scope="row">Linux, x64</th><td><pre tabindex="0">curl -fsSL https://raw.githubusercontent.com/MrErrorSan/thinkvision-control/main/install.sh | sh</pre></td></tr>
+<tr><th scope="row">macOS 13 or later</th><td><p>The same command as Linux builds it on your Apple Silicon Mac. Nobody has tried it on a real Mac yet; <a href="https://github.com/MrErrorSan/thinkvision-control/issues">tell us how it goes</a>.</p></td></tr>
+</table></section>
+</main>
+<footer><div class="w">Unofficial project, not affiliated with or endorsed by Lenovo. Lenovo and ThinkVision are trademarks of Lenovo.</div></footer>
+</body></html>

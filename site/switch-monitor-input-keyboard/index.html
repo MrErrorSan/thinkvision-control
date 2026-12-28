@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switch monitor input with a keyboard shortcut | ThinkVision Control</title>
+<meta name="description" content="Two computers on one monitor? Switch between HDMI, DisplayPort and USB-C from the keyboard or a script, without the monitor's buttons or a KVM switch.">
+<link rel="canonical" href="https://mrerrorsan.github.io/thinkvision-control/switch-monitor-input-keyboard/">
+<link rel="icon" href="../img/icon-64.png">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://mrerrorsan.github.io/thinkvision-control/switch-monitor-input-keyboard/">
+<meta property="og:title" content="Switch a monitor's input from the keyboard">
+<meta property="og:description" content="Two computers, one monitor, and no reaching for its buttons.">
+<meta property="og:image" content="https://mrerrorsan.github.io/thinkvision-control/img/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css">
+<script>document.documentElement.className='js';if(matchMedia('(prefers-color-scheme:dark)').matches)document.documentElement.dataset.time='night'</script>
+<script src="../site.js" defer></script>
+</head>
+<body>
+<div class="room">
+<header class="w">
+<a class="name" href="../" aria-label="ThinkVision Control"><img src="../img/icon-64.png" width="34" height="34" alt=""><span>ThinkVision Control</span></a>
+<nav aria-label="Main"><a href="../#fit">Will it work?</a><a href="../#install">Install</a><a href="https://github.com/MrErrorSan/thinkvision-control">Source</a></nav>
+</header>
+<div class="w help"><h1>Switch a monitor's input from the keyboard</h1></div>
+</div>
+<main class="w"><article>
+<p>With two computers on one monitor, changing over usually means finding the input button and stepping through a list. If the monitor supports DDC/CI, the computer can switch it for you.</p>
+
+<h2>Set it up</h2>
+<ol>
+<li>Connect both computers to the monitor directly, each to its own input.</li>
+<li><a href="../#install">Install ThinkVision Control</a> on both.</li>
+<li>On each, turn on <strong>Settings → Run in background</strong>.</li>
+</ol>
+
+<h2>The shortcuts</h2>
+<table>
+<tr><td></td><th scope="col">Windows, macOS</th><th scope="col">Linux</th></tr>
+<tr><th scope="row">Bring the monitor to this PC</th><td><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>M</kbd></td><td>The same</td></tr>
+<tr><th scope="row">HDMI</th><td><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>F1</kbd></td><td><kbd>Ctrl</kbd> <kbd>Super</kbd> <kbd>1</kbd></td></tr>
+<tr><th scope="row">DisplayPort</th><td><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>F2</kbd></td><td><kbd>Ctrl</kbd> <kbd>Super</kbd> <kbd>2</kbd></td></tr>
+<tr><th scope="row">USB-C</th><td><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>F3</kbd></td><td><kbd>Ctrl</kbd> <kbd>Super</kbd> <kbd>3</kbd></td></tr>
+</table>
+<p>The first is the one to remember. Press it on the keyboard of the computer you want to see. You can change them all in <strong>Settings → Keyboard shortcuts</strong>. On Wayland, <a href="https://github.com/MrErrorSan/thinkvision-control/blob/main/docs/linux.md#shortcuts-on-wayland">add them in your desktop's settings</a>.</p>
+
+<h2>From a script or a Stream Deck</h2>
+<div class="cmd"><code tabindex="0">thinkvision-control --input this</code><button type="button">Copy</button></div>
+<p>Use <code>hdmi</code>, <code>dp</code> or <code>usbc</code> in place of <code>this</code> to choose an input. The link <code>thinkvision://input/this</code> does the same.</p>
+
+<h2>Do I still need a KVM switch?</h2>
+<p>Not for the picture. This switches only the monitor, so a keyboard and mouse that both computers share still need a switch of their own, or a second set. If you already have a KVM switch, keep the monitor's cables out of it, because it usually blocks DDC/CI.</p>
+
+<h2>If it doesn't switch</h2>
+<p>See <a href="../ddc-ci-not-working/">what to check when DDC/CI isn't working</a>.</p>
+</article></main>
+<footer><div class="w">
+<nav aria-label="Help"><a href="../windows-11-monitor-brightness/">Change monitor brightness in Windows 11</a><a href="../ddc-ci-not-working/">DDC/CI isn't working</a><a href="../">About the app</a></nav>
+<p>Unofficial project, not affiliated with or endorsed by Lenovo. Lenovo and ThinkVision are trademarks of Lenovo.</p>
+</div></footer>
+</body>
+</html>
