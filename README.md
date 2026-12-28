@@ -20,21 +20,20 @@
   <img src="docs/screenshots/display.png" width="440" alt="The Display tab with one brightness slider for all displays, opened to show one for each of two monitors and a laptop screen">
 </p>
 
-## Features
-
-- **Any monitor with DDC/CI**, the standard most external monitors speak, plus your laptop's own screen.
-- **One slider for all displays**, or one for each.
-- **Day and Night presets**, by hand, at set times, or at sunrise and sunset.
-- **Keyboard shortcuts and a tray menu**, so you rarely open the window.
-- **Two computers, one monitor:** switch its input to the one you're using.
-- **More for Dell, HP, Lenovo, LG and Samsung**, such as their own picture modes.
-- **Five languages:** English, Español, 简体中文, Français and Deutsch.
-
 ## Install
 
-Run the same command again to update.
+### Windows 10 and 11
 
-**Windows 10 and 11**, with winget, Microsoft's package manager:
+1. **[Download the setup](../../releases/latest/download/ThinkVisionControl-Setup.exe)** and open it.
+2. If Windows says it "protected your PC", choose **More info → Run anyway**. It says that because the setup isn't code-signed yet.
+3. Follow the steps, then open **ThinkVision Control** and move a slider.
+
+<details>
+<summary><strong>Alternative: install with a command</strong></summary>
+
+<br>
+
+With winget, Microsoft's package manager:
 
 ```powershell
 winget install MrErrorSan.ThinkVisionControl
@@ -46,21 +45,40 @@ New versions reach winget a little later. For the newest one right away, in Powe
 irm https://raw.githubusercontent.com/MrErrorSan/thinkvision-control/main/install.ps1 | iex
 ```
 
-Or download the setup from [Releases](../../releases). It isn't code-signed yet, so if SmartScreen warns, choose **More info → Run anyway**.
+</details>
 
-**Linux (x64)**, in a terminal:
+### Linux
+
+Paste this into a terminal:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/MrErrorSan/thinkvision-control/main/install.sh | sh
 ```
 
-It asks before it installs missing libraries or sets up access to your monitor. [More about Linux](docs/linux.md)
+It asks before it installs anything extra or sets up access to your monitor. It's for 64-bit PCs with Ubuntu 22.04, Debian 12, Fedora 41 or newer, and similar. [More about Linux](docs/linux.md)
 
-[How to uninstall](docs/guide.md#uninstall)
+To update on either system, install it again the same way. Changed your mind? [How to uninstall](docs/guide.md#uninstall)
 
-## Everyday use
+## What it does
 
-Open the app and move a slider. For the shortcuts and the tray icon, turn on **Settings → Run in background**.
+- **One slider for all your screens**, or one for each. Your laptop's own screen too.
+- **Day and Night:** switch by hand, at set times, or at sunrise and sunset.
+- **Two computers, one monitor:** bring the picture to the computer you're using.
+- **Keyboard shortcuts and a tray icon**, so you rarely open the window.
+- **More for Dell, HP, Lenovo, LG and Samsung**, such as their own picture modes.
+- **Five languages:** English, Español, 简体中文, Français and Deutsch.
+
+It never turns your monitor off, and it asks before it resets anything.
+
+## Will it work with my monitor?
+
+Most likely, whatever the brand, if the cable goes straight from your computer to the monitor. Docks, KVM switches and DisplayLink adapters usually get in the way.
+
+Tested with a ThinkVision P32p-20, an HP E243 and a laptop screen on Windows 11, and on Fedora with niri and KDE Plasma.
+
+## Keyboard shortcuts
+
+Turn on **Settings → Run in background** first. That also gives you the tray icon.
 
 | | Windows | Linux |
 |---|---|---|
@@ -68,33 +86,31 @@ Open the app and move a slider. For the shortcuts and the tray icon, turn on **S
 | Day / Night | `Ctrl+Alt+Home` / `End` | `Ctrl+Alt+Home` / `End` |
 | Switch the monitor to this PC | `Ctrl+Alt+M` | `Ctrl+Alt+M` |
 
-On Wayland, add the shortcuts in your desktop's settings; [here's how](docs/linux.md#shortcuts-on-wayland).
+You can change them in **Settings → Keyboard shortcuts**. On Linux with Wayland, add them in your desktop's settings; [here's how](docs/linux.md#shortcuts-on-wayland).
 
-It works from scripts too:
+## If something doesn't work
+
+- **"DDC/CI looks off":** DDC/CI is how your computer talks to the monitor. Turn it on in the monitor's own menu. On the P32p-20, hold its **Exit** key for 10 seconds.
+- **"This connection can't control it":** try a direct cable or another port.
+- **Brightness won't change:** some colour modes, such as sRGB, lock it. Choose another one.
+- **Linux:** **Settings → System setup** shows what's missing and how to fix it.
+
+[More help](docs/guide.md#troubleshooting) · [Full guide](docs/guide.md) · Still stuck, or something missing on your monitor? [Tell us](../../issues)
+
+---
+
+## For advanced users and developers
+
+### Use it from scripts
 
 ```bash
 thinkvision-control --preset night
 thinkvision-control --step brightness=+10 --display all
 ```
 
-More: [guide](docs/guide.md) · [command line and links](docs/command-line.md)
+[All commands and links](docs/command-line.md)
 
-## Will it work with my monitor?
-
-Most likely, if it's connected directly: docks, KVM switches and DisplayLink adapters usually block DDC/CI.
-
-Tested with a ThinkVision P32p-20, an HP E243 and a laptop screen on Windows 11, and on Fedora with niri and KDE Plasma. Something missing on yours? [Open an issue](../../issues).
-
-## Troubleshooting
-
-- **"DDC/CI looks off":** turn on DDC/CI in the monitor's own menu. On the P32p-20, hold its **Exit** key for 10 seconds.
-- **"This connection can't control it":** try a direct cable or another port.
-- **Brightness won't change:** some colour modes, such as sRGB, lock it. Choose another one.
-- **Linux:** **Settings → System setup** shows what's missing and how to fix it.
-
-[More help, and where the log is](docs/guide.md#troubleshooting)
-
-## Build from source
+### Build from source
 
 With [Rust](https://rustup.rs) installed:
 
