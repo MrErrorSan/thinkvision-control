@@ -6,7 +6,7 @@
 
 <p align="center">
   Change your monitors' brightness, contrast, input and colour from your computer, not their buttons.<br>
-  One display or several, any brand. For Windows, Linux and macOS.
+  One display or several, any brand. For Windows and Linux.
 </p>
 
 <p align="center">
@@ -49,15 +49,13 @@ curl -fsSL https://raw.githubusercontent.com/MrErrorSan/thinkvision-control/main
 
 It asks before it installs missing libraries or sets up access to your monitor. [More about Linux](docs/linux.md)
 
-**macOS 13 or later (Apple Silicon):** the same command as Linux. There's no Mac download yet, so it builds the app on your Mac, and asks before it installs the tools for that. The Mac version has never been tried on a real Mac; [tell us](../../issues) how it goes.
-
 [How to uninstall](docs/guide.md#uninstall)
 
 ## Everyday use
 
 Open the app and move a slider. For the shortcuts and the tray icon, turn on **Settings → Run in background**.
 
-| | Windows, macOS | Linux |
+| | Windows | Linux |
 |---|---|---|
 | Brightness up / down | `Ctrl+Alt+↑` / `↓` | `Ctrl+Alt+PageUp` / `PageDown` |
 | Day / Night | `Ctrl+Alt+Home` / `End` | `Ctrl+Alt+Home` / `End` |

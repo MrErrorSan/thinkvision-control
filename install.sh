@@ -4,7 +4,6 @@
 #   curl -fsSL https://raw.githubusercontent.com/MrErrorSan/thinkvision-control/main/install.sh | sh
 #
 # Linux (x64): downloads the release, checks it, and runs the installer inside it.
-# macOS (Apple Silicon): there's no download yet, so it builds the app from source.
 # It asks before it installs anything else, and before anything that needs your password.
 #
 # Another version than the newest: put TVC_VERSION=0.0.8 before "sh".
@@ -148,46 +147,6 @@ install_linux() {
     fi
 }
 
-# --- macOS ---
-
-install_macos() {
-    [ "$(uname -m)" = arm64 ] || die "on a Mac, the app needs Apple Silicon (M1 or later)."
-    macos=$(sw_vers -productVersion)
-    [ "${macos%%.*}" -ge 13 ] || die "the app needs macOS 13 or later; this is $macos."
-
-    PATH="$HOME/.cargo/bin:$PATH"
-    tools=missing rust=missing
-    if xcode-select -p >/dev/null 2>&1; then tools=installed; fi
-    if command -v cargo >/dev/null 2>&1; then rust=installed; fi
-    echo "There's no Mac download yet, so this builds the app here and puts it in Applications."
-    echo "That takes several minutes. The Mac version has never been tried on a real Mac: it may not work."
-    echo
-    echo "It needs:"
-    echo "  Xcode command line tools: $tools"
-    echo "  Rust: $rust"
-    echo
-    [ "$terminal" = yes ] || die "run this in a terminal: it asks before each step."
-
-    if [ "$tools" = missing ]; then
-        ask "Install the Xcode command line tools (xcode-select --install)?" || die "the build needs them."
-        xcode-select --install
-        echo "Follow the window that opened. When it has finished, run this installer again."
-        exit 0
-    fi
-    if [ "$rust" = missing ]; then
-        ask "Install Rust for your user, from https://rustup.rs?" || die "the build needs it."
-        curl --proto '=https' --tlsv1.2 -fsSL -o "$tmp/rustup.sh" https://sh.rustup.rs
-        sh "$tmp/rustup.sh" -y --profile minimal
-    fi
-    find_version
-    ask "Build and install ThinkVision Control $version now? If it's already running, quit it first." || exit 0
-
-    curl -fL --progress-bar -o "$tmp/source.tar.gz" "https://github.com/$repo/archive/refs/tags/v$version.tar.gz" ||
-        die "couldn't download the source of version $version."
-    tar -xzf "$tmp/source.tar.gz" -C "$tmp"
-    bash "$tmp/thinkvision-control-$version/scripts/make-macos-app.sh"
-}
-
 main() {
     [ "$(id -u)" != 0 ] || die "run this as your normal user, without sudo. It asks when it needs your password."
     command -v curl >/dev/null 2>&1 || die "this needs curl."
@@ -199,8 +158,8 @@ main() {
 
     case "$(uname -s)" in
         Linux) install_linux ;;
-        Darwin) install_macos ;;
-        *) die "this installs on Linux and macOS. For Windows, see https://github.com/$repo#install" ;;
+        Darwin) die "there's no Mac version yet." ;;
+        *) die "this installs on Linux. For Windows, see https://github.com/$repo#install" ;;
     esac
 }
 
