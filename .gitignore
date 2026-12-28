@@ -1,12 +1,4 @@
-bin/
-obj/
-*.user
-.vs/
-publish/
-TestResults/
 .claude/
-docs/brand/icon-size-comparison*.png
-publish-avalonia/
 build/
 
 # Rust

@@ -3,13 +3,13 @@
 A small static site for ThinkVision Control on GitHub Pages, so people searching for a way to change their monitor's
 brightness from the computer can find it, see it work, and install it.
 
-**Status:** live since 28 Dec 2026, with the look Saad approved in [round 4](mocks/r4/index.html). An earlier version from
-mock A went up the same day before its look was approved, and was taken down.
+**Status:** live since 28 Dec 2026, with the look Saad approved. The site itself is now the reference; the mocks
+are in the git history (commit `98c7893`).
 
 ## Decided
 
 1. **Mock 1, "sit down"**, reworked in round 4: one lit desk, pictures over text, the setup before the terminal, a header
-   that stays, and the app icon ([how it got there](mocks/FLAWS.md)). A new look goes live only after Saad approves it.
+   that stays, and the app icon. A new look goes live only after Saad approves it.
 2. **How many pages?** Recommended: the landing page plus three help pages (A4). One page can only answer one search
    well; the help pages answer the questions people actually type.
 3. **Address.** Recommended: `https://mrerrorsan.github.io/thinkvision-control/`, free. A custom domain can come later;
@@ -28,7 +28,7 @@ anything that looks like an official Lenovo page.
 
 ## Acceptance
 
-- **A1** The landing page matches the chosen mock on desktop and at 390 px, and shows all three screens at every width.
+- **A1** The landing page keeps the approved look on desktop and at 390 px, and shows all three screens at every width.
 - **A2** The demo works by mouse, touch and keyboard. Without JavaScript the page still reads completely and installs.
   Scrolling tells the story: the day passes at the desk, the keys switch the monitor, the signal runs along the cables.
   With reduced motion or no JavaScript these are still pictures.
@@ -49,7 +49,7 @@ anything that looks like an official Lenovo page.
 ## Decisions
 
 - **Hand-written HTML and CSS in `site/`.** Four pages don't need a generator.
-- **Published by a GitHub Actions workflow,** not from `/docs`: that would publish internal specs and mocks too.
+- **Published by a GitHub Actions workflow,** not from `/docs`: that would publish internal specs too.
 - **The search phrase goes in the title and first paragraph,** with the app's name after it. Nobody searches for the
   name yet, and "ThinkVision" searches lead to Lenovo.
 

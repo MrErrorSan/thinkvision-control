@@ -48,7 +48,7 @@ Visitors skim (Saad, 28 Dec 2026).
 
 - Each section is a picture that explains itself, with a heading and at most a line or two. If the words can go, cut them.
 - The setup download comes first and biggest. Terminal commands scare people who aren't technical, so they sit behind a
-  link, for Linux, Mac and those who prefer them.
+  link, for Linux and those who prefer them.
 - The header stays in reach while scrolling.
 - Scrolling tells the story: each picture shows the app doing something as the page moves. Nothing just fades in. The one
   thing that pulses is the knob of the first slider, and it stops once it's used.
@@ -57,7 +57,7 @@ Visitors skim (Saad, 28 Dec 2026).
 ## True things only
 
 - No invented users, ratings, reviews, logos or numbers, on the page or in structured data.
-- Say what isn't ready: the setup isn't code-signed, and the Mac version hasn't been tried on a real Mac.
+- Say what isn't ready: the setup isn't code-signed, and there is no Mac version yet.
 - "Unofficial, not affiliated with Lenovo" stays on every page. Never use Lenovo's logo or look official.
 
 ## Before publishing

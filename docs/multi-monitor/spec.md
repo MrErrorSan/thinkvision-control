@@ -1,7 +1,7 @@
 # Any monitor, several monitors: spec and plan
 
-Status: approved by Saad on 23 Dec 2026, with the app name unchanged. Mode: normal change. Mock: [round 2](mocks/b-all-displays-r2.html)
-([round 1](mocks/index.html), [what changed](mocks/FLAWS.md)).
+Status: approved by Saad on 23 Dec 2026, with the app name unchanged. Mode: normal change. Built; the mocks are in
+the git history (commit `98c7893`).
 
 ## What is wrong today
 
