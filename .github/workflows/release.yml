@@ -22,7 +22,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The toolchain pinned in rust-toolchain.toml.
       - run: rustup toolchain install
       - name: Install cargo-about
@@ -33,13 +33,13 @@ jobs:
       - name: Build setup
         shell: pwsh
         run: ./scripts/make-windows-setup.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: build/ThinkVisionControl-Setup-*.exe
           if-no-files-found: error
       # The bare exes, for live testing without installing. Not part of the release.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-exe
           path: |
@@ -51,7 +51,7 @@ jobs:
     # The oldest supported runner, so the binary runs on older glibc (Ubuntu 22.04, Debian 12).
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install
       - name: Install cargo-about
         run: cargo install cargo-about --version ${{ env.CARGO_ABOUT_VERSION }} --locked --features cli
@@ -59,7 +59,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libfontconfig1-dev libxkbcommon-dev
       - name: Build tarball
         run: ./scripts/make-linux-tarball.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: build/thinkvision-control-*-linux-x64.tar.gz
@@ -72,13 +72,13 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check the tag matches Cargo.toml
         run: |
           version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)
           [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::Tag $GITHUB_REF_NAME doesn't match Cargo.toml version $version"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
@@ -109,8 +109,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: windows
           path: dist
