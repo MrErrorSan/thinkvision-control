@@ -467,3 +467,63 @@ msgstr "编辑快捷键：{0}"
 msgctxt "SettingsPage"
 msgid "About"
 msgstr "关于"
+
+#: crates/tvc-app/ui/background.slint:30
+msgctxt "Tray"
+msgid "Update to {0}"
+msgstr "更新到 {0}"
+
+#: crates/tvc-app/ui/background.slint:30
+msgctxt "Tray"
+msgid "Restart to update to {0}"
+msgstr "重启以更新到 {0}"
+
+#: crates/tvc-app/ui/pages.slint:706 crates/tvc-app/ui/pages.slint:710
+msgctxt "SettingsPage"
+msgid "Update automatically"
+msgstr "自动更新"
+
+#: crates/tvc-app/ui/pages.slint:707
+msgctxt "SettingsPage"
+msgid "Checks GitHub once a week"
+msgstr "每周在 GitHub 上检查一次"
+
+#: crates/tvc-app/ui/pages.slint:723
+msgctxt "SettingsPage"
+msgid "Check now"
+msgstr "立即检查"
+
+#: crates/tvc-app/ui/update.slint:94
+msgctxt "UpdatePanel"
+msgid "Dismiss"
+msgstr "关闭"
+
+#: crates/tvc-app/ui/update.slint:111
+msgctxt "UpdatePanel"
+msgid "Update now"
+msgstr "立即更新"
+
+#: crates/tvc-app/ui/update.slint:111
+msgctxt "UpdatePanel"
+msgid "Restart now"
+msgstr "立即重启"
+
+#: crates/tvc-app/ui/update.slint:116
+msgctxt "UpdatePanel"
+msgid "Checking…"
+msgstr "正在检查…"
+
+#: crates/tvc-app/ui/update.slint:116
+msgctxt "UpdatePanel"
+msgid "Try again"
+msgstr "重试"
+
+#: crates/tvc-app/ui/update.slint:122
+msgctxt "UpdatePanel"
+msgid "Download"
+msgstr "下载"
+
+#: crates/tvc-app/ui/update.slint:122
+msgctxt "UpdatePanel"
+msgid "What's new"
+msgstr "新功能"

@@ -12,9 +12,8 @@
 
     $version = $env:TVC_VERSION
     if (-not $version) {
-        # Not releases/latest: that leaves out previews.
-        $newest = Invoke-RestMethod "https://api.github.com/repos/$repo/releases?per_page=1"
-        $version = @($newest)[0].tag_name
+        # Leaves out pre-releases, and so a bad release that was marked as one.
+        $version = (Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest").tag_name
     }
     if (-not $version) { throw "Couldn't find the newest release. See https://github.com/$repo/releases" }
     $version = $version -replace '^v', ''
@@ -39,18 +38,16 @@
             throw "The download doesn't match its checksum. Nothing was installed; try again."
         }
 
-        # winget installs for this user only, and the setup on its own for all users: without this, updating a winget
-        # copy here would leave two.
+        # The kind of copy that is there, or else this user only: another kind would leave two copies.
         $entry = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{C040F988-B1EE-407E-AAC8-81D5912B5E47}_is1'
-        $options = @{}
-        if ((Test-Path "HKCU:\$entry") -and -not (Test-Path "HKLM:\$entry")) {
-            $options.ArgumentList = '/CURRENTUSER'
-            Write-Host 'Starting the setup. It updates the copy installed for your account.'
+        $scope = if (Test-Path "HKLM:\$entry") { '/ALLUSERS' } else { '/CURRENTUSER' }
+        if ($scope -eq '/ALLUSERS') {
+            Write-Host 'Starting the setup. It updates the copy installed for everyone, so Windows asks for permission first.'
         } else {
-            Write-Host 'Starting the setup. Windows asks for permission first.'
+            Write-Host 'Starting the setup. It installs for your account only.'
         }
         # Not -Wait: that would also wait for the app the setup starts.
-        $setup = Start-Process "$folder\$name" -PassThru @options
+        $setup = Start-Process "$folder\$name" $scope -PassThru
         $setup.WaitForExit()
         if ($setup.ExitCode) { throw "The setup didn't finish (code $($setup.ExitCode))." }
         Write-Host 'ThinkVision Control is installed.'

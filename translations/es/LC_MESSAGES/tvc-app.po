@@ -475,3 +475,63 @@ msgstr "Editar atajo: {0}"
 msgctxt "SettingsPage"
 msgid "About"
 msgstr "Acerca de"
+
+#: crates/tvc-app/ui/background.slint:30
+msgctxt "Tray"
+msgid "Update to {0}"
+msgstr "Actualizar a {0}"
+
+#: crates/tvc-app/ui/background.slint:30
+msgctxt "Tray"
+msgid "Restart to update to {0}"
+msgstr "Reiniciar para actualizar a {0}"
+
+#: crates/tvc-app/ui/pages.slint:706 crates/tvc-app/ui/pages.slint:710
+msgctxt "SettingsPage"
+msgid "Update automatically"
+msgstr "Actualizar automáticamente"
+
+#: crates/tvc-app/ui/pages.slint:707
+msgctxt "SettingsPage"
+msgid "Checks GitHub once a week"
+msgstr "Consulta GitHub una vez por semana"
+
+#: crates/tvc-app/ui/pages.slint:723
+msgctxt "SettingsPage"
+msgid "Check now"
+msgstr "Buscar ahora"
+
+#: crates/tvc-app/ui/update.slint:94
+msgctxt "UpdatePanel"
+msgid "Dismiss"
+msgstr "Descartar"
+
+#: crates/tvc-app/ui/update.slint:111
+msgctxt "UpdatePanel"
+msgid "Update now"
+msgstr "Actualizar ahora"
+
+#: crates/tvc-app/ui/update.slint:111
+msgctxt "UpdatePanel"
+msgid "Restart now"
+msgstr "Reiniciar ahora"
+
+#: crates/tvc-app/ui/update.slint:116
+msgctxt "UpdatePanel"
+msgid "Checking…"
+msgstr "Buscando…"
+
+#: crates/tvc-app/ui/update.slint:116
+msgctxt "UpdatePanel"
+msgid "Try again"
+msgstr "Reintentar"
+
+#: crates/tvc-app/ui/update.slint:122
+msgctxt "UpdatePanel"
+msgid "Download"
+msgstr "Descargar"
+
+#: crates/tvc-app/ui/update.slint:122
+msgctxt "UpdatePanel"
+msgid "What's new"
+msgstr "Novedades"

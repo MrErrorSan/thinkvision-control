@@ -32,6 +32,7 @@ arboard = { version = "3.6", default-features = false, features = ["wayland-data
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
+updater = { path = "../updater" }
 windows-sys = { version = "0.61", features = [
     "Win32_Devices_HumanInterfaceDevice",
     "Win32_Foundation",
@@ -50,5 +51,6 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_WindowsProgramming",
     "Win32_UI_Input",
     "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }

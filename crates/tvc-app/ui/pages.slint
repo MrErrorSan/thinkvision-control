@@ -4,6 +4,7 @@ import { Theme, Glyphs, Icon } from "theme.slint";
 import { RangeRow, ControlRow } from "types.slint";
 import { App } from "app.slint";
 import { SectionHeader, CardFrame, Card, SliderRow, RowDivider, TileButton, InputSelector, Keycap, LabelledSwitch, ExpanderCard, InfoBar, SyncCombo, ControlLine, KeyPress } from "controls.slint";
+import { UpdateButton } from "update.slint";
 
 component Ranges inherits CardFrame {
     in property <[RangeRow]> rows;
@@ -697,9 +698,33 @@ export component SettingsPage inherits VerticalLayout {
     }
 
     SectionHeader { text: @tr("About"); }
-    Card {
-        glyph: Glyphs.about;
-        title: "ThinkVision Control " + App.version;
-        description: App.profile-text;
+    CardFrame {
+        VerticalLayout {
+            if App.updatable: Card {
+                border-width: 0px;
+                background: transparent;
+                title: @tr("Update automatically");
+                description: @tr("Checks GitHub once a week");
+                LabelledSwitch {
+                    checked: App.update-automatic;
+                    name: @tr("Update automatically");
+                    toggled(on) => { App.update-set-automatic(on); }
+                }
+            }
+            if App.updatable: RowDivider { }
+            Card {
+                border-width: 0px;
+                background: transparent;
+                glyph: Glyphs.about;
+                title: "ThinkVision Control " + App.version;
+                description: App.update-result != "" ? App.update-result : App.profile-text;
+                if App.update-kind != 0: UpdateButton { }
+                if App.updatable: Button {
+                    text: @tr("Check now");
+                    enabled: !App.update-checking;
+                    clicked => { App.update-check(); }
+                }
+            }
+        }
     }
 }

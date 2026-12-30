@@ -39,6 +39,8 @@ use crate::state::{Display, FinderState, SetupRun, Shown, State};
 use crate::view::{self, glyph, BRIGHTNESS, COLOUR_MODE, CONTRAST, INPUT};
 use crate::{App, Dialog, MainWindow, Severity, ShortcutEditor, Tray};
 
+#[cfg(windows)]
+const STARTED_AFTER: Duration = Duration::from_secs(2);
 const POLL_EVERY: Duration = Duration::from_secs(3);
 /// Looks for displays while the window is open, for the times the OS doesn't say one came or went.
 const SCAN_EVERY: Duration = Duration::from_secs(5);
@@ -78,6 +80,25 @@ pub fn install(c: Rc<Controller>) {
 
 pub fn uninstall() -> Option<Rc<Controller>> {
     APP.with(|a| a.borrow_mut().take())
+}
+
+/// Checks for updates once the app has run for a moment. Only then does this version count as started, and the setup
+/// deletes the old one: the window and the tray icon are made after the event loop starts, and that must have worked.
+#[cfg(windows)]
+pub fn run_updater(started: updater::Started) {
+    with(|c| {
+        c.on_update(started.view().clone());
+        *c.started.borrow_mut() = Some(started);
+    });
+    slint::Timer::single_shot(STARTED_AFTER, || {
+        with(|c| {
+            let Some(started) = c.started.take() else { return };
+            let updater = started.run(|view| {
+                let _ = slint::invoke_from_event_loop(move || with(|c| c.on_update(view)));
+            });
+            *c.updater.borrow_mut() = Some(updater);
+        })
+    });
 }
 
 type OpenLink = dyn Fn(&DisplayInfo) -> Box<dyn MonitorLink>;
@@ -237,6 +258,14 @@ pub struct Controller {
     laptop: Laptop,
     /// Runs while a keyboard's brightness key is held.
     key_repeat: slint::Timer,
+    /// Until `run_updater` runs it.
+    #[cfg(windows)]
+    started: RefCell<Option<updater::Started>>,
+    /// None while no updater runs: at first, in a command-line run, and in the demo.
+    #[cfg(windows)]
+    updater: RefCell<Option<updater::Updater>>,
+    #[cfg(windows)]
+    update: RefCell<Option<updater::View>>,
 }
 
 /// The laptop screen's brightness, while its keys move the monitors too.
@@ -295,6 +324,12 @@ impl Controller {
             asked: RefCell::default(),
             laptop: Laptop::default(),
             key_repeat: slint::Timer::default(),
+            #[cfg(windows)]
+            started: RefCell::default(),
+            #[cfg(windows)]
+            updater: RefCell::default(),
+            #[cfg(windows)]
+            update: RefCell::default(),
         })
     }
 
@@ -308,6 +343,12 @@ impl Controller {
 
     /// Stops every engine. An orderly exit, even one that cut a capability read short, is not a crash.
     pub fn shut_down(self: Rc<Self>) {
+        // Closed in its first moments, but in order: this version works. The setup looks every 0.1 s.
+        #[cfg(windows)]
+        if let Some(started) = self.started.take() {
+            started.run(|_| {});
+            std::thread::sleep(Duration::from_millis(300));
+        }
         let engines: Vec<Running> = self.engines.borrow_mut().drain(..).flatten().collect();
         std::thread::scope(|s| {
             for running in engines {
@@ -1116,6 +1157,8 @@ impl Controller {
                 c.act(c.shortcut_targets(None), origin, |_, _| Ok(Command::Step { code: BRIGHTNESS, delta, origin }));
             })
         });
+        #[cfg(windows)]
+        tray.on_update_restart(|| with(|c| c.updater(|u| u.restart())));
         tray.on_quit(|| with(|c| c.quit()));
         *self.tray.borrow_mut() = Some(tray);
         self.update_tray();
@@ -1174,6 +1217,10 @@ impl Controller {
         tray.set_connected(!ready.is_empty());
         tray.set_tip(crate::tray::tooltip(status, &name).into());
         tray.set_image(crate::tray::icon(tray, status, platform::taskbar::is_light()));
+        #[cfg(windows)]
+        if let Some(view) = self.update.borrow().as_ref() {
+            crate::updates::show_in_tray(view, tray);
+        }
     }
 
     /// Registers the shortcuts while Run in background is on; suspends them otherwise.
@@ -1700,6 +1747,25 @@ impl Controller {
         let Some(ui) = window.as_ref() else { return };
         let st = self.st.borrow();
         view::render(&ui.global::<App>(), &st);
+        #[cfg(windows)]
+        if let Some(view) = self.update.borrow().as_ref() {
+            crate::updates::show(view, &ui.global::<App>());
+        }
+    }
+
+    /// The updater has something new to show.
+    #[cfg(windows)]
+    pub fn on_update(&self, view: updater::View) {
+        *self.update.borrow_mut() = Some(view);
+        self.update_tray();
+        self.render();
+    }
+
+    #[cfg(windows)]
+    fn updater(&self, f: impl FnOnce(&updater::Updater)) {
+        if let Some(updater) = self.updater.borrow().as_ref() {
+            f(updater);
+        }
     }
 
     fn show_toast(&self, text: &str) {
@@ -2760,6 +2826,20 @@ fn wire(ui: &MainWindow) {
         })
     });
     app.on_finder_save(|| with(|c| c.finder_save()));
+    #[cfg(windows)]
+    {
+        app.on_update_restart(|| with(|c| c.updater(|u| u.restart())));
+        app.on_update_check(|| with(|c| c.updater(|u| u.check())));
+        app.on_update_dismiss(|| with(|c| c.updater(|u| u.dismiss())));
+        app.on_update_set_automatic(|on| with(|c| c.updater(|u| u.set_automatic(on))));
+        app.on_update_page(|| {
+            with(|c| {
+                if let Some(view) = c.update.borrow().as_ref() {
+                    crate::updates::open_page(view);
+                }
+            })
+        });
+    }
 }
 
 #[cfg(test)]

@@ -82,6 +82,18 @@ export global App {
     in property <string> version;
     in property <string> profile-text;
 
+    // Updates (Windows); `updatable` is false everywhere else and hides them
+    in property <bool> updatable;
+    in property <bool> update-automatic;
+    in property <bool> update-checking;
+    in property <string> update-result;         // of the last check; empty = nothing to say
+    in property <int> update-kind;              // 0 no news, 1 ready, 2 updated, 3 failed
+    in property <string> update-title;
+    in property <string> update-message;
+    in property <bool> update-admin;            // Windows will ask for an administrator
+    in-out property <bool> update-open;         // the panel
+    in-out property <Point> update-at;          // the top right corner of the button that opened it
+
     // Overlays
     in property <Dialog> dialog;
     in property <string> toast;
@@ -113,6 +125,12 @@ export global App {
     callback set-auto-mode(int);
     callback save-auto-times(string, string);       // day, night as HH:MM
     callback save-auto-location(string, string);    // latitude, longitude in degrees
+
+    callback update-restart();                  // Restart now, or Update now
+    callback update-check();
+    callback update-dismiss();
+    callback update-page();                     // What's new, or Download
+    callback update-set-automatic(bool);
 
     callback finder-snapshot();
     callback finder-compare();

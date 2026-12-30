@@ -24,11 +24,11 @@ ask() {
     case "$answer" in y|Y|yes|Yes|YES) return 0 ;; *) return 1 ;; esac
 }
 
-# Sets $version: TVC_VERSION, or the newest release (previews too, which GitHub's "latest" link leaves out).
+# Sets $version: TVC_VERSION, or the newest release. "latest" leaves out pre-releases, and so a bad release that was marked as one.
 find_version() {
     version="${TVC_VERSION:-}"
     if [ -z "$version" ]; then
-        version=$(curl -fsSL "https://api.github.com/repos/$repo/releases?per_page=1" |
+        version=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" |
             sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p')
     fi
     version="${version#v}"

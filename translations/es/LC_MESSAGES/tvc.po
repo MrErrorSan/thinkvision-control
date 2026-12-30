@@ -1814,3 +1814,43 @@ msgstr "Cambiar a este equipo"
 #: crates/tvc-core/src/hotkey.rs:174
 msgid "Open ThinkVision Control"
 msgstr "Abrir ThinkVision Control"
+
+#: crates/tvc-app/src/updates.rs:79
+msgid "Couldn't check for updates on GitHub."
+msgstr "No se pudieron buscar actualizaciones en GitHub."
+
+#: crates/tvc-app/src/updates.rs:84
+msgid "ThinkVision Control {0} is ready"
+msgstr "ThinkVision Control {0} está listo"
+
+#: crates/tvc-app/src/updates.rs:86
+msgid "Windows will ask for an administrator."
+msgstr "Windows pedirá un administrador."
+
+#: crates/tvc-app/src/updates.rs:88
+msgid "It will be installed the next time ThinkVision Control starts."
+msgstr "Se instalará la próxima vez que se inicie ThinkVision Control."
+
+#: crates/tvc-app/src/updates.rs:91
+msgid "ThinkVision Control was updated to {0}"
+msgstr "ThinkVision Control se actualizó a {0}"
+
+#: crates/tvc-app/src/updates.rs:94
+msgid "ThinkVision Control {0} didn't install"
+msgstr "ThinkVision Control {0} no se instaló"
+
+#: crates/tvc-app/src/updates.rs:95
+msgid "You still have ThinkVision Control {0}."
+msgstr "Sigues teniendo ThinkVision Control {0}."
+
+#: crates/tvc-app/src/updates.rs:99
+msgid "This copy doesn't update itself."
+msgstr "Esta copia no se actualiza sola."
+
+#: crates/tvc-app/src/updates.rs:102
+msgid "Checking for updates…"
+msgstr "Buscando actualizaciones…"
+
+#: crates/tvc-app/src/updates.rs:103
+msgid "You have the latest version."
+msgstr "Tienes la última versión."

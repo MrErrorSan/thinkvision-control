@@ -1,0 +1,129 @@
+// News about an update (Settings → About): a small button beside "Check now", and the panel it opens. Windows only.
+import { Button } from "std-widgets.slint";
+import { Theme, Glyphs, Icon } from "theme.slint";
+import { App } from "app.slint";
+import { CardFrame, KeyPress } from "controls.slint";
+
+component NewsIcon inherits Icon {
+    text: App.update-kind == 1 ? Glyphs.download : App.update-kind == 2 ? Glyphs.success : Glyphs.error;
+    color: App.update-kind == 1 ? Theme.accent : App.update-kind == 2 ? Theme.success-fg : Theme.error-fg;
+}
+
+// A picture instead of words: `name` is its tooltip and what a screen reader says.
+component GlyphButton inherits Rectangle {
+    in property <string> name;
+    in property <bool> tip: true;
+    callback clicked();
+    width: 32px;
+    height: 32px;
+    border-radius: 4px;
+    background: ta.pressed ? Theme.subtle-pressed : ta.has-hover ? Theme.subtle-hover : transparent;
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-action-default => { root.clicked(); }
+    KeyPress { pressed => { root.clicked(); } }
+    @children
+    ta := TouchArea { clicked => { root.clicked(); } }
+    if root.tip: Tooltip { text: @markdown("\{root.name}"); }
+}
+
+export component UpdateButton inherits GlyphButton {
+    name: App.update-title;
+    tip: !App.update-open;
+    border-width: 1px;
+    border-color: Theme.divider;
+    clicked => {
+        App.update-at = { x: self.absolute-position.x + self.width, y: self.absolute-position.y };
+        App.update-open = true;
+    }
+    NewsIcon { font-size: 18px; }
+}
+
+// Over the whole window, above the button.
+export component UpdatePanel inherits Rectangle {
+    // A finished update has nothing left to say once it was read.
+    function close() {
+        App.update-open = false;
+        if App.update-kind == 2 { App.update-dismiss(); }
+    }
+    // The panel doesn't move with the page.
+    changed width => { root.close(); }
+    changed height => { root.close(); }
+    TouchArea {
+        clicked => { root.close(); }
+        scroll-event(e) => { root.close(); reject }
+    }
+    init => { keys.focus(); }
+
+    panel := CardFrame {
+        x: max(12px, App.update-at.x - self.width);
+        y: max(12px, App.update-at.y - 8px - self.height);
+        width: min(380px, root.width - 24px);
+        height: content.preferred-height;
+        border-color: Theme.divider;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000066;
+        accessible-role: groupbox;
+        accessible-label: App.update-title;
+        accessible-description: App.update-message;
+        TouchArea { }   // a click on the panel doesn't close it
+
+        keys := FocusScope {
+            key-pressed(e) => {
+                if e.text == Key.Escape { root.close(); return accept; }
+                reject
+            }
+            content := VerticalLayout {
+                padding: 16px;
+                padding-top: 8px;
+                padding-right: 8px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    NewsIcon { font-size: 18px; width: 18px; }
+                    Text {
+                        text: App.update-title;
+                        font-weight: 600;
+                        color: Theme.text;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        GlyphButton {
+                            name: @tr("Dismiss");
+                            clicked => { App.update-open = false; App.update-dismiss(); }
+                            Icon { text: Glyphs.dismiss; font-size: 16px; color: Theme.text-secondary; }
+                        }
+                    }
+                }
+                if App.update-message != "": HorizontalLayout {
+                    padding-left: 30px;
+                    // Its own width: without it the height is that of one line.
+                    Text { width: panel.width - 62px; text: App.update-message; font-size: 13px; wrap: word-wrap; color: Theme.text-secondary; }
+                }
+                HorizontalLayout {
+                    padding-left: 30px;
+                    padding-top: 14px;
+                    alignment: start;
+                    spacing: 8px;
+                    if App.update-kind == 1: Button {
+                        text: App.update-admin ? @tr("Update now") : @tr("Restart now");
+                        primary: true;
+                        clicked => { App.update-restart(); }
+                    }
+                    if App.update-kind == 3: Button {
+                        text: App.update-checking ? @tr("Checking…") : @tr("Try again");
+                        primary: true;
+                        enabled: !App.update-checking;
+                        clicked => { App.update-check(); }
+                    }
+                    Button {
+                        text: App.update-kind == 3 ? @tr("Download") : @tr("What's new");
+                        clicked => { App.update-page(); }
+                    }
+                }
+            }
+        }
+    }
+}

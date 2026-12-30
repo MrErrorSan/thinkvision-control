@@ -12,6 +12,8 @@ mod osd;
 mod platform;
 mod state;
 mod tray;
+#[cfg(windows)]
+mod updates;
 mod view;
 
 use std::io::Write;
@@ -22,18 +24,29 @@ use tvc_core::cli::{self, CliCommand};
 use tvc_core::{clock, log};
 
 fn main() -> Result<(), slint::PlatformError> {
+    // First: it may be one of the updater's own steps, which never gets past this.
+    #[cfg(windows)]
+    updater::handle_flags(&updates::config());
+
     let all: Vec<String> = std::env::args().skip(1).collect();
     let has = |f: &str| all.iter().any(|a| a == f);
     let scheme = if has("--dark") { 1 } else if has("--light") { 2 } else { 0 };
 
+    #[cfg(all(windows, debug_assertions))]
+    let demo_update = all.iter().find_map(|a| demo::update(a.strip_prefix("--demo=")?));
     #[cfg(debug_assertions)]
     let simulated = all.iter().find_map(|a| a.strip_prefix("--demo")).map(|scene| demo::backend(scene.trim_start_matches('=')));
     #[cfg(not(debug_assertions))]
     let simulated = None;
     let demo = simulated.is_some();
-    // The developer flags are this exe's own: the parser and a running copy never see them.
-    let args: Vec<String> =
-        all.into_iter().filter(|a| !matches!(a.as_str(), "--dark" | "--light") && !(demo && a.starts_with("--demo"))).collect();
+    // The developer flags are this exe's own, and the setup's word about an update is for the updater: the parser and
+    // a running copy never see them.
+    let own = |a: &str| {
+        matches!(a, "--dark" | "--light")
+            || cfg!(windows) && matches!(a, "--updated" | "--update-failed")
+            || demo && a.starts_with("--demo")
+    };
+    let args: Vec<String> = all.into_iter().filter(|a| !own(a)).collect();
     let parsed = match cli::parse(&args) {
         Ok(parsed) => parsed,
         Err(e) => {
@@ -89,6 +102,18 @@ fn main() -> Result<(), slint::PlatformError> {
     }));
 
     log::write(format!("Start {} {}", env!("CARGO_PKG_VERSION"), args.join(" ")).trim_end());
+    // Only a normal start installs an update, never a command-line verb. Before the settings are read: after an update
+    // that failed, the old ones come back first.
+    #[cfg(windows)]
+    let started = if parsed.command == CliCommand::Show && !demo {
+        let Some(started) = updates::start(!parsed.startup) else {
+            log::write("Exit: the setup of an update starts the app again");
+            return Ok(());
+        };
+        Some(started)
+    } else {
+        None
+    };
     let app = controller::Controller::new(backend, data_dir, scheme, demo);
     controller::install(app.clone());
 
@@ -103,8 +128,19 @@ fn main() -> Result<(), slint::PlatformError> {
         // A verb with no resident copy: connect once, run it, show the OSD, exit.
         app.start_headless(parsed, args.join(" "));
     } else {
+        let open_window = !parsed.startup;
+        #[cfg(windows)]
+        let open_window = started.as_ref().map_or(open_window, |s| s.open_window);
         // Also starts the retry burst and the display/power event watcher.
-        app.start_resident(!(parsed.startup && app.background_mode()));
+        app.start_resident(open_window || !app.background_mode());
+        #[cfg(windows)]
+        if let Some(started) = started {
+            controller::run_updater(started);
+        }
+        #[cfg(all(windows, debug_assertions))]
+        if let Some(view) = demo_update {
+            app.on_update(view);
+        }
     }
     drop(app);
 

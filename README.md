@@ -57,7 +57,9 @@ curl -fsSL https://raw.githubusercontent.com/MrErrorSan/thinkvision-control/main
 
 It asks before it installs anything extra or sets up access to your monitor. It's for 64-bit PCs with Ubuntu 22.04, Debian 12, Fedora 41 or newer, and similar. [More about Linux](docs/linux.md)
 
-To update on either system, install it again the same way. Changed your mind? [How to uninstall](docs/guide.md#uninstall)
+**Updates:** on Windows, the app updates itself. It downloads a new version quietly and installs it the next time it starts, or right away with **Settings → About → Restart now**. Version 0.0.9 and older can't do that yet, so install the newest one by hand once. On Linux, install it again the same way. [More about updates](docs/guide.md#updates)
+
+Changed your mind? [How to uninstall](docs/guide.md#uninstall)
 
 ## What it does
 
@@ -68,7 +70,7 @@ To update on either system, install it again the same way. Changed your mind? [H
 - **More for Dell, HP, Lenovo, LG and Samsung**, such as their own picture modes.
 - **Five languages:** English, Español, 简体中文, Français and Deutsch.
 
-It never turns your monitor off, and it asks before it resets anything.
+It never turns your monitor off, and it asks before it resets anything. On Windows it goes online only to check GitHub for an update once a week, and you can turn that off. On Linux it never does.
 
 ## Will it work with my monitor?
 

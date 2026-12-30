@@ -32,8 +32,12 @@ A laptop's own screen has only brightness.
 `thinkvision-control.exe` is a windowed program, so cmd and PowerShell don't wait for it and drop its exit code. `tvc` is installed next to it, takes the same arguments, waits for the result, and passes on the output and exit code:
 
 ```powershell
-& "$env:ProgramFiles\ThinkVision Control\tvc.exe" --get all
+& "$env:LOCALAPPDATA\Programs\ThinkVision Control\tvc.exe" --get all
 ```
+
+That is its folder when the app is installed for your account only. Installed for everyone on the PC, it's `$env:ProgramFiles\ThinkVision Control\tvc.exe`; so it is after 0.0.9 or older, also once updated.
+
+A command never installs an update and never waits for one. Only opening the app does.
 
 ## Exit codes
 

@@ -61,6 +61,19 @@ Shortcuts act on the display chosen in the app. **Shortcuts control** in Setting
 
 If that doesn't help, [open an issue](https://github.com/MrErrorSan/thinkvision-control/issues) with the log.
 
+## Updates
+
+**Windows.** Once a week the app checks GitHub for a new version, downloads it in the background and checks its signature. A small button appears beside **Settings → About → Check now**, and a line in the tray menu.
+
+- **Installed for your account only** (new installs are): the update is installed the next time the app starts. **Restart now** does it at once.
+- **Installed for everyone on the PC:** press **Update now**. Windows asks for an administrator. The app also closes for anyone else who is signed in.
+- **If the new version doesn't start,** the old one comes back within a minute, with your settings. The app says so, and won't try that version again until you press **Try again**.
+- **Turn off Update automatically** and the app goes online only when you press **Check now**.
+
+You can also install a new version by hand, over the old one. Version 0.0.9 and older don't update themselves, so do that once.
+
+**Linux.** The app doesn't check for updates. Run the [install command](../README.md#linux) again.
+
 ## Settings and log
 
 | | Folder |
@@ -68,7 +81,7 @@ If that doesn't help, [open an issue](https://github.com/MrErrorSan/thinkvision-
 | Windows | `%APPDATA%\ThinkVisionControl` |
 | Linux, macOS | `~/.config/ThinkVisionControl` |
 
-The log is `log.txt` in that folder.
+The log is `log.txt` in that folder. `settings-before-update.json` (Windows) is a copy from just before the last update.
 
 ## Install a chosen version
 
@@ -79,6 +92,8 @@ Windows:
 ```powershell
 $env:TVC_VERSION = '0.0.8'; irm https://raw.githubusercontent.com/MrErrorSan/thinkvision-control/main/install.ps1 | iex
 ```
+
+To stay on an older version, also turn off **Settings → About → Update automatically**, if it has that.
 
 Linux and macOS:
 

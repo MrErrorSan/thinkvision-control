@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: ThinkVision Control 0.0.9\n"
-"POT-Creation-Date: 2026-12-24 06:56+0000\n"
+"Project-Id-Version: ThinkVision Control 0.0.10\n"
+"POT-Creation-Date: 2026-12-30 09:21+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -11,37 +11,47 @@ msgstr ""
 "Language: \n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: crates/tvc-app/ui/background.slint:26
+#: crates/tvc-app/ui/background.slint:30
 msgctxt "Tray"
-msgid "Open ThinkVision Control"
-msgstr ""
-
-#: crates/tvc-app/ui/background.slint:28
-msgctxt "Tray"
-msgid "Brightness up"
-msgstr ""
-
-#: crates/tvc-app/ui/background.slint:29
-msgctxt "Tray"
-msgid "Brightness down"
+msgid "Update to {0}"
 msgstr ""
 
 #: crates/tvc-app/ui/background.slint:30
 msgctxt "Tray"
+msgid "Restart to update to {0}"
+msgstr ""
+
+#: crates/tvc-app/ui/background.slint:33
+msgctxt "Tray"
+msgid "Open ThinkVision Control"
+msgstr ""
+
+#: crates/tvc-app/ui/background.slint:35
+msgctxt "Tray"
+msgid "Brightness up"
+msgstr ""
+
+#: crates/tvc-app/ui/background.slint:36
+msgctxt "Tray"
+msgid "Brightness down"
+msgstr ""
+
+#: crates/tvc-app/ui/background.slint:37
+msgctxt "Tray"
 msgid "Day preset"
 msgstr ""
 
-#: crates/tvc-app/ui/background.slint:31
+#: crates/tvc-app/ui/background.slint:38
 msgctxt "Tray"
 msgid "Night preset"
 msgstr ""
 
-#: crates/tvc-app/ui/background.slint:32
+#: crates/tvc-app/ui/background.slint:39
 msgctxt "Tray"
 msgid "Switch to this PC"
 msgstr ""
 
-#: crates/tvc-app/ui/background.slint:34
+#: crates/tvc-app/ui/background.slint:41
 msgctxt "Tray"
 msgid "Exit"
 msgstr ""
@@ -71,27 +81,27 @@ msgctxt "LabelledSwitch"
 msgid "Off"
 msgstr ""
 
-#: crates/tvc-app/ui/controls.slint:708
+#: crates/tvc-app/ui/controls.slint:709
 msgctxt "DisplayPicker"
 msgid "Displays"
 msgstr ""
 
-#: crates/tvc-app/ui/main.slint:75
+#: crates/tvc-app/ui/main.slint:76
 msgctxt "MainWindow"
 msgid "Choose a display"
 msgstr ""
 
-#: crates/tvc-app/ui/main.slint:146
+#: crates/tvc-app/ui/main.slint:147
 msgctxt "MainWindow"
 msgid "Display"
 msgstr ""
 
-#: crates/tvc-app/ui/main.slint:148
+#: crates/tvc-app/ui/main.slint:149
 msgctxt "MainWindow"
 msgid "Monitor"
 msgstr ""
 
-#: crates/tvc-app/ui/main.slint:153
+#: crates/tvc-app/ui/main.slint:154
 msgctxt "MainWindow"
 msgid "Settings"
 msgstr ""
@@ -471,4 +481,54 @@ msgstr ""
 #: crates/tvc-app/ui/pages.slint:700
 msgctxt "SettingsPage"
 msgid "About"
+msgstr ""
+
+#: crates/tvc-app/ui/pages.slint:706 crates/tvc-app/ui/pages.slint:710
+msgctxt "SettingsPage"
+msgid "Update automatically"
+msgstr ""
+
+#: crates/tvc-app/ui/pages.slint:707
+msgctxt "SettingsPage"
+msgid "Checks GitHub once a week"
+msgstr ""
+
+#: crates/tvc-app/ui/pages.slint:723
+msgctxt "SettingsPage"
+msgid "Check now"
+msgstr ""
+
+#: crates/tvc-app/ui/update.slint:94
+msgctxt "UpdatePanel"
+msgid "Dismiss"
+msgstr ""
+
+#: crates/tvc-app/ui/update.slint:111
+msgctxt "UpdatePanel"
+msgid "Update now"
+msgstr ""
+
+#: crates/tvc-app/ui/update.slint:111
+msgctxt "UpdatePanel"
+msgid "Restart now"
+msgstr ""
+
+#: crates/tvc-app/ui/update.slint:116
+msgctxt "UpdatePanel"
+msgid "Checking…"
+msgstr ""
+
+#: crates/tvc-app/ui/update.slint:116
+msgctxt "UpdatePanel"
+msgid "Try again"
+msgstr ""
+
+#: crates/tvc-app/ui/update.slint:122
+msgctxt "UpdatePanel"
+msgid "Download"
+msgstr ""
+
+#: crates/tvc-app/ui/update.slint:122
+msgctxt "UpdatePanel"
+msgid "What's new"
 msgstr ""

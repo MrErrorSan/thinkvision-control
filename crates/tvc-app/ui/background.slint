@@ -11,7 +11,10 @@ export component Tray inherits SystemTrayIcon {
     in property <string> tip: "ThinkVision Control";
     in property <bool> connected;          // monitor actions only while connected
     in property <bool> brightness-items;   // Linux: tray menus there have no left click
+    in property <string> update;           // the version that is ready
+    in property <bool> update-admin;       // Windows will ask for an administrator
     callback open();
+    callback update-restart();
     callback preset(int);                  // 0 = Day, 1 = Night
     callback switch-to-me();
     callback step-brightness(int);
@@ -23,6 +26,10 @@ export component Tray inherits SystemTrayIcon {
     clicked => { root.open(); }
 
     Menu {
+        if root.update != "": MenuItem {
+            title: root.update-admin ? @tr("Update to {0}", root.update) : @tr("Restart to update to {0}", root.update);
+            activated => { root.update-restart(); }
+        }
         MenuItem { title: @tr("Open ThinkVision Control"); activated => { root.open(); } }
         MenuSeparator { }
         if root.connected && root.brightness-items: MenuItem { title: @tr("Brightness up"); activated => { root.step-brightness(5); } }

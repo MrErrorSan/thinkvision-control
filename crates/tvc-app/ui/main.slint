@@ -4,6 +4,7 @@ import "fonts/FluentSystemIcons-Regular.ttf";
 import { Theme, Glyphs, Icon } from "theme.slint";
 import { App } from "app.slint";
 import { Tab, InfoBar, DialogOverlay, DisplayPicker } from "controls.slint";
+import { UpdatePanel } from "update.slint";
 import { DisplayPage, MonitorPage, SettingsPage, FinderPage, ShortcutDialog } from "pages.slint";
 
 export { App }
@@ -23,7 +24,7 @@ export component MainWindow inherits Window {
     }
     property <bool> monitor-tab-focused;
     property <bool> finder-open: App.finder-open;
-    property <bool> modal: App.dialog.visible || App.editor.visible || App.picker-open;
+    property <bool> modal: App.dialog.visible || App.editor.visible || App.picker-open || App.update-open;
 
     // Keys reach only the focused element and its parents, so the window starts focused on `keys`, and focus goes
     // back there whenever the element holding it goes away: the page on a tab switch, a closed dialog.
@@ -234,6 +235,8 @@ export component MainWindow inherits Window {
         pick(d) => { App.picker-open = false; App.pick-display(d); }
         close => { App.picker-open = false; }
     }
+
+    if App.update-open: UpdatePanel { }
 
     if App.editor.visible: ShortcutDialog { }
 

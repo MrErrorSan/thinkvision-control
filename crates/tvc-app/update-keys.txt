@@ -1,0 +1,4 @@
+# The public keys that may sign an update, one per line: the daily key, then the backup key.
+# Installed apps trust only the keys they were built with. While there are none, the app doesn't update itself.
+U0y2xXRo6dlp2kGv4l3wkut4nVXwxEtSznm7zSXaBD833lGgQhCHWCNG
+U0y9TcD4273+6mVKHWGTbpw5phv4Ys4Rtmcn5hAfuJY8nOhwLpRKJ4tp
