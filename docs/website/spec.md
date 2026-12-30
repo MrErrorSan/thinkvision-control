@@ -14,14 +14,15 @@ are in the git history (commit `98c7893`).
    well; the help pages answer the questions people actually type.
 3. **Address.** Recommended: `https://mrerrorsan.github.io/thinkvision-control/`, free. A custom domain can come later;
    GitHub redirects the old address.
-4. **The rules are in git** as [rules.md](rules.md), because `.claude/` is ignored.
+4. **The rules are in git** as [web-design.md](../../.claude/rules/web-design.md), which agents load by themselves
+   (moved there on 30 Dec 2026).
 
 ## Goals
 
 - Rank for searches such as "change external monitor brightness Windows 11", "DDC/CI not working" and "switch monitor
   input from keyboard".
 - A visitor knows within one screen what the app does, and can install it from the page.
-- It looks made for this app, by the [website rules](rules.md).
+- It looks made for this app, by the [website rules](../../.claude/rules/web-design.md).
 
 **Not goals:** a blog, analytics, translations, a framework or build step. **Never:** invented reviews or ratings, or
 anything that looks like an official Lenovo page.
